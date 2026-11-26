@@ -1,0 +1,20 @@
+<?php
+
+/*
+ * Axiom
+ * Website: axiommc.bond
+ */
+
+declare(strict_types=1);
+
+namespace pocketmine\level\particle;
+
+use pocketmine\math\Vector3;
+
+class CriticalParticle extends GenericParticle{
+	public function __construct(Vector3 $pos, int $scale = 2){
+		parent::__construct($pos, Particle::TYPE_CRITICAL, $scale);
+	}
+}
+
+/* Based on PocketMine-MP (LGPL-3.0) */

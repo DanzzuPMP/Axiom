@@ -1,0 +1,16 @@
+<?php
+
+/*
+ * Axiom
+ * Website: axiommc.bond
+ */
+
+declare(strict_types=1);
+
+namespace pocketmine\utils;
+
+final class AssumptionFailedError extends \Error{
+
+}
+
+/* Based on PocketMine-MP (LGPL-3.0) */

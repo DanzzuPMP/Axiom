@@ -1,0 +1,38 @@
+# Secrets and environment credentials
+.env
+.env.*
+*.key
+*.pem
+nethernet.key
+server.properties
+
+# Runtime binaries and built artifacts
+/bin/
+*.phar
+*.zip
+*.tar.gz
+
+# Server logs and crash dumps
+/logs/
+*.log
+/crashdumps/
+
+# World, player, and operational server data
+/worlds/
+/players/
+/maps/
+/plugin_data/
+/bedrock_packs/
+/pw10_packs/
+/server.lock
+/ops.txt
+/white-list.txt
+/banned-ips.txt
+/banned-players.txt
+
+# Local test plugins and IDE files
+/plugins/
+/.idea/
+/.vscode/
+.DS_Store
+Thumbs.db

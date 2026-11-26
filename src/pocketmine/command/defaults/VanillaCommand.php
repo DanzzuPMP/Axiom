@@ -1,0 +1,77 @@
+<?php
+
+/*
+ * Axiom
+ * Website: axiommc.bond
+ */
+
+declare(strict_types=1);
+
+namespace pocketmine\command\defaults;
+
+use pocketmine\command\Command;
+use pocketmine\command\CommandSender;
+use pocketmine\command\utils\InvalidCommandSyntaxException;
+use pocketmine\lang\TranslationContainer;
+use pocketmine\utils\TextFormat;
+use function is_numeric;
+use function substr;
+
+abstract class VanillaCommand extends Command{
+	public const MAX_COORD = 30000000;
+	public const MIN_COORD = -30000000;
+
+	protected function getInteger(CommandSender $sender, $value, int $min = self::MIN_COORD, int $max = self::MAX_COORD) : int{
+		$i = (int) $value;
+
+		if($i < $min){
+			$i = $min;
+		}elseif($i > $max){
+			$i = $max;
+		}
+
+		return $i;
+	}
+
+	protected function getRelativeDouble(float $original, CommandSender $sender, string $input, float $min = self::MIN_COORD, float $max = self::MAX_COORD) : float{
+		if($input[0] === "~"){
+			$value = $this->getDouble($sender, substr($input, 1));
+
+			return $original + $value;
+		}
+
+		return $this->getDouble($sender, $input, $min, $max);
+	}
+
+	protected function getDouble(CommandSender $sender, $value, float $min = self::MIN_COORD, float $max = self::MAX_COORD) : float{
+		$i = (double) $value;
+
+		if($i < $min){
+			$i = $min;
+		}elseif($i > $max){
+			$i = $max;
+		}
+
+		return $i;
+	}
+
+	protected function getBoundedInt(CommandSender $sender, string $input, int $min, int $max) : ?int{
+		if(!is_numeric($input)){
+			throw new InvalidCommandSyntaxException();
+		}
+
+		$v = (int) $input;
+		if($v > $max){
+			$sender->sendMessage(new TranslationContainer(TextFormat::RED . "%commands.generic.num.tooBig", [$input, (string) $max]));
+			return null;
+		}
+		if($v < $min){
+			$sender->sendMessage(new TranslationContainer(TextFormat::RED . "%commands.generic.num.tooSmall", [$input, (string) $min]));
+			return null;
+		}
+
+		return $v;
+	}
+}
+
+/* Based on PocketMine-MP (LGPL-3.0) */

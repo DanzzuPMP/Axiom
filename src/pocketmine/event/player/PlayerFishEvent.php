@@ -1,0 +1,88 @@
+<?php
+
+/*
+ * Axiom
+ * Website: axiommc.bond
+ */
+
+declare(strict_types=1);
+
+namespace pocketmine\event\player;
+
+use pocketmine\entity\Entity;
+use pocketmine\entity\projectile\FishingHook;
+use pocketmine\event\Cancellable;
+use pocketmine\Player;
+
+class PlayerFishEvent extends PlayerEvent implements Cancellable{
+
+	public const STATE_FISHING = 0;
+	public const STATE_CAUGHT_FISH = 1;
+	public const STATE_CAUGHT_ENTITY = 2;
+
+	protected $hook;
+	protected $xpDropAmount = 0;
+	protected $state = 0;
+	
+	protected $result;
+
+	protected $name = null;
+
+	protected $lore = null;
+
+	public function __construct(Player $fisher, FishingHook $hook, int $state, $result, $name, $lore, int $xpDropAmount = 0){
+		$this->player = $fisher;
+		$this->hook = $hook;
+		$this->state = $state;
+		$this->xpDropAmount = $xpDropAmount;
+		$this->result = $result;
+		$this->name = $name;
+		$this->lore = $lore;
+	}
+
+	public function getResult(){
+		return $this->result;
+	}
+
+	public function setResult($result){
+		$this->result = $result;
+	}
+
+	public function getName(){
+		return $this->name;
+	}
+
+	public function setName($name){
+		$this->name = $name;
+	}
+
+	public function getLore(){
+		return $this->lore;
+	}
+
+	public function setLore($lore){
+		$this->lore = $lore;
+	}
+
+	public function getCaughtEntity() : ?Entity{
+		return $this->hook->getRidingEntity();
+	}
+
+	public function getHook() : FishingHook{
+		return $this->hook;
+	}
+
+	public function getXpDropAmount() : int{
+		return $this->xpDropAmount;
+	}
+
+	public function setXpDropAmount(int $xpDropAmount) : void{
+		$this->xpDropAmount = $xpDropAmount;
+	}
+
+	public function getState() : int{
+		return $this->state;
+	}
+}
+
+/* Based on PocketMine-MP (LGPL-3.0) */

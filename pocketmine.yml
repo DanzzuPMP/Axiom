@@ -1,0 +1,44 @@
+settings:
+ language: "eng"
+ force-language: false
+ shutdown-message: "Server closed"
+ query-plugins: true
+ deprecated-verbose: true
+ enable-profiling: false
+ profile-report-trigger: "20"
+ async-workers: auto
+
+memory:
+ global-limit: 0
+ main-limit: 0
+ async-limit: 0
+ main-hard-limit: 0
+ async-hard-limit: 0
+ garbage-collection:
+  period: 36000
+  low-memory-trigger: 50
+  low-memory-async-worker-trigger: 20
+ max-chunks:
+  trigger-limit: 96
+  clean-threshold: 64
+ world-caches:
+  disable-chunk-cache: false
+  low-memory-trigger: 70
+
+network:
+ batch-threshold: 256
+ compression-level: 7
+ async-compression: true
+ upnp-forwarding: false
+ use-compact-protocol: true
+ max-mtu-size: 1492
+
+debug:
+ level: 1
+ commands: false
+
+level-settings:
+ default-format: anvil
+
+developer:
+ folder-plugin-loader: true

@@ -1,0 +1,40 @@
+<?php
+
+/*
+ * Axiom
+ * Website: axiommc.bond
+ */
+
+declare(strict_types=1);
+
+namespace pocketmine\network\mcpe\protocol\types\inventory\stackrequest;
+
+final class ItemStackRequestActionType{
+
+	private function __construct(){
+		
+	}
+
+	public const TAKE = 0;
+	public const PLACE = 1;
+	public const SWAP = 2;
+	public const DROP = 3;
+	public const DESTROY = 4;
+	public const CRAFTING_CONSUME_INPUT = 5;
+	public const CRAFTING_CREATE_SPECIFIC_RESULT = 6;
+	public const PLACE_INTO_BUNDLE = 7;
+	public const TAKE_FROM_BUNDLE = 8;
+	public const LAB_TABLE_COMBINE = 9;
+	public const BEACON_PAYMENT = 10;
+	public const MINE_BLOCK = 11;
+	public const CRAFTING_RECIPE = 12;
+	public const CRAFTING_RECIPE_AUTO = 13; 
+	public const CREATIVE_CREATE = 14;
+	public const CRAFTING_RECIPE_OPTIONAL = 15; 
+	public const CRAFTING_GRINDSTONE = 16;
+	public const CRAFTING_LOOM = 17;
+	public const CRAFTING_NON_IMPLEMENTED_DEPRECATED_ASK_TY_LAING = 18;
+	public const CRAFTING_RESULTS_DEPRECATED_ASK_TY_LAING = 19; 
+}
+
+/* Based on PocketMine-MP (LGPL-3.0) */
