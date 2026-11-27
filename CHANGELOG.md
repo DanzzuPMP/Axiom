@@ -2,6 +2,63 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.1 (2026-11-27)
+
+Fixes Java Edition 1.21.4 server list ping and connection errors on single-port hosting setups by allowing Java players to connect directly on the main server port as well as a dedicated Java port.
+
+### Fixed
+
+- Java Edition 1.21.4 clients can now ping and join directly on the shared server port without hitting the internal signaling responder or timing out on server status checks.
+- Unavailable or already-used dedicated Java ports no longer stop startup when shared-port handling is active.
+- Fixed status list text encoding for server descriptions containing non-ASCII characters and expanded creative item component handling so modern item clicks do not drop connections.
+
+### Added
+
+- Automatic sharing of the main server port between Bedrock signaling requests and incoming Java Edition handshakes.
+- Legacy server list ping responses so older server-status checkers and client fallbacks also see the server online.
+- Support for reading Java listener settings (`enable-java`, `java-port`, `java-online-mode`, `java-compression-threshold`) from both `server.properties` and `pocketmine.yml`, plus default entries in `pocketmine.yml`.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4 | Automated connection, shared-port, dedicated-port, and multiplayer tests passed (live client check pending) |
+| Bedrock | 26.62 | Yes (verified in AV1.0.0; live cross-play with Java pending) |
+| Bedrock | 0.15.10 | Yes (verified in AV1.0.0; live cross-play with Java pending) |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+
+### Known issues
+
+- Live play on external hosting with a desktop or mobile Java Edition 1.21.4 client, live Bedrock cross-play, and live Mojang online-mode authentication still need confirmation after updating the server archive.
+- Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
+
+<details>
+<summary>Files changed (13)</summary>
+
+```
+[+] src/Axiom/Java/Network/JavaFrameCodec.php                  New (+193): shared Java framing, compression, handshake sniffing, and legacy ping codec
+[~] CHANGELOG.md                                               Added AV1.1.1 release notes
+[~] README.md                                                  Updated current release info and shared-port note for AV1.1.1
+[~] src/Axiom/Java/JavaInterface.php                           Lines 13-571 (+332/-40): added shared-port adoption, dual config lookup, legacy ping reply, and port fallback
+[~] src/Axiom/Java/Network/JavaBinaryStream.php                Lines 333-347 (+14/-3): added parsing support for additional item stack components
+[~] src/Axiom/Java/Network/JavaSocketThread.php                Lines 15-294 (+44/-135): reused shared Java framing codec and added shutdown status helper
+[~] src/Axiom/Java/Session/JavaSession.php                     Line 322 (+1/-1): added UTF-8 safe JSON flags for status ping replies
+[~] src/Axiom/Security/integrity.dat                           Regenerated integrity manifest hashes for all protected PHP source files
+[~] src/pocketmine/Server.php                                  Line 1395 (+1/-1): allowed toggling Java support from server.properties as well as pocketmine.yml
+[~] src/pocketmine/VersionInfo.php                             Lines 17-19 (+2/-2): bumped server version metadata to 1.1.1
+[~] src/pocketmine/nethernet/signaling/http/HttpConnection.php Lines 68-369 (+31/-1): detected Java handshakes early and detached sockets without closing them
+[~] src/pocketmine/nethernet/signaling/http/HttpSignaling.php  Line 91 (+13/-1): forwarded detached Java sockets to the built-in Java interface
+[~] src/pocketmine/resources/pocketmine.yml                    Line 194 (+6/-0): documented default Java listener configuration keys
+```
+
+</details>
+
+### Download
+
+`PocketMine-MP.phar` and `Axiom.phar` are attached on the [AV1.1.1 release page](https://github.com/DanzzuPMP/Axiom/releases/tag/AV1.1.1).
+
+SHA-256 (`PocketMine-MP.phar` and `Axiom.phar`): `140249d2ef57c0f8afd920ac3e949be2120f3bef9692f23fe5d5a9632d342fa1`
+
 ## AV1.1.0 (2026-11-27)
 
 Adds built-in Java Edition 1.21.4 support directly inside Axiom so Java and Bedrock players can connect to the same world with no external proxy required.

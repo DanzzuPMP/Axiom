@@ -10,13 +10,13 @@ declare(strict_types=1);
 namespace Axiom\Java;
 
 use Axiom\Java\Network\JavaCipher;
+use Axiom\Java\Network\JavaFrameCodec;
 use Axiom\Java\Network\JavaSocketThread;
 use Axiom\Java\Protocol\Protocol1214;
 use Axiom\Java\Session\JavaSession;
 use Axiom\Java\Translator\OutboundTranslator;
 use Axiom\Java\World\JavaChunkEncoder;
 use Axiom\Java\World\JavaChunkTask;
-use Exception;
 use pocketmine\event\player\PlayerCreationEvent;
 use pocketmine\network\mcpe\protocol\DataPacket;
 use pocketmine\network\SourceInterface;
@@ -25,11 +25,22 @@ use pocketmine\Server;
 use pocketmine\snooze\SleeperNotifier;
 use pocketmine\utils\UUID;
 use pmmp\thread\Thread as NativeThread;
+use Throwable;
+use function count;
+use function fclose;
+use function feof;
+use function fread;
+use function fwrite;
+use function is_resource;
 use function microtime;
 use function ord;
 use function spl_object_hash;
+use function stream_select;
+use function stream_set_blocking;
 use function strlen;
+use function strtolower;
 use function substr;
+use function trim;
 use function unpack;
 
 final class JavaInterface implements SourceInterface{
@@ -41,9 +52,12 @@ final class JavaInterface implements SourceInterface{
 	private string $bindIp;
 	private bool $onlineMode;
 	private int $compressionThreshold;
+	private bool $sharedPortEnabled = false;
+	private bool $dedicatedRunning = false;
+	private bool $dedicatedStartFailed = false;
 
 	private SleeperNotifier $sleeper;
-	private JavaSocketThread $socketThread;
+	private ?JavaSocketThread $socketThread = null;
 
 	private string $rsaPrivatePem = "";
 	private string $rsaPublicDer = "";
@@ -54,6 +68,10 @@ final class JavaInterface implements SourceInterface{
 	/** @var array<string, JavaSession> */
 	private array $playerToSession = [];
 
+	/** @var array<int, array{sock: mixed, ip: string, port: int, rx: string, tx: string, compress: int, cipher: ?JavaCipher, seenBytes: bool, closingAfterFlush: bool, closeReason: string}> */
+	private array $sharedClients = [];
+
+	private int $nextSharedSessionId = -1;
 	private string $serverName = "Axiom";
 
 	public function __construct(Server $server){
@@ -61,17 +79,44 @@ final class JavaInterface implements SourceInterface{
 		$this->server = $server;
 		$ip = $server->getIp();
 		$this->bindIp = ($ip === "" || $ip === "0.0.0.0") ? "0.0.0.0" : $ip;
-		$this->port = (int) $server->getProperty("java-port", 25565);
-		$this->onlineMode = (bool) $server->getProperty("java-online-mode", false);
-		$this->compressionThreshold = (int) $server->getProperty("java-compression-threshold", 256);
+
+		$cfgPort = trim($server->getConfigString("java-port", ""));
+		if($cfgPort !== ""){
+			$this->port = (int) $cfgPort;
+		}else{
+			$propPort = $server->getProperty("java-port", null);
+			$this->port = $propPort !== null ? (int) $propPort : 25565;
+		}
+
+		$this->onlineMode = $server->getConfigBool("java-online-mode", (bool) $server->getProperty("java-online-mode", false));
+		$this->compressionThreshold = $server->getConfigInt("java-compression-threshold", (int) $server->getProperty("java-compression-threshold", 256));
+
+		$transport = strtolower((string) $server->getProperty("transport", "both"));
+		$this->sharedPortEnabled = $transport !== "raknet";
 
 		$this->sleeper = new SleeperNotifier();
-		$this->socketThread = new JavaSocketThread(
-			$this->bindIp,
-			$this->port,
-			$this->server->getLogger(),
-			$this->sleeper
-		);
+		if($this->port > 0 && (!$this->sharedPortEnabled || $this->port !== $server->getPort())){
+			$this->socketThread = new JavaSocketThread(
+				$this->bindIp,
+				$this->port,
+				$this->server->getLogger(),
+				$this->sleeper
+			);
+		}
+	}
+
+	public static function isSharedPortActive() : bool{
+		return self::$instance !== null && self::$instance->sharedPortEnabled;
+	}
+
+	public static function acceptSharedTcpStream(mixed $stream, string $ip, int $port, string $initialBytes) : void{
+		if(self::$instance === null){
+			if(is_resource($stream)){
+				@fclose($stream);
+			}
+			return;
+		}
+		self::$instance->adoptSharedStream($stream, $ip, $port, $initialBytes);
 	}
 
 	public static function requestJavaChunkForPlayer(Player $player, int $chunkX, int $chunkZ) : void{
@@ -88,6 +133,32 @@ final class JavaInterface implements SourceInterface{
 		$session = self::$instance->playerToSession[spl_object_hash($player)] ?? null;
 		if($session !== null){
 			$session->sendUnloadChunk($chunkX, $chunkZ);
+		}
+	}
+
+	public function adoptSharedStream(mixed $stream, string $ip, int $port, string $initialBytes) : void{
+		if(!is_resource($stream)){
+			return;
+		}
+		@stream_set_blocking($stream, false);
+		$sessionId = $this->nextSharedSessionId--;
+		$this->sharedClients[$sessionId] = [
+			"sock" => $stream,
+			"ip" => $ip,
+			"port" => $port,
+			"rx" => "",
+			"tx" => "",
+			"compress" => -1,
+			"cipher" => null,
+			"seenBytes" => false,
+			"closingAfterFlush" => false,
+			"closeReason" => ""
+		];
+		$this->sessions[$sessionId] = new JavaSession($sessionId, $ip, $port, $this);
+
+		if($initialBytes !== ""){
+			$this->consumeSharedBytes($sessionId, $initialBytes);
+			$this->flushSharedTx($sessionId);
 		}
 	}
 
@@ -146,33 +217,159 @@ final class JavaInterface implements SourceInterface{
 			$this->rsaPublicDer = $keys["publicDer"];
 		}
 
-		$this->server->getTickSleeper()->addNotifier($this->sleeper, function() : void{
-			$this->drainSocketEvents();
-		});
-
-		$this->socketThread->start(NativeThread::INHERIT_CONSTANTS);
 		$modeLabel = $this->onlineMode ? "online" : "offline";
-		$this->server->getLogger()->info("[Java] Listening on TCP {$this->bindIp}:{$this->port} (Java Edition " . Protocol1214::MINECRAFT_VERSION . ", $modeLabel)");
+		if($this->socketThread !== null){
+			$this->server->getTickSleeper()->addNotifier($this->sleeper, function() : void{
+				$this->drainSocketEvents();
+			});
+			$this->socketThread->start(NativeThread::INHERIT_CONSTANTS);
+			$this->dedicatedRunning = true;
+			$this->server->getLogger()->info("[Java] Listening on TCP {$this->bindIp}:{$this->port} (Java Edition " . Protocol1214::MINECRAFT_VERSION . ", $modeLabel)");
+		}
+		if($this->sharedPortEnabled){
+			$sharedPort = $this->server->getPort();
+			$this->server->getLogger()->info("[Java] Also accepting Java Edition " . Protocol1214::MINECRAFT_VERSION . " connections on shared server port TCP {$this->bindIp}:{$sharedPort} ($modeLabel)");
+		}
 	}
 
 	public function process() : void{
 		$this->drainSocketEvents();
+		$this->tickSharedStreams();
 
 		$now = microtime(true);
 		foreach($this->sessions as $session){
 			$session->tick($now);
 		}
 
-		if(!$this->socketThread->isRunning() && !$this->socketThread->isShutdown()){
+		if($this->socketThread !== null && $this->dedicatedRunning && !$this->socketThread->isRunning() && !$this->socketThread->isShutdownRequested()){
+			$this->dedicatedRunning = false;
 			$err = $this->socketThread->getStartupError();
-			if($err !== ""){
-				throw new Exception($err);
+			if(!$this->dedicatedStartFailed){
+				$this->dedicatedStartFailed = true;
+				if($this->sharedPortEnabled){
+					$reason = $err !== "" ? $err : "thread stopped";
+					$this->server->getLogger()->warning("[Java] Dedicated port {$this->port} listener inactive ($reason); Java connections continue on shared server port {$this->server->getPort()}.");
+				}elseif($err !== ""){
+					throw new \Exception($err);
+				}else{
+					throw new \Exception("Java socket thread crashed unexpectedly");
+				}
 			}
-			throw new Exception("Java socket thread crashed unexpectedly");
 		}
 	}
 
+	private function tickSharedStreams() : void{
+		if($this->sharedClients === []){
+			return;
+		}
+		$read = [];
+		$write = [];
+		$except = null;
+		$sockToId = [];
+
+		foreach($this->sharedClients as $id => $client){
+			$sock = $client["sock"];
+			if(!is_resource($sock)){
+				$this->dropSharedClient($id, "Socket closed");
+				continue;
+			}
+			$sockToId[(int) $sock] = $id;
+			if(!$client["closingAfterFlush"]){
+				$read[] = $sock;
+			}
+			if($client["tx"] !== ""){
+				$write[] = $sock;
+			}
+		}
+
+		if($read === [] && $write === []){
+			return;
+		}
+
+		$ready = @stream_select($read, $write, $except, 0, 0);
+		if($ready === false || $ready === 0){
+			return;
+		}
+
+		foreach($read as $sock){
+			$id = $sockToId[(int) $sock] ?? null;
+			if($id === null || !isset($this->sharedClients[$id])){
+				continue;
+			}
+			$chunk = @fread($sock, 65536);
+			if($chunk === "" || $chunk === false){
+				if(@feof($sock)){
+					$this->dropSharedClient($id, "Connection reset by peer");
+				}
+				continue;
+			}
+			$this->consumeSharedBytes($id, $chunk);
+		}
+
+		foreach($write as $sock){
+			$id = $sockToId[(int) $sock] ?? null;
+			if($id !== null && isset($this->sharedClients[$id])){
+				$this->flushSharedTx($id);
+			}
+		}
+	}
+
+	private function consumeSharedBytes(int $sessionId, string $chunk) : void{
+		if(!isset($this->sharedClients[$sessionId])){
+			return;
+		}
+		JavaFrameCodec::consumeIncoming(
+			$this->sharedClients[$sessionId],
+			$chunk,
+			function(int $packetId, string $payload) use ($sessionId) : void{
+				if(isset($this->sessions[$sessionId])){
+					$this->sessions[$sessionId]->handlePacket($packetId, $payload);
+				}
+			},
+			function() use ($sessionId) : void{
+				$this->respondLegacyPing($sessionId);
+			},
+			function(string $reason) use ($sessionId) : void{
+				$this->dropSharedClient($sessionId, $reason);
+			}
+		);
+	}
+
+	private function flushSharedTx(int $sessionId) : void{
+		if(!isset($this->sharedClients[$sessionId])){
+			return;
+		}
+		$sock = $this->sharedClients[$sessionId]["sock"];
+		$tx = $this->sharedClients[$sessionId]["tx"];
+		if($tx === "" || !is_resource($sock)){
+			return;
+		}
+		$written = @fwrite($sock, $tx);
+		if($written === false){
+			$this->dropSharedClient($sessionId, "Socket write error");
+			return;
+		}
+		$this->sharedClients[$sessionId]["tx"] = substr($tx, $written);
+		if($this->sharedClients[$sessionId]["tx"] === "" && $this->sharedClients[$sessionId]["closingAfterFlush"]){
+			$reason = $this->sharedClients[$sessionId]["closeReason"];
+			$this->dropSharedClient($sessionId, $reason);
+		}
+	}
+
+	private function dropSharedClient(int $sessionId, string $reason) : void{
+		if(isset($this->sharedClients[$sessionId])){
+			if(is_resource($this->sharedClients[$sessionId]["sock"])){
+				@fclose($this->sharedClients[$sessionId]["sock"]);
+			}
+			unset($this->sharedClients[$sessionId]);
+		}
+		$this->handleSessionClosed($sessionId, $reason);
+	}
+
 	private function drainSocketEvents() : void{
+		if($this->socketThread === null){
+			return;
+		}
 		while(($msg = $this->socketThread->popToMain()) !== null){
 			$op = ord($msg[0]);
 			$sessionId = unpack("N", substr($msg, 1, 4))[1];
@@ -188,18 +385,46 @@ final class JavaInterface implements SourceInterface{
 				$packetId = unpack("N", substr($msg, 5, 4))[1];
 				$payload = substr($msg, 9);
 				$this->sessions[$sessionId]->handlePacket($packetId, $payload);
+			}elseif($op === JavaSocketThread::IPC_TO_MAIN_LEGACY_PING){
+				$this->respondLegacyPing($sessionId);
 			}elseif($op === JavaSocketThread::IPC_TO_MAIN_CLOSE){
 				$reason = substr($msg, 5);
-				if(isset($this->sessions[$sessionId])){
-					$session = $this->sessions[$sessionId];
-					unset($this->sessions[$sessionId]);
-					$player = $session->getPlayer();
-					if($player !== null){
-						unset($this->playerToSession[spl_object_hash($player)]);
-					}
-					$session->handleSocketClosed($reason);
-				}
+				$this->handleSessionClosed($sessionId, $reason);
 			}
+		}
+	}
+
+	private function handleSessionClosed(int $sessionId, string $reason) : void{
+		if(isset($this->sessions[$sessionId])){
+			$session = $this->sessions[$sessionId];
+			unset($this->sessions[$sessionId]);
+			$player = $session->getPlayer();
+			if($player !== null){
+				unset($this->playerToSession[spl_object_hash($player)]);
+			}
+			$session->handleSocketClosed($reason);
+		}
+	}
+
+	private function respondLegacyPing(int $sessionId) : void{
+		$raw = JavaFrameCodec::encodeLegacyPingKick(
+			$this->server->getMotd(),
+			count($this->server->getOnlinePlayers()),
+			$this->server->getMaxPlayers(),
+			Protocol1214::PROTOCOL_VERSION,
+			Protocol1214::MINECRAFT_VERSION
+		);
+		if($sessionId < 0){
+			if(isset($this->sharedClients[$sessionId])){
+				$this->sharedClients[$sessionId]["tx"] .= $raw;
+				$this->sharedClients[$sessionId]["closingAfterFlush"] = true;
+				$this->sharedClients[$sessionId]["closeReason"] = "Legacy ping";
+				$this->flushSharedTx($sessionId);
+			}
+			return;
+		}
+		if($this->socketThread !== null){
+			$this->socketThread->pushRawAndClose($sessionId, $raw, "Legacy ping");
 		}
 	}
 
@@ -221,15 +446,50 @@ final class JavaInterface implements SourceInterface{
 	}
 
 	public function sendRawJavaPacket(int $sessionId, int $packetId, string $payload) : void{
-		$this->socketThread->pushSend($sessionId, $packetId, $payload);
+		if($sessionId < 0){
+			if(!isset($this->sharedClients[$sessionId])){
+				return;
+			}
+			try{
+				$this->sharedClients[$sessionId]["tx"] .= JavaFrameCodec::encodeFrame(
+					$packetId,
+					$payload,
+					$this->sharedClients[$sessionId]["compress"],
+					$this->sharedClients[$sessionId]["cipher"]
+				);
+				$this->flushSharedTx($sessionId);
+			}catch(Throwable $e){
+				$this->dropSharedClient($sessionId, $e->getMessage());
+			}
+			return;
+		}
+		if($this->socketThread !== null){
+			$this->socketThread->pushSend($sessionId, $packetId, $payload);
+		}
 	}
 
 	public function enableCompression(int $sessionId, int $threshold) : void{
-		$this->socketThread->pushCompress($sessionId, $threshold);
+		if($sessionId < 0){
+			if(isset($this->sharedClients[$sessionId])){
+				$this->sharedClients[$sessionId]["compress"] = $threshold;
+			}
+			return;
+		}
+		if($this->socketThread !== null){
+			$this->socketThread->pushCompress($sessionId, $threshold);
+		}
 	}
 
 	public function enableEncryption(int $sessionId, string $sharedSecret) : void{
-		$this->socketThread->pushEncrypt($sessionId, $sharedSecret);
+		if($sessionId < 0){
+			if(isset($this->sharedClients[$sessionId])){
+				$this->sharedClients[$sessionId]["cipher"] = new JavaCipher($sharedSecret);
+			}
+			return;
+		}
+		if($this->socketThread !== null){
+			$this->socketThread->pushEncrypt($sessionId, $sharedSecret);
+		}
 	}
 
 	public function closeSession(int $sessionId, string $reason) : void{
@@ -240,7 +500,21 @@ final class JavaInterface implements SourceInterface{
 			}
 			unset($this->sessions[$sessionId]);
 		}
-		$this->socketThread->pushClose($sessionId, $reason);
+		if($sessionId < 0){
+			if(isset($this->sharedClients[$sessionId])){
+				if($this->sharedClients[$sessionId]["tx"] !== ""){
+					$this->sharedClients[$sessionId]["closingAfterFlush"] = true;
+					$this->sharedClients[$sessionId]["closeReason"] = $reason;
+					$this->flushSharedTx($sessionId);
+				}else{
+					$this->dropSharedClient($sessionId, $reason);
+				}
+			}
+			return;
+		}
+		if($this->socketThread !== null){
+			$this->socketThread->pushClose($sessionId, $reason);
+		}
 	}
 
 	public function putPacket(Player $player, DataPacket $packet, bool $needACK = false, bool $immediate = true){
@@ -275,17 +549,35 @@ final class JavaInterface implements SourceInterface{
 	}
 
 	public function shutdown(){
-		$this->server->getTickSleeper()->removeNotifier($this->sleeper);
+		if($this->socketThread !== null){
+			$this->server->getTickSleeper()->removeNotifier($this->sleeper);
+		}
 		foreach($this->sessions as $session){
 			$session->disconnect("Server closed");
 		}
-		$this->socketThread->shutdown();
-		$this->socketThread->quit();
+		foreach($this->sharedClients as $id => $client){
+			if(is_resource($client["sock"])){
+				@fclose($client["sock"]);
+			}
+			unset($this->sharedClients[$id]);
+		}
+		if($this->socketThread !== null){
+			$this->socketThread->shutdown();
+			$this->socketThread->quit();
+		}
 	}
 
 	public function emergencyShutdown(){
-		$this->server->getTickSleeper()->removeNotifier($this->sleeper);
-		$this->socketThread->shutdown();
-		$this->socketThread->quit();
+		if($this->socketThread !== null){
+			$this->server->getTickSleeper()->removeNotifier($this->sleeper);
+			$this->socketThread->shutdown();
+			$this->socketThread->quit();
+		}
+		foreach($this->sharedClients as $id => $client){
+			if(is_resource($client["sock"])){
+				@fclose($client["sock"]);
+			}
+			unset($this->sharedClients[$id]);
+		}
 	}
 }

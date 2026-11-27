@@ -13,7 +13,6 @@ use pmmp\thread\ThreadSafeArray;
 use pocketmine\snooze\SleeperNotifier;
 use pocketmine\thread\log\ThreadSafeLogger;
 use pocketmine\thread\Thread;
-use RuntimeException;
 use Throwable;
 use function chr;
 use function fclose;
@@ -27,29 +26,24 @@ use function stream_set_blocking;
 use function stream_socket_accept;
 use function stream_socket_get_name;
 use function stream_socket_server;
-use function strlen;
 use function strrpos;
 use function substr;
 use function unpack;
-use function zlib_decode;
-use function zlib_encode;
 use const STREAM_SERVER_BIND;
 use const STREAM_SERVER_LISTEN;
-use const ZLIB_ENCODING_DEFLATE;
 
 final class JavaSocketThread extends Thread{
 
 	public const IPC_TO_MAIN_OPEN = 1;
 	public const IPC_TO_MAIN_PACKET = 2;
 	public const IPC_TO_MAIN_CLOSE = 3;
+	public const IPC_TO_MAIN_LEGACY_PING = 4;
 
 	public const IPC_TO_THREAD_SEND = 1;
 	public const IPC_TO_THREAD_COMPRESS = 2;
 	public const IPC_TO_THREAD_ENCRYPT = 3;
 	public const IPC_TO_THREAD_CLOSE = 4;
-
-	private const MAX_PACKET_BYTES = 2097152;
-	private const MAX_BUFFER_BYTES = 4194304;
+	public const IPC_TO_THREAD_SEND_RAW_CLOSE = 5;
 
 	private string $bindIp;
 	private int $port;
@@ -77,6 +71,10 @@ final class JavaSocketThread extends Thread{
 		$this->shutdown = true;
 	}
 
+	public function isShutdownRequested() : bool{
+		return $this->shutdown;
+	}
+
 	public function pushSend(int $sessionId, int $packetId, string $payload) : void{
 		$this->toThreadQueue[] = chr(self::IPC_TO_THREAD_SEND) . pack("NN", $sessionId, $packetId) . $payload;
 	}
@@ -93,6 +91,10 @@ final class JavaSocketThread extends Thread{
 		$this->toThreadQueue[] = chr(self::IPC_TO_THREAD_CLOSE) . pack("N", $sessionId) . $reason;
 	}
 
+	public function pushRawAndClose(int $sessionId, string $rawBytes, string $reason = "Legacy ping") : void{
+		$this->toThreadQueue[] = chr(self::IPC_TO_THREAD_SEND_RAW_CLOSE) . pack("NN", $sessionId, \strlen($rawBytes)) . $rawBytes . $reason;
+	}
+
 	public function popToMain() : ?string{
 		return $this->toMainQueue->shift();
 	}
@@ -106,7 +108,7 @@ final class JavaSocketThread extends Thread{
 		);
 		if($server === false){
 			$this->startupError = "Failed to bind Java TCP listener on {$this->bindIp}:{$this->port}: [$errno] $errstr";
-			$this->logger->critical($this->startupError);
+			$this->notifier->wakeupSleeper();
 			return;
 		}
 		@stream_set_blocking($server, false);
@@ -226,7 +228,16 @@ final class JavaSocketThread extends Thread{
 			if($op === self::IPC_TO_THREAD_SEND){
 				$packetId = unpack("N", substr($cmd, 5, 4))[1];
 				$payload = substr($cmd, 9);
-				$this->queueOutboundPacket($clients, $id, $packetId, $payload);
+				try{
+					$clients[$id]["tx"] .= JavaFrameCodec::encodeFrame(
+						$packetId,
+						$payload,
+						$clients[$id]["compress"],
+						$clients[$id]["cipher"]
+					);
+				}catch(Throwable $e){
+					$this->dropClient($clients, $id, $e->getMessage());
+				}
 			}elseif($op === self::IPC_TO_THREAD_COMPRESS){
 				$rawThreshold = unpack("N", substr($cmd, 5, 4))[1];
 				$threshold = $rawThreshold >= 0x80000000 ? $rawThreshold - 0x100000000 : $rawThreshold;
@@ -242,139 +253,32 @@ final class JavaSocketThread extends Thread{
 				}else{
 					$this->dropClient($clients, $id, $reason);
 				}
+			}elseif($op === self::IPC_TO_THREAD_SEND_RAW_CLOSE){
+				$rawLen = unpack("N", substr($cmd, 5, 4))[1];
+				$rawBytes = substr($cmd, 9, $rawLen);
+				$reason = substr($cmd, 9 + $rawLen);
+				$clients[$id]["tx"] .= $rawBytes;
+				$clients[$id]["closingAfterFlush"] = true;
+				$clients[$id]["closeReason"] = $reason;
 			}
 		}
-	}
-
-	private function queueOutboundPacket(array &$clients, int $id, int $packetId, string $payload) : void{
-		$inner = JavaBinaryStream::encodeVarInt($packetId) . $payload;
-		$threshold = $clients[$id]["compress"];
-		if($threshold >= 0){
-			$rawLen = strlen($inner);
-			if($rawLen >= $threshold){
-				$compressed = @zlib_encode($inner, ZLIB_ENCODING_DEFLATE, 6);
-				if($compressed === false){
-					$this->dropClient($clients, $id, "Compression failed");
-					return;
-				}
-				$body = JavaBinaryStream::encodeVarInt($rawLen) . $compressed;
-			}else{
-				$body = "\x00" . $inner;
-			}
-		}else{
-			$body = $inner;
-		}
-
-		$frame = JavaBinaryStream::encodeVarInt(strlen($body)) . $body;
-		if($clients[$id]["cipher"] !== null){
-			$frame = $clients[$id]["cipher"]->encrypt($frame);
-		}
-		$clients[$id]["tx"] .= $frame;
 	}
 
 	private function handleIncomingBytes(array &$clients, int $id, string $chunk) : void{
 		$client = &$clients[$id];
-		if($client["cipher"] !== null){
-			$chunk = $client["cipher"]->decrypt($chunk);
-		}
-		if(!$client["seenBytes"] && $chunk !== ""){
-			$client["seenBytes"] = true;
-			// Drop legacy pre-Netty 0xFE server list pings cleanly without VarInt parsing errors.
-			if($chunk[0] === "\xfe"){
-				$this->dropClient($clients, $id, "Legacy ping ignored");
-				return;
-			}
-		}
-
-		$client["rx"] .= $chunk;
-		if(strlen($client["rx"]) > self::MAX_BUFFER_BYTES){
-			$this->dropClient($clients, $id, "Receive buffer limit exceeded");
-			return;
-		}
-
-		while($client["rx"] !== ""){
-			$lenInfo = $this->tryReadVarInt($client["rx"], 0);
-			if($lenInfo === null){
-				if(strlen($client["rx"]) >= 5){
-					$this->dropClient($clients, $id, "Malformed VarInt frame header");
-				}
-				return;
-			}
-
-			[$packetLen, $hdrBytes] = $lenInfo;
-			if($packetLen <= 0 || $packetLen > self::MAX_PACKET_BYTES){
-				$this->dropClient($clients, $id, "Invalid packet length: " . $packetLen);
-				return;
-			}
-			if(strlen($client["rx"]) < $hdrBytes + $packetLen){
-				return;
-			}
-
-			$frame = substr($client["rx"], $hdrBytes, $packetLen);
-			$client["rx"] = substr($client["rx"], $hdrBytes + $packetLen);
-
-			try{
-				if($client["compress"] >= 0){
-					$dataLenInfo = $this->tryReadVarInt($frame, 0);
-					if($dataLenInfo === null){
-						throw new RuntimeException("Truncated compressed frame");
-					}
-					[$uncompressedLen, $dlBytes] = $dataLenInfo;
-					$body = substr($frame, $dlBytes);
-					if($uncompressedLen === 0){
-						$inner = $body;
-					}else{
-						if($uncompressedLen > self::MAX_PACKET_BYTES){
-							throw new RuntimeException("Uncompressed packet exceeds limit");
-						}
-						$inner = @zlib_decode($body, self::MAX_PACKET_BYTES);
-						if(!is_string($inner) || strlen($inner) !== $uncompressedLen){
-							throw new RuntimeException("Compressed packet length mismatch");
-						}
-					}
-				}else{
-					$inner = $frame;
-				}
-
-				$pidInfo = $this->tryReadVarInt($inner, 0);
-				if($pidInfo === null){
-					throw new RuntimeException("Missing packet ID");
-				}
-				[$packetId, $pidBytes] = $pidInfo;
-				$payload = substr($inner, $pidBytes);
-
+		JavaFrameCodec::consumeIncoming(
+			$client,
+			$chunk,
+			function(int $packetId, string $payload) use ($id) : void{
 				$this->notifyPacket($id, $packetId, $payload);
-			}catch(Throwable $e){
-				$this->dropClient($clients, $id, "Packet framing error: " . $e->getMessage());
-				return;
+			},
+			function() use ($id) : void{
+				$this->notifyLegacyPing($id);
+			},
+			function(string $reason) use (&$clients, $id) : void{
+				$this->dropClient($clients, $id, $reason);
 			}
-		}
-	}
-
-	/**
-	 * @return array{0: int, 1: int}|null
-	 */
-	private function tryReadVarInt(string $buffer, int $offset) : ?array{
-		$len = strlen($buffer);
-		$value = 0;
-		$pos = 0;
-		$consumed = 0;
-		while($offset + $consumed < $len){
-			$byte = ord($buffer[$offset + $consumed]);
-			$consumed++;
-			$value |= ($byte & 0x7f) << $pos;
-			if(($byte & 0x80) === 0){
-				if(($value & 0x80000000) !== 0){
-					$value -= 0x100000000;
-				}
-				return [$value, $consumed];
-			}
-			$pos += 7;
-			if($pos >= 32){
-				return null;
-			}
-		}
-		return null;
+		);
 	}
 
 	private function notifyOpen(int $id, string $ip, int $port) : void{
@@ -384,6 +288,11 @@ final class JavaSocketThread extends Thread{
 
 	private function notifyPacket(int $id, int $packetId, string $payload) : void{
 		$this->toMainQueue[] = chr(self::IPC_TO_MAIN_PACKET) . pack("NN", $id, $packetId) . $payload;
+		$this->notifier->wakeupSleeper();
+	}
+
+	private function notifyLegacyPing(int $id) : void{
+		$this->toMainQueue[] = chr(self::IPC_TO_MAIN_LEGACY_PING) . pack("N", $id);
 		$this->notifier->wakeupSleeper();
 	}
 

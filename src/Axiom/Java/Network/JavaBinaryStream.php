@@ -330,16 +330,27 @@ final class JavaBinaryStream{
 
 		for($i = 0; $i < $addedCount; $i++){
 			$compType = $this->readVarInt();
-			if($compType === 0 || $compType === 5 || $compType === 6){
+			if($compType === 0 || $compType === 5 || $compType === 6 || $compType === 20 || $compType === 37 || $compType === 46 || $compType === 47 || $compType === 48 || $compType === 49 || $compType === 53 || $compType === 65 || $compType === 66){
 				$this->skipAnonymousNbt();
-			}elseif($compType === 1 || $compType === 2 || $compType === 9 || $compType === 17){
+			}elseif($compType === 1 || $compType === 2 || $compType === 9 || $compType === 17 || $compType === 27 || $compType === 36 || $compType === 38 || $compType === 51 || $compType === 60){
 				$this->readVarInt();
 			}elseif($compType === 3){
 				$damage = $this->readVarInt();
 			}elseif($compType === 4 || $compType === 19 || $compType === 28){
 				$this->readBool();
-			}elseif($compType === 7 || $compType === 31 || $compType === 50){
+			}elseif($compType === 15 || $compType === 16 || $compType === 18 || $compType === 30){
+				// Empty void components carry no payload bytes.
+			}elseif($compType === 35){
+				$this->readInt();
+			}elseif($compType === 7 || $compType === 25 || $compType === 31 || $compType === 50 || $compType === 58){
 				$this->readString(32767);
+			}elseif($compType === 23){
+				$this->readJavaSlot();
+			}elseif($compType === 39 || $compType === 40 || $compType === 62){
+				$slotCnt = $this->readVarInt();
+				for($s = 0; $s < $slotCnt; $s++){
+					$this->readJavaSlot();
+				}
 			}elseif($compType === 10 || $compType === 33){
 				$eCnt = $this->readVarInt();
 				for($e = 0; $e < $eCnt; $e++){

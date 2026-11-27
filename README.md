@@ -21,7 +21,7 @@ Axiom is a multi-version Minecraft server built to keep friends together across 
 
 At its core, Axiom keeps gameplay faithful to the classic `0.15.10` era. Players on newer clients share the same survival rules, combat feel, and classic item set without introducing modern items that would break balance for older clients.
 
-Bedrock Edition cross-play is available today for tested versions, and built-in Java Edition `1.21.4` support is now available for testing in `AV1.1.0`.
+Bedrock Edition cross-play is available today for tested versions, and built-in Java Edition `1.21.4` support is now available for testing in `AV1.1.1`.
 
 ## Supported versions
 
@@ -34,7 +34,7 @@ Bedrock Edition cross-play is available today for tested versions, and built-in 
 
 ## What makes Axiom different
 
-- **One server, multiple versions:** Classic Bedrock devices, modern Bedrock clients, and Java Edition `1.21.4` players join the same world side by side.
+- **One server, multiple versions:** Classic Bedrock devices, modern Bedrock clients, and Java Edition `1.21.4` players join the same world side by side on the shared server port or an optional dedicated Java port.
 - **No separate proxy setup:** Translation runs directly inside Axiom, keeping hosting simple and reducing extra network hops.
 - **Classic gameplay parity:** Knockback, bows, food, potions, and creative menus stay aligned with `0.15.10` rules so matches stay fair.
 - **Protected core branding:** Built-in checks safeguard the Axiom folder structure and file credits against accidental or unauthorized tampering.
@@ -43,7 +43,7 @@ Bedrock Edition cross-play is available today for tested versions, and built-in 
 
 - [x] Bedrock `0.15.10` and `26.62` cross-version gameplay (`AV1.0.0`)
 - [ ] Extended live verification across intermediate Bedrock versions (`0.16.x` - `1.21.x`)
-- [x] Java Edition `1.21.4` login, server list ping, and world loading (`AV1.1.0`)
+- [x] Java Edition `1.21.4` login, server list ping, and world loading (`AV1.1.1`)
 - [ ] Live desktop Java Edition `1.21.4` and cross-edition Bedrock gameplay verification on target hardware
 
 ## Quick start
@@ -74,7 +74,7 @@ php Axiom.phar
 ## Known limitations
 
 <details>
-<summary>Current limitations in AV1.1.0</summary>
+<summary>Current limitations in AV1.1.1</summary>
 
 - Built-in Java Edition `1.21.4` support has been verified through automated connection and multiplayer tests, but still needs live verification with a real desktop client and cross-edition Bedrock sessions.
 - Mojang online-mode authentication for Java Edition is implemented and awaits verification against live session servers.

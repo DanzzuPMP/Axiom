@@ -88,7 +88,19 @@ final class HttpSignaling implements Signaling{
 		foreach($this->connections as $id => $connection){
 			$connection->advance($now, $this->handler);
 			if($connection->isDone()){
-				$connection->close();
+				if($connection->isJavaHandoff()){
+					$detached = $connection->detachForJava();
+					if($detached["stream"] !== null){
+						\Axiom\Java\JavaInterface::acceptSharedTcpStream(
+							$detached["stream"],
+							$detached["ip"],
+							$detached["port"],
+							$detached["buffer"]
+						);
+					}
+				}else{
+					$connection->close();
+				}
 				unset($this->connections[$id]);
 			}
 		}

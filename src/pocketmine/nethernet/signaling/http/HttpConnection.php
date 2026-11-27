@@ -65,9 +65,10 @@ final class HttpConnection{
 	private int $contentLength = 0;
 
 	private ?Negotiation $negotiation = null;
+	private bool $javaHandoff = false;
 
 	public function __construct(
-		private readonly mixed $stream,
+		private mixed $stream,
 		public readonly ?\Socket $socket,
 		private readonly ?InternetAddress $peerAddress,
 		?TlsConfiguration $tls,
@@ -92,6 +93,26 @@ final class HttpConnection{
 	public function getDeadline() : float{ return $this->deadline; }
 
 	public function isDone() : bool{ return $this->state === HttpConnectionState::DONE; }
+
+	public function isJavaHandoff() : bool{ return $this->javaHandoff; }
+
+	/**
+	 * Transfers ownership of the accepted TCP socket stream to the built-in Java interface.
+	 *
+	 * @return array{stream: mixed, ip: string, port: int, buffer: string}
+	 */
+	public function detachForJava() : array{
+		$stream = $this->stream;
+		$this->stream = null;
+		$buffer = $this->input;
+		$this->input = "";
+		return [
+			"stream" => $stream,
+			"ip" => $this->peerAddress?->ip ?? "0.0.0.0",
+			"port" => $this->peerAddress?->port ?? 0,
+			"buffer" => $buffer
+		];
+	}
 
 	public function getPeerName() : string{
 		return $this->peerAddress?->toString() ?? "unknown";
@@ -185,6 +206,12 @@ final class HttpConnection{
 
 	private function readHead(float $now, JoinHandler $handler) : bool{
 		$this->readInto(self::MAX_HEAD_SIZE + 1);
+
+		if(\Axiom\Java\JavaInterface::isSharedPortActive() && \Axiom\Java\Network\JavaFrameCodec::isJavaHandshakePrefix($this->input)){
+			$this->javaHandoff = true;
+			$this->state = HttpConnectionState::DONE;
+			return false;
+		}
 
 		if($this->state === HttpConnectionState::READING_HEAD && strlen($this->input) >= 3 && $this->input[0] === self::TLS_HANDSHAKE_RECORD && $this->input[1] === self::TLS_MAJOR_VERSION){
 			throw new HttpException(HttpStatus::BAD_REQUEST, "Client initiated a TLS handshake on a plaintext endpoint; TLS certificate is not configured");
@@ -339,6 +366,9 @@ final class HttpConnection{
 	}
 
 	public function close() : void{
+		if($this->javaHandoff){
+			return;
+		}
 		if($this->negotiation !== null && ($this->negotiation->getAnswer() === null || $this->output !== "")){
 			$this->negotiation->fail("Signaling connection closed before the answer was delivered");
 		}

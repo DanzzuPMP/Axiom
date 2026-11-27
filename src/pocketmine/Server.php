@@ -1392,7 +1392,7 @@ class Server{
 			if($transport !== "raknet"){
 				$this->network->registerInterface(new \pocketmine\network\mcpe\nethernet\NetherNetInterface($this));
 			}
-			if((bool) $this->getProperty("enable-java", true)){
+			if($this->getConfigBool("enable-java", (bool) $this->getProperty("enable-java", true))){
 				$this->network->registerInterface(new \Axiom\Java\JavaInterface($this));
 			}
 
