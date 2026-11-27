@@ -1392,6 +1392,9 @@ class Server{
 			if($transport !== "raknet"){
 				$this->network->registerInterface(new \pocketmine\network\mcpe\nethernet\NetherNetInterface($this));
 			}
+			if((bool) $this->getProperty("enable-java", true)){
+				$this->network->registerInterface(new \Axiom\Java\JavaInterface($this));
+			}
 
 			foreach((array) $this->getProperty("worlds", []) as $name => $options){
 				if($options === null){
@@ -1590,9 +1593,22 @@ class Server{
 		Timings::$playerNetworkTimer->startTiming();
 
         $targets = [];
+        $javaTargets = [];
         foreach($players as $player){
             if($player->isConnected()){
-                $targets[$player->getProtocol()][] = $player;
+                if($player->isJavaClient()){
+                    $javaTargets[] = $player;
+                }else{
+                    $targets[$player->getProtocol()][] = $player;
+                }
+            }
+        }
+
+        if(!empty($javaTargets)){
+            foreach($javaTargets as $jPlayer){
+                foreach($packets as $p){
+                    $jPlayer->sendDataPacket($p, false, $immediate);
+                }
             }
         }
 

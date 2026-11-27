@@ -1,0 +1,666 @@
+<?php
+
+/*
+ * Axiom
+ * Website: axiommc.bond
+ */
+
+declare(strict_types=1);
+
+namespace Axiom\Java\Session;
+
+use Axiom\Java\Auth\JavaAuthVerifyTask;
+use Axiom\Java\JavaInterface;
+use Axiom\Java\Network\JavaBinaryStream;
+use Axiom\Java\Network\JavaCipher;
+use Axiom\Java\Protocol\Protocol1214;
+use Axiom\Java\Registry\Registry1214;
+use Axiom\Java\Translator\InboundTranslator;
+use pocketmine\Player;
+use pocketmine\utils\UUID;
+use Throwable;
+use function chr;
+use function count;
+use function hash;
+use function hash_equals;
+use function hex2bin;
+use function is_array;
+use function json_encode;
+use function max;
+use function microtime;
+use function min;
+use function ord;
+use function pack;
+use function preg_replace;
+use function random_bytes;
+use function random_int;
+use function strlen;
+
+final class JavaSession{
+
+	private int $sessionId;
+	private string $ip;
+	private int $port;
+	private JavaInterface $interface;
+
+	private int $state = Protocol1214::STATE_HANDSHAKING;
+	private int $protocolVersion = 0;
+	private string $username = "";
+	private string $rawUuid = "";
+	/** @var array<int, array{name: string, value: string, signature: ?string}> */
+	private array $properties = [];
+
+	private string $verifyToken = "";
+	private bool $awaitingEncryption = false;
+	private bool $awaitingLoginAck = false;
+	private bool $awaitingKnownPacks = false;
+	private bool $awaitingConfigFinish = false;
+	private bool $playStarted = false;
+	private bool $closed = false;
+
+	private int $viewDistance = 8;
+	private float $lastKeepAliveSent = 0.0;
+	private float $lastKeepAliveAck = 0.0;
+	private int $pendingKeepAliveId = 0;
+
+	private int $windowStateId = 1;
+	private int $teleportSeqId = 1;
+
+	/** @var list<array{int, string}> */
+	private array $prePlayQueue = [];
+
+	/** @var array<int, array{x: float, y: float, z: float, yaw: float, pitch: float, isPlayer: bool, uuid: string}> */
+	private array $spawnedEntities = [];
+
+	/** @var array<int, array{type: int, size: int}> */
+	private array $openWindows = [];
+
+	private ?Player $player = null;
+
+	public function __construct(int $sessionId, string $ip, int $port, JavaInterface $interface){
+		$this->sessionId = $sessionId;
+		$this->ip = $ip;
+		$this->port = $port;
+		$this->interface = $interface;
+		$now = microtime(true);
+		$this->lastKeepAliveSent = $now;
+		$this->lastKeepAliveAck = $now;
+	}
+
+	public function getSessionId() : int{
+		return $this->sessionId;
+	}
+
+	public function getIp() : string{
+		return $this->ip;
+	}
+
+	public function getPort() : int{
+		return $this->port;
+	}
+
+	public function getState() : int{
+		return $this->state;
+	}
+
+	public function getPlayer() : ?Player{
+		return $this->player;
+	}
+
+	public function isClosed() : bool{
+		return $this->closed;
+	}
+
+	public function nextWindowStateId() : int{
+		$this->windowStateId = ($this->windowStateId + 1) & 0x7fffffff;
+		return $this->windowStateId;
+	}
+
+	public function nextTeleportId() : int{
+		$this->teleportSeqId = ($this->teleportSeqId + 1) & 0x7fffffff;
+		return $this->teleportSeqId;
+	}
+
+	public function registerOpenWindow(int $windowId, int $type, int $size) : void{
+		$this->openWindows[$windowId] = ["type" => $type, "size" => $size];
+	}
+
+	/**
+	 * @return array{type: int, size: int}|null
+	 */
+	public function getOpenWindowInfo(int $windowId) : ?array{
+		return $this->openWindows[$windowId] ?? null;
+	}
+
+	public function forgetOpenWindow(int $windowId) : void{
+		unset($this->openWindows[$windowId]);
+	}
+
+	public function trackEntity(int $eid, float $x, float $y, float $z, float $yaw, float $pitch, bool $isPlayer, string $uuidBin) : void{
+		$this->spawnedEntities[$eid] = [
+			"x" => $x,
+			"y" => $y,
+			"z" => $z,
+			"yaw" => $yaw,
+			"pitch" => $pitch,
+			"isPlayer" => $isPlayer,
+			"uuid" => $uuidBin
+		];
+	}
+
+	/**
+	 * @return array{x: float, y: float, z: float, yaw: float, pitch: float, isPlayer: bool, uuid: string}|null
+	 */
+	public function getTrackedEntity(int $eid) : ?array{
+		return $this->spawnedEntities[$eid] ?? null;
+	}
+
+	public function updateTrackedEntityPos(int $eid, float $x, float $y, float $z, float $yaw, float $pitch) : void{
+		if(isset($this->spawnedEntities[$eid])){
+			$this->spawnedEntities[$eid]["x"] = $x;
+			$this->spawnedEntities[$eid]["y"] = $y;
+			$this->spawnedEntities[$eid]["z"] = $z;
+			$this->spawnedEntities[$eid]["yaw"] = $yaw;
+			$this->spawnedEntities[$eid]["pitch"] = $pitch;
+		}
+	}
+
+	/**
+	 * @return array{x: float, y: float, z: float, yaw: float, pitch: float, isPlayer: bool, uuid: string}|null
+	 */
+	public function untrackEntity(int $eid) : ?array{
+		$info = $this->spawnedEntities[$eid] ?? null;
+		unset($this->spawnedEntities[$eid]);
+		return $info;
+	}
+
+	public function sendEncodedChunk(string $mapChunkPayload) : void{
+		if($this->closed || !$this->playStarted){
+			return;
+		}
+		$this->sendPacket(Protocol1214::PLAY_S2C_CHUNK_BATCH_START, "");
+		$this->sendPacket(Protocol1214::PLAY_S2C_MAP_CHUNK, $mapChunkPayload);
+		$fin = new JavaBinaryStream();
+		$fin->writeVarInt(1);
+		$this->sendPacket(Protocol1214::PLAY_S2C_CHUNK_BATCH_FINISHED, $fin->getBuffer());
+	}
+
+	public function sendUnloadChunk(int $chunkX, int $chunkZ) : void{
+		if($this->closed || !$this->playStarted){
+			return;
+		}
+		$out = new JavaBinaryStream();
+		$out->writeInt($chunkZ);
+		$out->writeInt($chunkX);
+		$this->sendPacket(Protocol1214::PLAY_S2C_UNLOAD_CHUNK, $out->getBuffer());
+	}
+
+	public function onChunkBatchAck(float $chunksPerTick) : void{
+		// Acknowledged for client pacing telemetry.
+	}
+
+	public function tick(float $now) : void{
+		if($this->closed){
+			return;
+		}
+		if($this->state === Protocol1214::STATE_CONFIGURATION || $this->state === Protocol1214::STATE_PLAY){
+			if(($now - $this->lastKeepAliveAck) > 30.0){
+				$this->disconnect("Timed out");
+				return;
+			}
+			if(($now - $this->lastKeepAliveSent) >= 10.0){
+				$this->pendingKeepAliveId = random_int(1, 0x7fffffff);
+				$this->lastKeepAliveSent = $now;
+				$stream = new JavaBinaryStream();
+				$stream->writeLong($this->pendingKeepAliveId);
+				$packetId = $this->state === Protocol1214::STATE_CONFIGURATION
+					? Protocol1214::CONFIG_S2C_KEEP_ALIVE
+					: Protocol1214::PLAY_S2C_KEEP_ALIVE;
+				$this->sendPacket($packetId, $stream->getBuffer());
+			}
+		}
+	}
+
+	public function handlePacket(int $packetId, string $payload) : void{
+		if($this->closed){
+			return;
+		}
+		try{
+			$stream = new JavaBinaryStream($payload);
+			match($this->state){
+				Protocol1214::STATE_HANDSHAKING => $this->handleHandshaking($packetId, $stream),
+				Protocol1214::STATE_STATUS => $this->handleStatus($packetId, $stream),
+				Protocol1214::STATE_LOGIN => $this->handleLogin($packetId, $stream),
+				Protocol1214::STATE_CONFIGURATION => $this->handleConfiguration($packetId, $stream),
+				Protocol1214::STATE_PLAY => $this->handlePlay($packetId, $stream),
+				default => $this->disconnect("Invalid connection state")
+			};
+		}catch(Throwable $e){
+			$this->disconnect("Protocol error: " . $e->getMessage());
+		}
+	}
+
+	public function handleSocketClosed(string $reason) : void{
+		if($this->closed){
+			return;
+		}
+		$this->closed = true;
+		if($this->player !== null){
+			$player = $this->player;
+			$this->player = null;
+			$player->close($player->getLeaveMessage(), $reason);
+		}
+	}
+
+	public function disconnect(string $reason) : void{
+		if($this->closed){
+			return;
+		}
+		$stream = new JavaBinaryStream();
+		if($this->state === Protocol1214::STATE_LOGIN){
+			$stream->writeString((string) json_encode(["text" => $reason]));
+			$this->interface->sendRawJavaPacket($this->sessionId, Protocol1214::LOGIN_S2C_DISCONNECT, $stream->getBuffer());
+		}elseif($this->state === Protocol1214::STATE_CONFIGURATION){
+			$stream->writeTextComponentNbt($reason);
+			$this->interface->sendRawJavaPacket($this->sessionId, Protocol1214::CONFIG_S2C_DISCONNECT, $stream->getBuffer());
+		}elseif($this->state === Protocol1214::STATE_PLAY){
+			$stream->writeTextComponentNbt($reason);
+			$this->interface->sendRawJavaPacket($this->sessionId, Protocol1214::PLAY_S2C_KICK_DISCONNECT, $stream->getBuffer());
+		}
+		$this->closed = true;
+		$player = $this->player;
+		$this->player = null;
+		if($player !== null && !$player->isClosed()){
+			$player->close($player->getLeaveMessage(), $reason);
+		}
+		$this->interface->closeSession($this->sessionId, $reason);
+	}
+
+	private function handleHandshaking(int $packetId, JavaBinaryStream $stream) : void{
+		if($packetId !== Protocol1214::HANDSHAKE_SET_PROTOCOL){
+			$this->disconnect("Unexpected handshake packet");
+			return;
+		}
+		$this->protocolVersion = $stream->readVarInt();
+		$stream->readString(255);
+		$stream->readUShort();
+		$nextState = $stream->readVarInt();
+
+		if($nextState === 1){
+			$this->state = Protocol1214::STATE_STATUS;
+			return;
+		}
+		if($nextState === 2 || $nextState === 3){
+			$this->state = Protocol1214::STATE_LOGIN;
+			if($this->protocolVersion !== Protocol1214::PROTOCOL_VERSION){
+				$this->disconnect("Unsupported Java Edition version. Please use Minecraft " . Protocol1214::MINECRAFT_VERSION . ".");
+			}
+			return;
+		}
+		$this->disconnect("Invalid handshake target state");
+	}
+
+	private function handleStatus(int $packetId, JavaBinaryStream $stream) : void{
+		if($packetId === Protocol1214::STATUS_C2S_PING_START){
+			$server = $this->interface->getServer();
+			$status = [
+				"version" => [
+					"name" => Protocol1214::MINECRAFT_VERSION,
+					"protocol" => Protocol1214::PROTOCOL_VERSION
+				],
+				"players" => [
+					"max" => $server->getMaxPlayers(),
+					"online" => count($server->getOnlinePlayers()),
+					"sample" => []
+				],
+				"description" => [
+					"text" => $server->getMotd()
+				],
+				"enforcesSecureChat" => false
+			];
+			$out = new JavaBinaryStream();
+			$out->writeString((string) json_encode($status));
+			$this->sendPacket(Protocol1214::STATUS_S2C_SERVER_INFO, $out->getBuffer());
+			return;
+		}
+		if($packetId === Protocol1214::STATUS_C2S_PING){
+			$time = $stream->readLong();
+			$out = new JavaBinaryStream();
+			$out->writeLong($time);
+			$this->sendPacket(Protocol1214::STATUS_S2C_PING, $out->getBuffer());
+			$this->closed = true;
+			$this->interface->closeSession($this->sessionId, "Status ping complete");
+		}
+	}
+
+	private function handleLogin(int $packetId, JavaBinaryStream $stream) : void{
+		if($packetId === Protocol1214::LOGIN_C2S_START){
+			$username = $stream->readString(16);
+			$stream->readUuidBinary();
+			if(!Player::isValidUserName($username)){
+				$this->disconnect("Invalid username");
+				return;
+			}
+			$this->username = $username;
+
+			if($this->interface->isOnlineMode()){
+				$this->verifyToken = random_bytes(4);
+				$this->awaitingEncryption = true;
+				$out = new JavaBinaryStream();
+				$out->writeString("");
+				$publicDer = $this->interface->getRsaPublicDer();
+				$out->writeVarInt(strlen($publicDer));
+				$out->writeBytes($publicDer);
+				$out->writeVarInt(strlen($this->verifyToken));
+				$out->writeBytes($this->verifyToken);
+				$out->writeBool(true);
+				$this->sendPacket(Protocol1214::LOGIN_S2C_ENCRYPTION_BEGIN, $out->getBuffer());
+				return;
+			}
+
+			$this->rawUuid = self::offlineUuidBinary($this->username);
+			$this->finishLoginSuccess();
+			return;
+		}
+
+		if($packetId === Protocol1214::LOGIN_C2S_ENCRYPTION_BEGIN && $this->awaitingEncryption){
+			$this->awaitingEncryption = false;
+			$secretLen = $stream->readVarInt();
+			$encryptedSecret = $stream->readBytes($secretLen);
+			$tokenLen = $stream->readVarInt();
+			$encryptedToken = $stream->readBytes($tokenLen);
+
+			$privatePem = $this->interface->getRsaPrivatePem();
+			$sharedSecret = JavaCipher::rsaDecrypt($encryptedSecret, $privatePem);
+			$token = JavaCipher::rsaDecrypt($encryptedToken, $privatePem);
+
+			if(strlen($sharedSecret) !== 16 || !hash_equals($this->verifyToken, $token)){
+				$this->disconnect("Encryption verification failed");
+				return;
+			}
+
+			$this->interface->enableEncryption($this->sessionId, $sharedSecret);
+			$serverHash = JavaCipher::computeServerIdHash("", $sharedSecret, $this->interface->getRsaPublicDer());
+			$task = new JavaAuthVerifyTask(
+				$this->sessionId,
+				$this->username,
+				$serverHash,
+				function(int $sessionId, array $result) : void{
+					$this->onAuthVerified($result);
+				}
+			);
+			$this->interface->getServer()->getAsyncPool()->submitTask($task);
+			return;
+		}
+
+		if($packetId === Protocol1214::LOGIN_C2S_ACKNOWLEDGED && $this->awaitingLoginAck){
+			$this->awaitingLoginAck = false;
+			$this->state = Protocol1214::STATE_CONFIGURATION;
+			$this->beginConfiguration();
+		}
+	}
+
+	private function onAuthVerified(array $result) : void{
+		if($this->closed){
+			return;
+		}
+		if(!($result["ok"] ?? false)){
+			$this->disconnect("Authentication failed: " . ($result["error"] ?? "Mojang session invalid"));
+			return;
+		}
+		$hexUuid = preg_replace('/[^0-9a-fA-F]/', '', (string) $result["id"]);
+		$bin = is_string($hexUuid) && strlen($hexUuid) === 32 ? hex2bin($hexUuid) : false;
+		if($bin === false || strlen($bin) !== 16){
+			$this->disconnect("Invalid UUID returned by session server");
+			return;
+		}
+		$this->rawUuid = $bin;
+		$this->username = (string) $result["name"];
+		$this->properties = [];
+		foreach($result["properties"] ?? [] as $prop){
+			if(is_array($prop) && isset($prop["name"], $prop["value"])){
+				$this->properties[] = [
+					"name" => (string) $prop["name"],
+					"value" => (string) $prop["value"],
+					"signature" => isset($prop["signature"]) ? (string) $prop["signature"] : null
+				];
+			}
+		}
+		$this->finishLoginSuccess();
+	}
+
+	private function finishLoginSuccess() : void{
+		$threshold = $this->interface->getCompressionThreshold();
+		if($threshold >= 0){
+			$compress = new JavaBinaryStream();
+			$compress->writeVarInt($threshold);
+			$this->sendPacket(Protocol1214::LOGIN_S2C_COMPRESS, $compress->getBuffer());
+			$this->interface->enableCompression($this->sessionId, $threshold);
+		}
+
+		$success = new JavaBinaryStream();
+		$success->writeUuidBinary($this->rawUuid);
+		$success->writeString($this->username);
+		$success->writeVarInt(count($this->properties));
+		foreach($this->properties as $prop){
+			$success->writeString($prop["name"]);
+			$success->writeString($prop["value"]);
+			if($prop["signature"] !== null){
+				$success->writeBool(true);
+				$success->writeString($prop["signature"]);
+			}else{
+				$success->writeBool(false);
+			}
+		}
+		$this->awaitingLoginAck = true;
+		$this->sendPacket(Protocol1214::LOGIN_S2C_SUCCESS, $success->getBuffer());
+	}
+
+	private function beginConfiguration() : void{
+		$this->sendPacket(Protocol1214::CONFIG_S2C_CUSTOM_PAYLOAD, Registry1214::buildBrandCustomPayload());
+		$this->awaitingKnownPacks = true;
+		$this->sendPacket(Protocol1214::CONFIG_S2C_SELECT_KNOWN_PACKS, Registry1214::buildKnownPacksPayload());
+	}
+
+	private function handleConfiguration(int $packetId, JavaBinaryStream $stream) : void{
+		if($packetId === Protocol1214::CONFIG_C2S_SETTINGS){
+			$stream->readString(16);
+			$this->viewDistance = min(8, max(2, $stream->readByte()));
+			return;
+		}
+		if($packetId === Protocol1214::CONFIG_C2S_KEEP_ALIVE){
+			$id = $stream->readLong();
+			if($id === $this->pendingKeepAliveId){
+				$this->lastKeepAliveAck = microtime(true);
+			}
+			return;
+		}
+		if($packetId === Protocol1214::CONFIG_C2S_SELECT_KNOWN_PACKS && $this->awaitingKnownPacks){
+			$this->awaitingKnownPacks = false;
+			$count = $stream->readVarInt();
+			$knowsCore = false;
+			for($i = 0; $i < $count; $i++){
+				$ns = $stream->readString(255);
+				$id = $stream->readString(255);
+				$ver = $stream->readString(255);
+				if($ns === "minecraft" && $id === "core" && $ver === Protocol1214::MINECRAFT_VERSION){
+					$knowsCore = true;
+				}
+			}
+			$this->sendPacket(Protocol1214::CONFIG_S2C_FEATURE_FLAGS, Registry1214::buildFeatureFlagsPayload());
+			foreach(Registry1214::buildRegistryPayloads($knowsCore) as $registryPayload){
+				$this->sendPacket(Protocol1214::CONFIG_S2C_REGISTRY_DATA, $registryPayload);
+			}
+			$this->sendPacket(Protocol1214::CONFIG_S2C_TAGS, Registry1214::buildEmptyTagsPayload());
+			$this->awaitingConfigFinish = true;
+			$this->sendPacket(Protocol1214::CONFIG_S2C_FINISH, "");
+			return;
+		}
+		if($packetId === Protocol1214::CONFIG_C2S_FINISH && $this->awaitingConfigFinish){
+			$this->awaitingConfigFinish = false;
+			$this->state = Protocol1214::STATE_PLAY;
+			$this->enterPlayState();
+		}
+	}
+
+	private function enterPlayState() : void{
+		$player = $this->interface->spawnJavaPlayer($this, $this->username, UUID::fromBinary($this->rawUuid));
+		if($player === null){
+			$this->disconnect("Failed to initialize player session");
+			return;
+		}
+		$this->player = $player;
+		$server = $this->interface->getServer();
+		$level = $player->getLevelNonNull();
+		$spawn = $player->getSpawn();
+
+		// Send Play Login packet (0x2c) strictly first before any queued Play packets.
+		$login = new JavaBinaryStream();
+		$login->writeInt($player->getId());
+		$login->writeBool($server->isHardcore());
+		$login->writeVarInt(3);
+		$login->writeString("minecraft:overworld");
+		$login->writeString("minecraft:the_nether");
+		$login->writeString("minecraft:the_end");
+		$login->writeVarInt($server->getMaxPlayers());
+		$login->writeVarInt($this->viewDistance);
+		$login->writeVarInt($this->viewDistance);
+		$login->writeBool(false);
+		$login->writeBool(true);
+		$login->writeBool(false);
+
+		$login->writeVarInt(0);
+		$login->writeString("minecraft:overworld");
+		$login->writeLong(0);
+		$login->writeByte($player->getGamemode() & 0x03);
+		$login->writeByte(255);
+		$login->writeBool(false);
+		$login->writeBool(false);
+		$login->writeBool(false);
+		$login->writeVarInt(0);
+		$login->writeVarInt(63);
+		$login->writeBool(false);
+		$this->interface->sendRawJavaPacket($this->sessionId, Protocol1214::PLAY_S2C_LOGIN, $login->getBuffer());
+
+		$this->playStarted = true;
+
+		$diff = new JavaBinaryStream();
+		$diff->writeByte($level->getDifficulty() & 0x03);
+		$diff->writeBool(false);
+		$this->sendPacket(Protocol1214::PLAY_S2C_DIFFICULTY, $diff->getBuffer());
+
+		$info = new JavaBinaryStream();
+		$info->writeByte(0x1d);
+		$info->writeVarInt(1);
+		$info->writeUuidBinary($this->rawUuid);
+		$info->writeString($this->username);
+		$info->writeVarInt(count($this->properties));
+		foreach($this->properties as $prop){
+			$info->writeString($prop["name"]);
+			$info->writeString($prop["value"]);
+			if($prop["signature"] !== null){
+				$info->writeBool(true);
+				$info->writeString($prop["signature"]);
+			}else{
+				$info->writeBool(false);
+			}
+		}
+		$info->writeVarInt($player->getGamemode() & 0x03);
+		$info->writeVarInt(1);
+		$info->writeVarInt(0);
+		$this->sendPacket(Protocol1214::PLAY_S2C_PLAYER_INFO, $info->getBuffer());
+
+		$spawnPos = new JavaBinaryStream();
+		$spawnPos->writePosition($spawn->getFloorX(), $spawn->getFloorY(), $spawn->getFloorZ());
+		$spawnPos->writeFloat(0.0);
+		$this->sendPacket(Protocol1214::PLAY_S2C_SPAWN_POSITION, $spawnPos->getBuffer());
+
+		$viewPos = new JavaBinaryStream();
+		$viewPos->writeVarInt($player->getFloorX() >> 4);
+		$viewPos->writeVarInt($player->getFloorZ() >> 4);
+		$this->sendPacket(Protocol1214::PLAY_S2C_UPDATE_VIEW_POSITION, $viewPos->getBuffer());
+
+		$pos = new JavaBinaryStream();
+		$pos->writeVarInt($this->nextTeleportId());
+		$pos->writeDouble((float) $player->x);
+		$pos->writeDouble((float) $player->y);
+		$pos->writeDouble((float) $player->z);
+		$pos->writeDouble(0.0);
+		$pos->writeDouble(0.0);
+		$pos->writeDouble(0.0);
+		$pos->writeFloat((float) $player->yaw);
+		$pos->writeFloat((float) $player->pitch);
+		$pos->writeInt(0);
+		$this->sendPacket(Protocol1214::PLAY_S2C_POSITION, $pos->getBuffer());
+
+		$health = new JavaBinaryStream();
+		$health->writeFloat((float) $player->getHealth());
+		$health->writeVarInt((int) $player->getFood());
+		$health->writeFloat((float) $player->getSaturation());
+		$this->sendPacket(Protocol1214::PLAY_S2C_UPDATE_HEALTH, $health->getBuffer());
+
+		$loadStart = new JavaBinaryStream();
+		$loadStart->writeByte(13);
+		$loadStart->writeFloat(0.0);
+		$this->sendPacket(Protocol1214::PLAY_S2C_GAME_STATE_CHANGE, $loadStart->getBuffer());
+
+		// Flush packets emitted during completeLoginSequence() in strict Play order.
+		foreach($this->prePlayQueue as [$queuedId, $queuedPayload]){
+			$this->interface->sendRawJavaPacket($this->sessionId, $queuedId, $queuedPayload);
+		}
+		$this->prePlayQueue = [];
+
+		// Populate loadQueue so chunk streaming and doFirstSpawn() start immediately.
+		$player->setViewDistance($this->viewDistance);
+	}
+
+	private function handlePlay(int $packetId, JavaBinaryStream $stream) : void{
+		if($packetId === Protocol1214::PLAY_C2S_KEEP_ALIVE){
+			$id = $stream->readLong();
+			if($id === $this->pendingKeepAliveId){
+				$this->lastKeepAliveAck = microtime(true);
+			}
+			return;
+		}
+		if($packetId === Protocol1214::PLAY_C2S_TELEPORT_CONFIRM){
+			$stream->readVarInt();
+			return;
+		}
+		if($packetId === Protocol1214::PLAY_C2S_SETTINGS){
+			$stream->readString(16);
+			$this->viewDistance = min(8, max(2, $stream->readByte()));
+			if($this->player !== null){
+				$this->player->setViewDistance($this->viewDistance);
+			}
+			return;
+		}
+		if($this->player !== null && !$this->player->isClosed()){
+			InboundTranslator::handle($this, $this->player, $packetId, $stream);
+		}
+	}
+
+	public function sendPacket(int $packetId, string $payload) : void{
+		if($this->closed){
+			return;
+		}
+		if($this->state === Protocol1214::STATE_PLAY && !$this->playStarted){
+			$this->prePlayQueue[] = [$packetId, $payload];
+			return;
+		}
+		$this->interface->sendRawJavaPacket($this->sessionId, $packetId, $payload);
+	}
+
+	public static function offlineUuidBinary(string $username) : string{
+		$hash = hash("md5", "OfflinePlayer:" . $username, true);
+		$hash[6] = chr((ord($hash[6]) & 0x0f) | 0x30);
+		$hash[8] = chr((ord($hash[8]) & 0x3f) | 0x80);
+		return $hash;
+	}
+
+	public static function entityUuidBinary(int $entityId) : string{
+		$hash = hash("md5", "AxiomEntity:" . pack("J", $entityId), true);
+		$hash[6] = chr((ord($hash[6]) & 0x0f) | 0x30);
+		$hash[8] = chr((ord($hash[8]) & 0x3f) | 0x80);
+		return $hash;
+	}
+}

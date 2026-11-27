@@ -341,6 +341,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	private $haveAllPacks = false;
 
+	private bool $javaClient = false;
+
 	public $spawned = false;
 
 	protected $xboxAuthenticated = false;
@@ -634,7 +636,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$this->viewDistance = $this->server->getAllowedViewDistance($distance);
 
 		$this->spawnThreshold = (int) (min($this->viewDistance, $this->server->getProperty("chunk-sending.spawn-radius", 4)) ** 2 * M_PI);
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225 || $this->javaClient){
 			$this->spawnThreshold = min($this->spawnThreshold, 16);
 		}
 
@@ -736,7 +738,11 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$this->ip = $ip;
 		$this->port = $port;
 		$this->raknetProtocol = $raknetProtocol;
-		if($this->raknetProtocol >= 11){ 
+		if($interface instanceof \Axiom\Java\JavaInterface){
+			$this->javaClient = true;
+			$this->enableCompression = false;
+			$this->protocol = ProtocolInfo::PROTOCOL_81;
+		}elseif($this->raknetProtocol >= 11){ 
 		    $this->enableCompression = false;
 		    $this->protocol = ProtocolInfo::PROTOCOL_2225;
 		}elseif($this->raknetProtocol >= 8){ 
@@ -773,6 +779,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
     public function isCompressionEnabled() : bool{
         return $this->enableCompression;
     }
+
+	public function isJavaClient() : bool{
+		return $this->javaClient;
+	}
 
 	public function isConnected() : bool{
 		return $this->sessionAdapter !== null;
@@ -958,6 +968,29 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 		$level->unregisterChunkLoader($this, $x, $z);
 		unset($this->loadQueue[$index]);
+		if($this->javaClient){
+			\Axiom\Java\JavaInterface::unloadJavaChunkForPlayer($this, $x, $z);
+		}
+	}
+
+	public function onJavaChunkEncoded(int $x, int $z) : bool{
+		$index = Level::chunkHash($x, $z);
+		if(!$this->isConnected() || !isset($this->usedChunks[$index])){
+			return false;
+		}
+		$this->usedChunks[$index] = true;
+		if($this->spawned){
+			foreach($this->level->getChunkEntities($x, $z) as $entity){
+				if($entity !== $this and !$entity->isClosed() and $entity->isAlive()){
+					$entity->spawnTo($this);
+				}
+			}
+		}
+		if($this->spawnChunkLoadCount !== -1 and ++$this->spawnChunkLoadCount >= $this->spawnThreshold){
+			$this->doFirstSpawn();
+			$this->spawnChunkLoadCount = -1;
+		}
+		return true;
 	}
 
 	public function sendChunk(int $x, int $z, BatchPacket $payload){
@@ -991,7 +1024,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	protected function sendNextChunk(){
-        if (!$this->isConnected()) {
+        if(!$this->isConnected()){
             return;
         }
 
@@ -1016,7 +1049,11 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
             }
 
             unset($this->loadQueue[$index]);
-            $this->level->requestChunk($X, $Z, $this);
+            if($this->javaClient){
+                \Axiom\Java\JavaInterface::requestJavaChunkForPlayer($this, $X, $Z);
+            }else{
+                $this->level->requestChunk($X, $Z, $this);
+            }
         }
 
         Timings::$playerChunkSendTimer->stopTiming();
@@ -1904,6 +1941,11 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			if($this->getOffHandInventory() !== null){
 				$this->offHandInventory->getItemInHand()->onUpdate($this);
 			}
+			if($this->javaClient && $this->isUsingItem() && $this->getItemUseDuration() >= 32){
+				if($this->inventory->getItemInHand() instanceof Consumable){
+					$this->consumeHeldConsumable(true);
+				}
+			}
 			$this->processMostRecentMovements();
 			$this->motion->x = $this->motion->y = $this->motion->z = 0; 
 			if($this->onGround){
@@ -2413,6 +2455,65 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	public function getCipher(): ?EncryptionContext{
 		return $this->cipher;
+	}
+
+	public function initializeJavaSession(string $username, UUID $uuid) : bool{
+		if(!self::isValidUserName($username)){
+			$this->close("", "Invalid username");
+			return false;
+		}
+
+		$this->javaClient = true;
+		$this->protocol = ProtocolInfo::PROTOCOL_81;
+		$this->originalProtocol = \Axiom\Java\Protocol\Protocol1214::PROTOCOL_VERSION;
+		$this->chunkProtocol = ProtocolInfo::PROTOCOL_81;
+		$this->craftingProtocol = ProtocolInfo::PROTOCOL_81;
+
+		$this->username = str_replace(" ", "_", TextFormat::clean($username));
+		$this->displayName = $this->username;
+		$this->iusername = strtolower($this->username);
+		$this->deviceOS = 7;
+		$this->deviceModel = "Java Edition";
+		$this->vanillaVersion = \Axiom\Java\Protocol\Protocol1214::MINECRAFT_VERSION;
+		$this->randomClientId = 0;
+		$this->uuid = $uuid;
+		$this->rawUUID = $uuid->toBinary();
+
+		if(count($this->server->getOnlinePlayers()) >= $this->server->getMaxPlayers() && $this->kick("Server is full", false)){
+			return false;
+		}
+
+		$skinPath = \pocketmine\RESOURCE_PATH . "vanilla/skins/steve.skindata";
+		$skinBytes = is_file($skinPath) ? file_get_contents($skinPath) : false;
+		if(!is_string($skinBytes) || strlen($skinBytes) !== 16384){
+			$skinBytes = str_repeat("\x00", 16384);
+		}
+		$this->setSkin(new Skin("Standard_Steve", $skinBytes));
+
+		$ev = new PlayerPreLoginEvent($this, "Plugin reason");
+		$ev->call();
+		if($ev->isCancelled()){
+			$this->close("", $ev->getKickMessage());
+			return false;
+		}
+
+		if(!$this->server->isWhitelisted($this->username) && $this->kick("Server is white-listed", false)){
+			return false;
+		}
+
+		if(($this->isBanned() || $this->server->getIPBans()->isBanned($this->getAddress())) && $this->kick("You are banned", false)){
+			return false;
+		}
+
+		$this->processLogin();
+		if(!$this->isClosed() && $this->loggedIn){
+			$this->resourcePacksDone = true;
+			$this->haveAllPacks = true;
+			if(!$this->constructed){
+				$this->completeLoginSequence();
+			}
+		}
+		return !$this->isClosed();
 	}
 
 	protected function processLogin(){
@@ -5173,6 +5274,121 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	protected function onDeathUpdate(int $tickDiff) : bool{
 		parent::onDeathUpdate($tickDiff);
 		return false; 
+	}
+
+	public function triggerJavaRespawn() : void{
+		if($this->javaClient && !$this->isAlive()){
+			$this->respawn();
+		}
+	}
+
+	public function handleJavaUseBlock(Vector3 $blockVector, int $face, Vector3 $clickPos) : bool{
+		if(!$this->javaClient || !$this->spawned || !$this->isAlive()){
+			return false;
+		}
+		$this->setUsingItem(false);
+		if(!$this->canInteract($blockVector->add(0.5, 0.5, 0.5), 13) || $this->isSpectator()){
+			return false;
+		}
+		$item = $this->inventory->getItemInHand();
+		$oldItem = clone $item;
+		if($this->level->useItemOn($blockVector, $item, $face, $clickPos, $this, true)){
+			if(!$this->isCreative() && !$item->equalsExact($oldItem)){
+				$this->inventory->setItemInHand($item);
+				$this->inventory->sendHeldItem($this->hasSpawned);
+			}
+			return true;
+		}
+		if(!$this->isConnected()){
+			return true;
+		}
+		$this->inventory->sendHeldItem($this);
+		if($blockVector->distanceSquared($this) <= 10000){
+			$target = $this->level->getBlock($blockVector);
+			$side = $target->getSide($face);
+			$this->level->sendBlocks([$this], array_merge($target->getAllSides(), $side->getAllSides()), UpdateBlockPacket::FLAG_ALL_PRIORITY);
+		}
+		return false;
+	}
+
+	public function handleJavaUseItemInAir() : bool{
+		if(!$this->javaClient || !$this->spawned || !$this->isAlive() || $this->isSpectator()){
+			return false;
+		}
+		$directionVector = $this->getDirectionVector();
+		$item = $this->inventory->getItemInHand();
+		$ev = new PlayerInteractEvent($this, $item, null, $directionVector, 0, PlayerInteractEvent::RIGHT_CLICK_AIR);
+		if($this->hasItemCooldown($item)){
+			$ev->setCancelled();
+		}
+		$ev->call();
+		if($ev->isCancelled()){
+			$this->inventory->sendHeldItem($this);
+			return true;
+		}
+		if($item->onClickAir($this, $directionVector)){
+			$this->resetItemCooldown($item);
+			if($this->isSurvival()){
+				$this->inventory->setItemInHand($item);
+			}
+		}
+		$this->setUsingItem(true);
+		return true;
+	}
+
+	public function handleJavaReleaseItem() : bool{
+		if(!$this->javaClient || $this->isSpectator()){
+			return true;
+		}
+		try{
+			if(!$this->isUsingItem()){
+				return false;
+			}
+			$item = $this->inventory->getItemInHand();
+			if($item instanceof Consumable){
+				if($this->getItemUseDuration() >= 28){
+					return $this->consumeHeldConsumable(true);
+				}
+				return false;
+			}
+			if($this->hasItemCooldown($item)){
+				$this->inventory->sendContents($this);
+				return false;
+			}
+			if($item->onReleaseUsing($this)){
+				$this->resetItemCooldown($item);
+				$this->inventory->setItemInHand($item);
+				return true;
+			}
+		}finally{
+			$this->setUsingItem(false);
+		}
+		return false;
+	}
+
+	public function handleJavaInteractEntity(Entity $target, Vector3 $clickPos) : bool{
+		if(!$this->javaClient || $this->isSpectator() || !$target->isAlive()){
+			return true;
+		}
+		$item = $this->inventory->getItemInHand();
+		$ev = new PlayerInteractEntityEvent($this, $target, $item, $clickPos);
+		$ev->call();
+		if(!$ev->isCancelled()){
+			$oldItem = clone $item;
+			if(!$target->onFirstInteract($this, $ev->getItem(), $ev->getClickPosition())){
+				if($target instanceof Living){
+					if($this->isCreative()){
+						$item = $oldItem;
+					}
+					if($item->onInteractWithEntity($this, $target) && !$item->equalsExact($oldItem) && !$this->isCreative()){
+						$this->inventory->setItemInHand($item);
+					}
+				}
+			}elseif(!$item->equalsExact($oldItem)){
+				$this->inventory->setItemInHand($ev->getItem());
+			}
+		}
+		return true;
 	}
 
 	protected function respawn() : void{

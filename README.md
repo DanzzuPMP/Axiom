@@ -21,7 +21,7 @@ Axiom is a multi-version Minecraft server built to keep friends together across 
 
 At its core, Axiom keeps gameplay faithful to the classic `0.15.10` era. Players on newer clients share the same survival rules, combat feel, and classic item set without introducing modern items that would break balance for older clients.
 
-Bedrock Edition cross-play is available today for tested versions, and built-in Java Edition `1.21.4` support is currently in planning and active development.
+Bedrock Edition cross-play is available today for tested versions, and built-in Java Edition `1.21.4` support is now available for testing in `AV1.1.0`.
 
 ## Supported versions
 
@@ -30,11 +30,11 @@ Bedrock Edition cross-play is available today for tested versions, and built-in 
 | Bedrock | 0.15.10 | Supported and tested |
 | Bedrock | 26.62 (1.26.60+) | Supported and tested |
 | Bedrock | 0.16.x - 1.21.x | Partial coverage (needs live testing) |
-| Java | 1.21.4 | Planned (in development) |
+| Java | 1.21.4 | Built-in preview (verified in automated tests; desktop client test pending) |
 
 ## What makes Axiom different
 
-- **One server, multiple versions:** Older classic mobile clients and modern Bedrock devices join the same world side by side.
+- **One server, multiple versions:** Classic Bedrock devices, modern Bedrock clients, and Java Edition `1.21.4` players join the same world side by side.
 - **No separate proxy setup:** Translation runs directly inside Axiom, keeping hosting simple and reducing extra network hops.
 - **Classic gameplay parity:** Knockback, bows, food, potions, and creative menus stay aligned with `0.15.10` rules so matches stay fair.
 - **Protected core branding:** Built-in checks safeguard the Axiom folder structure and file credits against accidental or unauthorized tampering.
@@ -43,8 +43,8 @@ Bedrock Edition cross-play is available today for tested versions, and built-in 
 
 - [x] Bedrock `0.15.10` and `26.62` cross-version gameplay (`AV1.0.0`)
 - [ ] Extended live verification across intermediate Bedrock versions (`0.16.x` - `1.21.x`)
-- [ ] Java Edition `1.21.4` login, server list ping, and world loading
-- [ ] Full cross-edition movement, blocks, entities, inventory, and combat between Java and Bedrock
+- [x] Java Edition `1.21.4` login, server list ping, and world loading (`AV1.1.0`)
+- [ ] Live desktop Java Edition `1.21.4` and cross-edition Bedrock gameplay verification on target hardware
 
 ## Quick start
 
@@ -74,12 +74,11 @@ php Axiom.phar
 ## Known limitations
 
 <details>
-<summary>Current limitations in AV1.0.0</summary>
+<summary>Current limitations in AV1.1.0</summary>
 
-- Live testing so far has focused on Bedrock `0.15.10` and `26.62`; intermediate versions (`0.16.x` through `1.21.x`) need broader live testing.
-- Some creative-only blocks and less common items still need full cross-version verification.
-- The packaged `AV1.0.0` integrity-protected archive still needs a fresh live two-client run after deployment.
-- Java Edition `1.21.4` is not playable yet in `AV1.0.0`.
+- Built-in Java Edition `1.21.4` support has been verified through automated connection and multiplayer tests, but still needs live verification with a real desktop client and cross-edition Bedrock sessions.
+- Mojang online-mode authentication for Java Edition is implemented and awaits verification against live session servers.
+- Live testing for Bedrock has focused on `0.15.10` and `26.62`; intermediate versions (`0.16.x` through `1.21.x`) and some creative-only blocks still need broader live testing.
 
 </details>
 

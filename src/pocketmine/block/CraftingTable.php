@@ -41,7 +41,7 @@ class CraftingTable extends Solid{
 		if($player instanceof Player){
 			$player->setCraftingGrid(new CraftingGrid($player, CraftingGrid::SIZE_BIG));
 
-			if($player->getProtocol() >= ProtocolInfo::PROTOCOL_392 && !array_key_exists($windowId = Player::HARDCODED_CRAFTING_GRID_WINDOW_ID, $player->openHardcodedWindows)){
+			if(($player->getProtocol() >= ProtocolInfo::PROTOCOL_392 || $player->isJavaClient()) && !array_key_exists($windowId = Player::HARDCODED_CRAFTING_GRID_WINDOW_ID, $player->openHardcodedWindows)){
 		    	
 		    	
 		    	$pk = new ContainerOpenPacket();
