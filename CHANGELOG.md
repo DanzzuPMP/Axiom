@@ -2,6 +2,33 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.6-1 (2026-11-28)
+
+Fixes a Java Edition `1.21.4` client disconnect (`Invalid entity data item type for field 8`) caused by sending living-entity pose and item-use flags to non-living entities such as boats.
+
+### Fixed
+
+- Non-living entities (such as Oak Boats, minecarts, arrows, snowballs, and dropped items) no longer receive living-entity pose or hand-active metadata flags when spawning or updating near Java Edition `1.21.4` players.
+- Thrown splash potion item metadata now only applies to splash potion projectile entities.
+
+<details>
+<summary>Files changed (5)</summary>
+
+```
+[~] CHANGELOG.md                                        Added AV1.1.6-1 hotfix notes
+[~] README.md                                           Lines 24-76 (+2/-2): updated current release reference to AV1.1.6-1
+[~] src/Axiom/Java/Translator/OutboundTranslator.php    Lines 135-683 (+20/-14): restricted living pose/using-item metadata (fields 6 and 8) to Living entities and splash potion slot metadata to SplashPotion entities
+[~] src/Axiom/Security/integrity.dat                    Lines 2-29 (+3/-3): updated SHA-256 hashes and HMAC manifest signature for AV1.1.6-1
+[~] src/pocketmine/VersionInfo.php                      Lines 17-19 (+2/-2): bumped BASE_VERSION to 1.1.6-1 and BUILD_NUMBER to 9
+```
+
+</details>
+
+### Download
+
+- `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.6-1`)
+- SHA-256: `7370a68e249a2b59f6a09cf1c8d5a8be7e2d3b760991dea220a2722c7d167b22`
+
 ## AV1.1.6 (2026-11-28)
 
 Fixes delayed damage feedback and double knockback overwrites between Java Edition `1.21.4` and Bedrock Edition, completes two-way potion, splash potion, bow, and snowball parity, and tightens `0.15.10` creative inventory item filtering.

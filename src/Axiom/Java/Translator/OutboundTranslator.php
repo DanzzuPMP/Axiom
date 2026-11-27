@@ -132,7 +132,7 @@ final class OutboundTranslator{
 		}elseif($packet instanceof AddPlayerPacket){
 			self::sendAddPlayer($session, $player, $packet);
 		}elseif($packet instanceof AddActorPacket){
-			self::sendAddActor($session, $packet);
+			self::sendAddActor($session, $player, $packet);
 		}elseif($packet instanceof AddItemActorPacket){
 			self::sendAddItem($session, $packet);
 		}elseif($packet instanceof RemoveActorPacket){
@@ -149,7 +149,7 @@ final class OutboundTranslator{
 			$out->writeVec3i16((float) $packet->motion->x, (float) $packet->motion->y, (float) $packet->motion->z);
 			$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_VELOCITY, $out->getBuffer());
 		}elseif($packet instanceof SetActorDataPacket){
-			self::sendEntityMetadata($session, $packet->entityRuntimeId, $packet->metadata);
+			self::sendEntityMetadata($session, $player, $packet->entityRuntimeId, $packet->metadata);
 		}elseif($packet instanceof ActorEventPacket){
 			self::sendActorEvent($session, $player, $packet);
 		}elseif($packet instanceof AnimatePacket){
@@ -397,10 +397,10 @@ final class OutboundTranslator{
 			$uuidBin
 		);
 
-		self::sendEntityMetadata($session, $packet->entityRuntimeId, $packet->metadata);
+		self::sendEntityMetadata($session, $viewer, $packet->entityRuntimeId, $packet->metadata);
 	}
 
-	private static function sendAddActor(JavaSession $session, AddActorPacket $packet) : void{
+	private static function sendAddActor(JavaSession $session, Player $viewer, AddActorPacket $packet) : void{
 		$legacyId = is_int($packet->type) ? $packet->type : self::stringTypeToLegacyId((string) $packet->type);
 		$javaType = Mappings1214::entityToJavaType($legacyId);
 		if($javaType === null){
@@ -435,7 +435,7 @@ final class OutboundTranslator{
 			$uuid
 		);
 
-		self::sendEntityMetadata($session, $packet->entityRuntimeId, $packet->metadata);
+		self::sendEntityMetadata($session, $viewer, $packet->entityRuntimeId, $packet->metadata);
 	}
 
 	private static function sendAddItem(JavaSession $session, AddItemActorPacket $packet) : void{
@@ -632,10 +632,14 @@ final class OutboundTranslator{
 	/**
 	 * @param array<int, array{0: int, 1: mixed}> $metadata
 	 */
-	private static function sendEntityMetadata(JavaSession $session, int $eid, array $metadata) : void{
+	private static function sendEntityMetadata(JavaSession $session, Player $viewer, int $eid, array $metadata) : void{
 		if($metadata === []){
 			return;
 		}
+		$entity = $viewer->getLevelNonNull()->getEntity($eid);
+		$isLiving = $entity instanceof Living;
+		$isSplashPotion = $entity instanceof \pocketmine\entity\projectile\SplashPotion;
+
 		$out = new JavaBinaryStream();
 		$out->writeVarInt($eid);
 		$wrote = false;
@@ -663,18 +667,20 @@ final class OutboundTranslator{
 			$out->writeVarInt(0);
 			$out->writeByte($javaFlags);
 
-			$out->writeByte(6);
-			$out->writeVarInt(21);
-			$out->writeVarInt($sneaking ? 5 : 0);
+			if($isLiving){
+				$out->writeByte(6);
+				$out->writeVarInt(21);
+				$out->writeVarInt($sneaking ? 5 : 0);
 
-			$usingItem = ($flags & (1 << Entity::DATA_FLAG_ACTION)) !== 0;
-			$out->writeByte(8);
-			$out->writeVarInt(0);
-			$out->writeByte($usingItem ? 0x01 : 0x00);
+				$usingItem = ($flags & (1 << Entity::DATA_FLAG_ACTION)) !== 0;
+				$out->writeByte(8);
+				$out->writeVarInt(0);
+				$out->writeByte($usingItem ? 0x01 : 0x00);
+			}
 			$wrote = true;
 		}
 
-		if(isset($metadata[Entity::DATA_POTION_AUX_VALUE])){
+		if($isSplashPotion && isset($metadata[Entity::DATA_POTION_AUX_VALUE])){
 			$potionAux = max(0, (int) $metadata[Entity::DATA_POTION_AUX_VALUE][1]);
 			$potionItem = ItemFactory::get(Item::SPLASH_POTION, $potionAux, 1);
 			$out->writeByte(8);
