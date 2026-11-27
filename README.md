@@ -1,107 +1,98 @@
-# Axiom
+<p align="center">
+  <img src="image/axiom.png" width="220" alt="Axiom logo">
+</p>
 
-Axiom lets players on classic and modern versions of Minecraft Bedrock Edition play together on one server, with built-in support for Java Edition 1.21.4 on the way.
+<h1 align="center">Axiom</h1>
+
+<p align="center">
+  Play classic and modern Minecraft versions together on one shared server, with no extra proxy needed.
+</p>
+
+<p align="center">
+  <a href="https://github.com/DanzzuPMP/Axiom/releases">Downloads</a> |
+  <a href="CHANGELOG.md">Changelog</a> |
+  <a href="https://axiommc.bond">Website</a> |
+  <a href="https://github.com/DanzzuPMP/Axiom/issues">Report a Bug</a>
+</p>
 
 ## What is Axiom?
 
-Running a classic Minecraft server usually forces players to install an exact older client version just to join. Modern mobile and desktop devices keep updating automatically, which leaves friends split across incompatible versions.
+Axiom is a multi-version Minecraft server built to keep friends together across game updates. Instead of forcing everyone onto the exact same client release or setting up an external translation proxy, players on classic and newer devices connect straight into the same world.
 
-Axiom solves this inside a single server runtime. Older and newer Bedrock clients connect directly to the same world, share inventories and combat mechanics, and play side by side without needing an external proxy or a second server process.
+At its core, Axiom keeps gameplay faithful to the classic `0.15.10` era. Players on newer clients share the same survival rules, combat feel, and classic item set without introducing modern items that would break balance for older clients.
 
-To keep classic gameplay balanced across versions, Axiom keeps items, enchantments, and combat physics aligned with the classic 0.15.10 baseline while translating newer client connections at the network edge.
+Bedrock Edition cross-play is available today for tested versions, and built-in Java Edition `1.21.4` support is currently in planning and active development.
 
 ## Supported versions
 
 | Edition | Version | Status |
 | --- | --- | --- |
-| Bedrock | 0.15.10 | Tested |
-| Bedrock | 26.62 (1.26.60+) | Tested |
+| Bedrock | 0.15.10 | Supported and tested |
+| Bedrock | 26.62 (1.26.60+) | Supported and tested |
 | Bedrock | 0.16.x - 1.21.x | Partial coverage (needs live testing) |
-| Java | 1.21.4 | Planned |
+| Java | 1.21.4 | Planned (in development) |
 
-## Key features
+## What makes Axiom different
 
-- Cross-version Bedrock play in one shared world for both classic and modern devices.
-- Classic 0.15.10 gameplay balance, preventing newer clients from spawning or receiving out-of-era items and enchantments.
-- Consistent melee knockback, eating, potion effects, and smooth projectile behavior across tested versions.
-- Single runnable server package with no external proxy required.
-- Built-in integrity checks that protect Axiom folder structure and file credits from accidental or unauthorized edits.
+- **One server, multiple versions:** Older classic mobile clients and modern Bedrock devices join the same world side by side.
+- **No separate proxy setup:** Translation runs directly inside Axiom, keeping hosting simple and reducing extra network hops.
+- **Classic gameplay parity:** Knockback, bows, food, potions, and creative menus stay aligned with `0.15.10` rules so matches stay fair.
+- **Protected core branding:** Built-in checks safeguard the Axiom folder structure and file credits against accidental or unauthorized tampering.
 
 ## Roadmap
 
-- [x] Establish cross-version Bedrock foundation (`0.15.10` and `26.62` combat, eating, potions, projectiles, and item filtering)
-- [ ] Run broader live verification across intermediate Bedrock versions (`0.16.x` through `1.21.x`)
-- [ ] Java Edition 1.21.4 Phase 1: Architecture and license audit (design draft in progress)
-- [ ] Java Edition 1.21.4 Phase 2: Server list ping, handshake, login, and configuration flow
-- [ ] Java Edition 1.21.4 Phase 3: World chunks, block state mapping, and lighting
-- [ ] Java Edition 1.21.4 Phase 4: Player movement and cross-edition visibility sync
-- [ ] Java Edition 1.21.4 Phase 5-9: Block interaction, entities, inventory, combat parity, chat, and commands
+- [x] Bedrock `0.15.10` and `26.62` cross-version gameplay (`AV1.0.0`)
+- [ ] Extended live verification across intermediate Bedrock versions (`0.16.x` - `1.21.x`)
+- [ ] Java Edition `1.21.4` login, server list ping, and world loading
+- [ ] Full cross-edition movement, blocks, entities, inventory, and combat between Java and Bedrock
 
-## Getting started
+## Quick start
 
 ### Requirements
 
-- PHP 8.2 or newer (64-bit ZTS CLI build recommended)
-- Required PHP extensions: `chunkutils2`, `bcmath`, `curl`, `ctype`, `crypto`, `gmp`, `igbinary`, `json`, `leveldb`, `libdeflate`, `mbstring`, `morton`, `openssl`, `pmmpthread`, `sockets`, `sqlite3`, `xxhash`, `yaml`, `zip`, `zlib`
+- PHP `8.2` or newer (64-bit ZTS CLI runtime with standard server extensions)
 
-### Configure and build
+### Run a server
 
-1. Copy the template configuration file and adjust ports, world settings, and RCON password if enabled:
-
-```bash
-cp server.properties.example server.properties
-```
-
-2. Build a runnable server package:
-
-```bash
-php -dphar.readonly=0 build_phar.php
-```
-
-This checks project integrity and generates `PocketMine-MP.phar` and `Axiom.phar`.
-
+1. Download the latest `Axiom.phar` (or `PocketMine-MP.phar`) from [Releases](https://github.com/DanzzuPMP/Axiom/releases).
+2. Place the archive in an empty server folder.
 3. Start the server:
 
 ```bash
-./start.sh
+php Axiom.phar
 ```
 
-Or launch the built archive directly with PHP CLI:
+<details>
+<summary>Advanced: verify release download and build requirements</summary>
 
-```bash
-php PocketMine-MP.phar --no-wizard
-```
+- Every official release on the [Releases page](https://github.com/DanzzuPMP/Axiom/releases) includes a SHA-256 checksum so you can verify your downloaded archive before running it.
+- Server runtime requires PHP `8.2+` with `chunkutils2`, `bcmath`, `curl`, `ctype`, `crypto`, `gmp`, `igbinary`, `json`, `leveldb`, `libdeflate`, `mbstring`, `morton`, `openssl`, `pmmpthread`, `sockets`, `sqlite3`, `xxhash`, `yaml`, `zip`, and `zlib`.
+- `src/` and `vendor/` contain everything needed to package a `.phar` archive in a local development environment.
+
+</details>
 
 ## Known limitations
 
-- Only Bedrock 0.15.10 and 26.62 have been tested together in live sessions so far; intermediate Bedrock versions (`0.16.x` through `1.21.x`) have not been broadly tested.
-- Creative-only blocks and less common items need wider live regression testing.
-- Live multi-client testing of the final integrity-protected `AV1.0.0` server build still needs to be run after deployment.
-- Java Edition 1.21.4 support is not implemented yet.
+<details>
+<summary>Current limitations in AV1.0.0</summary>
 
-## Documentation
+- Live testing so far has focused on Bedrock `0.15.10` and `26.62`; intermediate versions (`0.16.x` through `1.21.x`) need broader live testing.
+- Some creative-only blocks and less common items still need full cross-version verification.
+- The packaged `AV1.0.0` integrity-protected archive still needs a fresh live two-client run after deployment.
+- Java Edition `1.21.4` is not playable yet in `AV1.0.0`.
 
-- [Changelog](CHANGELOG.md)
-- [Releases](https://github.com/DanzzuPMP/Axiom/releases)
-- [Directory and code guide](docs/architecture.md)
-- [Licensing and attributions](docs/licenses.md)
+</details>
 
-## Contributing and reporting bugs
+## Contributing and support
 
-Bug reports, test results, and pull requests are welcome. When reporting an issue, please include:
+Want to help test versions, report a bug, or share feedback?
 
-- Your client edition and exact game version.
-- The Axiom version or release tag you are running.
-- Clear steps to reproduce what happened and what you expected instead.
-- Any console errors with passwords, private keys, and server addresses removed.
-
-Community and support channels:
-
+- Open an issue on [GitHub Issues](https://github.com/DanzzuPMP/Axiom/issues) with your client version, Axiom release version, and steps to reproduce the problem.
 - Website: [axiommc.bond](https://axiommc.bond)
-- Discord or community support: [FILL]
+- Community chat / Discord: [FILL]
 
 ## Credits and license
 
-- Axiom (`axiommc.bond`)
-- Inherited server runtime portions are based on PocketMine-MP (`LGPL-3.0`), credited unobtrusively at the bottom of inherited source files.
-- Project-wide license for Axiom itself is currently pending final selection by the repository owner.
+- Built and maintained by **Axiom** ([axiommc.bond](https://axiommc.bond)).
+- Inherited server runtime components are based on **PocketMine-MP** (`LGPL-3.0`), credited unobtrusively at the bottom of inherited source files.
+- Project-wide license terms for Axiom are currently pending final decision by the repository owner.

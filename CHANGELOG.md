@@ -18,7 +18,6 @@ First baseline release of Axiom, bringing classic Bedrock 0.15.10 and modern Bed
 - Support for connecting modern Bedrock 26.62 clients alongside classic Bedrock 0.15.10 clients on one server.
 - Consistent 0.15.10 item and enchantment filtering across creative inventory, crafting results, item pickups, and commands.
 - Startup and runtime integrity checks that protect the internal Axiom folder and credit headers.
-- Clean server configuration template (`server.properties.example`), directory map, and licensing documentation.
 
 ### Changed
 
@@ -48,20 +47,15 @@ First baseline release of Axiom, bringing classic Bedrock 0.15.10 and modern Bed
 - Java Edition 1.21.4 support is not included in `AV1.0.0`.
 
 <details>
-<summary>Files added in AV1.0.0 baseline (2,648)</summary>
+<summary>Repository contents in baseline</summary>
 
 ```
-[+] .gitignore                 Excludes local configs, keys, runtime binaries, worlds, and logs
-[+] CHANGELOG.md               Tracks public release notes using AV versioning
-[+] README.md                  Project overview, setup instructions, and roadmap
-[+] axiom.yml                  Default server engine configuration
-[+] build_phar.php             Validates integrity and packages runnable server builds
-[+] pocketmine.yml             Default runtime settings
-[+] server.properties.example  Sanitized server configuration template
-[+] start.sh                   Startup launch script
-[+] docs/architecture.md       Contributor directory map (2 files in docs/)
-[+] src/                       Axiom core runtime, integrity guard, and Bedrock translation layer (2,398 files)
-[+] vendor/                    Bundled PHP networking and utility dependencies (240 files)
+[+] .gitignore       Excludes local configs, build scripts, keys, binaries, worlds, and logs
+[+] CHANGELOG.md     Tracks public release notes using AV versioning
+[+] README.md        Project overview, quick start, and roadmap
+[+] image/axiom.png  Axiom brand logo for the repository homepage
+[+] src/             Axiom core runtime, integrity guard, and Bedrock translation layer (2,398 files)
+[+] vendor/          Bundled PHP networking and utility dependencies (240 files)
 ```
 
 </details>

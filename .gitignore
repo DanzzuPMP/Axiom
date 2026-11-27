@@ -5,6 +5,14 @@
 *.pem
 nethernet.key
 server.properties
+server.properties.example
+
+# Local build scripts and host configs
+/build_phar.php
+/start.sh
+/axiom.yml
+/pocketmine.yml
+/docs/
 
 # Runtime binaries and built artifacts
 /bin/
