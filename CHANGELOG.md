@@ -2,36 +2,72 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
-## AV1.0.0
+## AV1.0.0 (2026-11-26)
 
-### Summary
-Initial repository baseline of Axiom supporting cross-version Minecraft Bedrock Edition gameplay from `0.15.10` through `1.26.60+` over RakNet and NetherNet transports.
+First baseline release of Axiom, bringing classic Bedrock 0.15.10 and modern Bedrock 26.62 players together into a single shared server.
 
-### Changes
-#### Added
-- Added multi-version Bedrock Edition network support covering RakNet legacy protocols (`81` onward) and NetherNet WebRTC DataChannel transport (`2225` / `1.26.60+`).
-- Added ZigZag signed VarInt decoding and encoding on inventory transaction sub-data (`actionType`) for Bedrock `>= 2225`, restoring melee attacks, item consumption, and splash potion throwing.
-- Added unified consumable handling, potion drinking event dispatch, and stricter `MoveActorAbsolutePacket` validation restricted to ridden vehicles.
-- Added unified `0.15.10` item and enchantment filtering across the creative cache, commands, crafting output, pickups, inventory transactions, and item drops.
-- Added `src/Axiom/` core namespace with runtime folder, brand (`Axiom` / `axiommc.bond`), and signed credit integrity verification (`IntegrityGuard`), along with directory architecture documentation (`docs/architecture.md`).
-- Added focused network gameplay diagnostics (`NetworkDebugger`) and sanitized repository configuration (`server.properties.example`, `.gitignore`).
+### Highlights
 
-#### Changed
-- Standardized Axiom credit headers (`axiommc.bond`), unobtrusive PocketMine-MP (LGPL-3.0) attribution footers where applicable, and concise symbol-free English source comments across `src/`.
+- Players on Bedrock 0.15.10 and Bedrock 26.62 can join the same world and play together without an external proxy.
+- Combat, food, potions, and projectiles work across both tested versions.
+- Newer clients are kept aligned with the 0.15.10 item and enchantment set across creative menus, crafting, pickups, and commands.
+- Core folder structure and Axiom file credits are protected against accidental modification.
 
-#### Fixed
-- Fixed fatal `Arrow::getName()` crash when projectiles hit players by checking living entity instances before reading display names in combat debug logs.
-- Fixed projectile delay and rubber-banding on `26.62` by restoring `SetActorMotionPacket::$tick = 0`, skipping `DATA_FLAG_IMMOBILE` toggling on active projectiles, and preserving item-use state when equipment slot index has not changed.
-- Calibrated cross-version knockback forces (`0.40` base, `0.44` sprint, `0.40` vertical) and directional arrow knockback so `26.62` and `0.15.10` combat match vanilla behavior.
+### Added
+
+- Support for connecting modern Bedrock 26.62 clients alongside classic Bedrock 0.15.10 clients on one server.
+- Consistent 0.15.10 item and enchantment filtering across creative inventory, crafting results, item pickups, and commands.
+- Startup and runtime integrity checks that protect the internal Axiom folder and credit headers.
+- Clean server configuration template (`server.properties.example`), directory map, and licensing documentation.
+
+### Changed
+
+- Standardized clean Axiom headers (`axiommc.bond`), unobtrusive PocketMine-MP attribution where inherited, and concise English source comments across the codebase.
+
+### Fixed
+
+- Players on 26.62 can now hit players on older versions cleanly.
+- Eating food, drinking potions, and throwing splash potions now apply effects and update inventory properly on 26.62.
+- Arrows now fly smoothly on 26.62 without lagging or crashing the server when hitting a player.
+- Fixed projectile jitter caused by client position overrides for entities the player is not riding.
+- Calibrated melee and arrow knockback so hits between 26.62 and 0.15.10 match classic 0.15.10 feel.
 
 ### Compatibility
-- Verified by full PHP syntax lint (`1,683` files), PHAR and runtime integrity tamper tests, packet roundtrip CLI checks, and pre-refactor live two-client test logs (`0.15.10` and `26.62`) with zero server errors.
 
-### Known Issues
-- Creative-only blocks/items and extended gameplay edge cases outside melee, bow, snowballs, XP bottles, and food still require broader live regression coverage across intermediate Bedrock versions.
-- Live two-client sanity run with the updated `AV1.0.0` integrity-protected PHAR should be executed on the target server after deployment.
-- Java Edition (`1.21.4` / protocol `769`) support is not yet implemented in `AV1.0.0`.
+| Client | Version | Tested |
+| --- | --- | --- |
+| Bedrock | 26.62 | Yes (pre-packaging test) |
+| Bedrock | 0.15.10 | Yes (pre-packaging test) |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+| Java | 1.21.4 | No (planned) |
 
-### Release Artifacts
-- PocketMine-MP.phar - SHA-256: 6fa43bec49815c787a318637019fc131bc7e4beac7831435350ab5cf9058b4f8
-- Axiom.phar - SHA-256: 6fa43bec49815c787a318637019fc131bc7e4beac7831435350ab5cf9058b4f8
+### Known issues
+
+- Intermediate Bedrock versions (`0.16.x` through `1.21.x`) and creative-only blocks still need broader live testing.
+- The final integrity-protected `AV1.0.0` server build needs a quick live two-client check after deployment.
+- Java Edition 1.21.4 support is not included in `AV1.0.0`.
+
+<details>
+<summary>Files added in AV1.0.0 baseline (2,648)</summary>
+
+```
+[+] .gitignore                 Excludes local configs, keys, runtime binaries, worlds, and logs
+[+] CHANGELOG.md               Tracks public release notes using AV versioning
+[+] README.md                  Project overview, setup instructions, and roadmap
+[+] axiom.yml                  Default server engine configuration
+[+] build_phar.php             Validates integrity and packages runnable server builds
+[+] pocketmine.yml             Default runtime settings
+[+] server.properties.example  Sanitized server configuration template
+[+] start.sh                   Startup launch script
+[+] docs/architecture.md       Contributor directory map (2 files in docs/)
+[+] src/                       Axiom core runtime, integrity guard, and Bedrock translation layer (2,398 files)
+[+] vendor/                    Bundled PHP networking and utility dependencies (240 files)
+```
+
+</details>
+
+### Download
+
+`PocketMine-MP.phar` and `Axiom.phar` are attached on the [AV1.0.0 release page](https://github.com/DanzzuPMP/Axiom/releases/tag/AV1.0.0).
+
+SHA-256 (`PocketMine-MP.phar` and `Axiom.phar`): `6fa43bec49815c787a318637019fc131bc7e4beac7831435350ab5cf9058b4f8`
