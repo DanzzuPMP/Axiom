@@ -341,6 +341,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	private $haveAllPacks = false;
 
+	private bool $javaClient = false;
+
 	public $spawned = false;
 
 	protected $xboxAuthenticated = false;
@@ -736,7 +738,11 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$this->ip = $ip;
 		$this->port = $port;
 		$this->raknetProtocol = $raknetProtocol;
-		if($this->raknetProtocol >= 11){ 
+		if($interface instanceof \Axiom\Java\JavaInterface){
+			$this->javaClient = true;
+			$this->enableCompression = false;
+			$this->protocol = ProtocolInfo::PROTOCOL_81;
+		}elseif($this->raknetProtocol >= 11){ 
 		    $this->enableCompression = false;
 		    $this->protocol = ProtocolInfo::PROTOCOL_2225;
 		}elseif($this->raknetProtocol >= 8){ 
@@ -773,6 +779,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
     public function isCompressionEnabled() : bool{
         return $this->enableCompression;
     }
+
+	public function isJavaClient() : bool{
+		return $this->javaClient;
+	}
 
 	public function isConnected() : bool{
 		return $this->sessionAdapter !== null;
@@ -991,7 +1001,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	protected function sendNextChunk(){
-        if (!$this->isConnected()) {
+        if($this->javaClient || !$this->isConnected()){
             return;
         }
 
@@ -2413,6 +2423,65 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	public function getCipher(): ?EncryptionContext{
 		return $this->cipher;
+	}
+
+	public function initializeJavaSession(string $username, UUID $uuid) : bool{
+		if(!self::isValidUserName($username)){
+			$this->close("", "Invalid username");
+			return false;
+		}
+
+		$this->javaClient = true;
+		$this->protocol = ProtocolInfo::PROTOCOL_81;
+		$this->originalProtocol = \Axiom\Java\Protocol\Protocol1214::PROTOCOL_VERSION;
+		$this->chunkProtocol = ProtocolInfo::PROTOCOL_81;
+		$this->craftingProtocol = ProtocolInfo::PROTOCOL_81;
+
+		$this->username = str_replace(" ", "_", TextFormat::clean($username));
+		$this->displayName = $this->username;
+		$this->iusername = strtolower($this->username);
+		$this->deviceOS = 7;
+		$this->deviceModel = "Java Edition";
+		$this->vanillaVersion = \Axiom\Java\Protocol\Protocol1214::MINECRAFT_VERSION;
+		$this->randomClientId = 0;
+		$this->uuid = $uuid;
+		$this->rawUUID = $uuid->toBinary();
+
+		if(count($this->server->getOnlinePlayers()) >= $this->server->getMaxPlayers() && $this->kick("Server is full", false)){
+			return false;
+		}
+
+		$skinPath = \pocketmine\RESOURCE_PATH . "vanilla/skins/steve.skindata";
+		$skinBytes = is_file($skinPath) ? file_get_contents($skinPath) : false;
+		if(!is_string($skinBytes) || strlen($skinBytes) !== 16384){
+			$skinBytes = str_repeat("\x00", 16384);
+		}
+		$this->setSkin(new Skin("Standard_Steve", $skinBytes));
+
+		$ev = new PlayerPreLoginEvent($this, "Plugin reason");
+		$ev->call();
+		if($ev->isCancelled()){
+			$this->close("", $ev->getKickMessage());
+			return false;
+		}
+
+		if(!$this->server->isWhitelisted($this->username) && $this->kick("Server is white-listed", false)){
+			return false;
+		}
+
+		if(($this->isBanned() || $this->server->getIPBans()->isBanned($this->getAddress())) && $this->kick("You are banned", false)){
+			return false;
+		}
+
+		$this->processLogin();
+		if(!$this->isClosed() && $this->loggedIn){
+			$this->resourcePacksDone = true;
+			$this->haveAllPacks = true;
+			if(!$this->constructed){
+				$this->completeLoginSequence();
+			}
+		}
+		return !$this->isClosed();
 	}
 
 	protected function processLogin(){
