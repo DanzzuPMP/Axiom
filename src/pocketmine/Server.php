@@ -1593,9 +1593,22 @@ class Server{
 		Timings::$playerNetworkTimer->startTiming();
 
         $targets = [];
+        $javaTargets = [];
         foreach($players as $player){
             if($player->isConnected()){
-                $targets[$player->getProtocol()][] = $player;
+                if($player->isJavaClient()){
+                    $javaTargets[] = $player;
+                }else{
+                    $targets[$player->getProtocol()][] = $player;
+                }
+            }
+        }
+
+        if(!empty($javaTargets)){
+            foreach($javaTargets as $jPlayer){
+                foreach($packets as $p){
+                    $jPlayer->sendDataPacket($p, false, $immediate);
+                }
             }
         }
 

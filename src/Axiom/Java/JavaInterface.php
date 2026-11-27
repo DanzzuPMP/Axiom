@@ -13,10 +13,12 @@ use Axiom\Java\Network\JavaCipher;
 use Axiom\Java\Network\JavaSocketThread;
 use Axiom\Java\Protocol\Protocol1214;
 use Axiom\Java\Session\JavaSession;
+use Axiom\Java\Translator\OutboundTranslator;
+use Axiom\Java\World\JavaChunkEncoder;
+use Axiom\Java\World\JavaChunkTask;
 use Exception;
 use pocketmine\event\player\PlayerCreationEvent;
 use pocketmine\network\mcpe\protocol\DataPacket;
-use pocketmine\network\mcpe\protocol\DisconnectPacket;
 use pocketmine\network\SourceInterface;
 use pocketmine\Player;
 use pocketmine\Server;
@@ -31,6 +33,8 @@ use function substr;
 use function unpack;
 
 final class JavaInterface implements SourceInterface{
+
+	private static ?self $instance = null;
 
 	private Server $server;
 	private int $port;
@@ -53,6 +57,7 @@ final class JavaInterface implements SourceInterface{
 	private string $serverName = "Axiom";
 
 	public function __construct(Server $server){
+		self::$instance = $this;
 		$this->server = $server;
 		$ip = $server->getIp();
 		$this->bindIp = ($ip === "" || $ip === "0.0.0.0") ? "0.0.0.0" : $ip;
@@ -67,6 +72,51 @@ final class JavaInterface implements SourceInterface{
 			$this->server->getLogger(),
 			$this->sleeper
 		);
+	}
+
+	public static function requestJavaChunkForPlayer(Player $player, int $chunkX, int $chunkZ) : void{
+		if(self::$instance === null){
+			return;
+		}
+		self::$instance->requestJavaChunk($player, $chunkX, $chunkZ);
+	}
+
+	public static function unloadJavaChunkForPlayer(Player $player, int $chunkX, int $chunkZ) : void{
+		if(self::$instance === null){
+			return;
+		}
+		$session = self::$instance->playerToSession[spl_object_hash($player)] ?? null;
+		if($session !== null){
+			$session->sendUnloadChunk($chunkX, $chunkZ);
+		}
+	}
+
+	public function requestJavaChunk(Player $player, int $chunkX, int $chunkZ) : void{
+		$session = $this->playerToSession[spl_object_hash($player)] ?? null;
+		if($session === null || $session->isClosed()){
+			return;
+		}
+		$level = $player->getLevel();
+		if($level === null){
+			return;
+		}
+		$chunk = $level->getChunk($chunkX, $chunkZ, false);
+		if($chunk === null){
+			return;
+		}
+		$snapshot = JavaChunkEncoder::snapshotChunk($chunk);
+		$task = new JavaChunkTask(
+			$snapshot,
+			function(int $cx, int $cz, string $payload) use ($player, $session) : void{
+				if(!$player->isConnected() || $player->isClosed() || $session->isClosed()){
+					return;
+				}
+				if($player->onJavaChunkEncoded($cx, $cz)){
+					$session->sendEncodedChunk($payload);
+				}
+			}
+		);
+		$this->server->getAsyncPool()->submitTask($task);
 	}
 
 	public function getServer() : Server{
@@ -199,9 +249,7 @@ final class JavaInterface implements SourceInterface{
 		if($session === null){
 			return null;
 		}
-		if($packet instanceof DisconnectPacket){
-			$session->disconnect($packet->message !== "" ? $packet->message : "Disconnected");
-		}
+		OutboundTranslator::translate($session, $player, $packet);
 		return null;
 	}
 

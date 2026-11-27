@@ -15,9 +15,11 @@ use Axiom\Java\Network\JavaBinaryStream;
 use Axiom\Java\Network\JavaCipher;
 use Axiom\Java\Protocol\Protocol1214;
 use Axiom\Java\Registry\Registry1214;
+use Axiom\Java\Translator\InboundTranslator;
 use pocketmine\Player;
 use pocketmine\utils\UUID;
 use Throwable;
+use function chr;
 use function count;
 use function hash;
 use function hash_equals;
@@ -26,6 +28,9 @@ use function is_array;
 use function json_encode;
 use function max;
 use function microtime;
+use function min;
+use function ord;
+use function pack;
 use function preg_replace;
 use function random_bytes;
 use function random_int;
@@ -50,12 +55,25 @@ final class JavaSession{
 	private bool $awaitingLoginAck = false;
 	private bool $awaitingKnownPacks = false;
 	private bool $awaitingConfigFinish = false;
+	private bool $playStarted = false;
 	private bool $closed = false;
 
 	private int $viewDistance = 8;
 	private float $lastKeepAliveSent = 0.0;
 	private float $lastKeepAliveAck = 0.0;
 	private int $pendingKeepAliveId = 0;
+
+	private int $windowStateId = 1;
+	private int $teleportSeqId = 1;
+
+	/** @var list<array{int, string}> */
+	private array $prePlayQueue = [];
+
+	/** @var array<int, array{x: float, y: float, z: float, yaw: float, pitch: float, isPlayer: bool, uuid: string}> */
+	private array $spawnedEntities = [];
+
+	/** @var array<int, array{type: int, size: int}> */
+	private array $openWindows = [];
 
 	private ?Player $player = null;
 
@@ -91,6 +109,94 @@ final class JavaSession{
 
 	public function isClosed() : bool{
 		return $this->closed;
+	}
+
+	public function nextWindowStateId() : int{
+		$this->windowStateId = ($this->windowStateId + 1) & 0x7fffffff;
+		return $this->windowStateId;
+	}
+
+	public function nextTeleportId() : int{
+		$this->teleportSeqId = ($this->teleportSeqId + 1) & 0x7fffffff;
+		return $this->teleportSeqId;
+	}
+
+	public function registerOpenWindow(int $windowId, int $type, int $size) : void{
+		$this->openWindows[$windowId] = ["type" => $type, "size" => $size];
+	}
+
+	/**
+	 * @return array{type: int, size: int}|null
+	 */
+	public function getOpenWindowInfo(int $windowId) : ?array{
+		return $this->openWindows[$windowId] ?? null;
+	}
+
+	public function forgetOpenWindow(int $windowId) : void{
+		unset($this->openWindows[$windowId]);
+	}
+
+	public function trackEntity(int $eid, float $x, float $y, float $z, float $yaw, float $pitch, bool $isPlayer, string $uuidBin) : void{
+		$this->spawnedEntities[$eid] = [
+			"x" => $x,
+			"y" => $y,
+			"z" => $z,
+			"yaw" => $yaw,
+			"pitch" => $pitch,
+			"isPlayer" => $isPlayer,
+			"uuid" => $uuidBin
+		];
+	}
+
+	/**
+	 * @return array{x: float, y: float, z: float, yaw: float, pitch: float, isPlayer: bool, uuid: string}|null
+	 */
+	public function getTrackedEntity(int $eid) : ?array{
+		return $this->spawnedEntities[$eid] ?? null;
+	}
+
+	public function updateTrackedEntityPos(int $eid, float $x, float $y, float $z, float $yaw, float $pitch) : void{
+		if(isset($this->spawnedEntities[$eid])){
+			$this->spawnedEntities[$eid]["x"] = $x;
+			$this->spawnedEntities[$eid]["y"] = $y;
+			$this->spawnedEntities[$eid]["z"] = $z;
+			$this->spawnedEntities[$eid]["yaw"] = $yaw;
+			$this->spawnedEntities[$eid]["pitch"] = $pitch;
+		}
+	}
+
+	/**
+	 * @return array{x: float, y: float, z: float, yaw: float, pitch: float, isPlayer: bool, uuid: string}|null
+	 */
+	public function untrackEntity(int $eid) : ?array{
+		$info = $this->spawnedEntities[$eid] ?? null;
+		unset($this->spawnedEntities[$eid]);
+		return $info;
+	}
+
+	public function sendEncodedChunk(string $mapChunkPayload) : void{
+		if($this->closed || !$this->playStarted){
+			return;
+		}
+		$this->sendPacket(Protocol1214::PLAY_S2C_CHUNK_BATCH_START, "");
+		$this->sendPacket(Protocol1214::PLAY_S2C_MAP_CHUNK, $mapChunkPayload);
+		$fin = new JavaBinaryStream();
+		$fin->writeVarInt(1);
+		$this->sendPacket(Protocol1214::PLAY_S2C_CHUNK_BATCH_FINISHED, $fin->getBuffer());
+	}
+
+	public function sendUnloadChunk(int $chunkX, int $chunkZ) : void{
+		if($this->closed || !$this->playStarted){
+			return;
+		}
+		$out = new JavaBinaryStream();
+		$out->writeInt($chunkZ);
+		$out->writeInt($chunkX);
+		$this->sendPacket(Protocol1214::PLAY_S2C_UNLOAD_CHUNK, $out->getBuffer());
+	}
+
+	public function onChunkBatchAck(float $chunksPerTick) : void{
+		// Acknowledged for client pacing telemetry.
 	}
 
 	public function tick(float $now) : void{
@@ -153,15 +259,20 @@ final class JavaSession{
 		$stream = new JavaBinaryStream();
 		if($this->state === Protocol1214::STATE_LOGIN){
 			$stream->writeString((string) json_encode(["text" => $reason]));
-			$this->sendPacket(Protocol1214::LOGIN_S2C_DISCONNECT, $stream->getBuffer());
+			$this->interface->sendRawJavaPacket($this->sessionId, Protocol1214::LOGIN_S2C_DISCONNECT, $stream->getBuffer());
 		}elseif($this->state === Protocol1214::STATE_CONFIGURATION){
 			$stream->writeTextComponentNbt($reason);
-			$this->sendPacket(Protocol1214::CONFIG_S2C_DISCONNECT, $stream->getBuffer());
+			$this->interface->sendRawJavaPacket($this->sessionId, Protocol1214::CONFIG_S2C_DISCONNECT, $stream->getBuffer());
 		}elseif($this->state === Protocol1214::STATE_PLAY){
 			$stream->writeTextComponentNbt($reason);
-			$this->sendPacket(Protocol1214::PLAY_S2C_KICK_DISCONNECT, $stream->getBuffer());
+			$this->interface->sendRawJavaPacket($this->sessionId, Protocol1214::PLAY_S2C_KICK_DISCONNECT, $stream->getBuffer());
 		}
 		$this->closed = true;
+		$player = $this->player;
+		$this->player = null;
+		if($player !== null && !$player->isClosed()){
+			$player->close($player->getLeaveMessage(), $reason);
+		}
 		$this->interface->closeSession($this->sessionId, $reason);
 	}
 
@@ -354,7 +465,7 @@ final class JavaSession{
 	private function handleConfiguration(int $packetId, JavaBinaryStream $stream) : void{
 		if($packetId === Protocol1214::CONFIG_C2S_SETTINGS){
 			$stream->readString(16);
-			$this->viewDistance = max(2, $stream->readByte());
+			$this->viewDistance = min(8, max(2, $stream->readByte()));
 			return;
 		}
 		if($packetId === Protocol1214::CONFIG_C2S_KEEP_ALIVE){
@@ -403,7 +514,7 @@ final class JavaSession{
 		$level = $player->getLevelNonNull();
 		$spawn = $player->getSpawn();
 
-		// Send Play Login packet (0x2c) to transition the client into the world.
+		// Send Play Login packet (0x2c) strictly first before any queued Play packets.
 		$login = new JavaBinaryStream();
 		$login->writeInt($player->getId());
 		$login->writeBool($server->isHardcore());
@@ -429,7 +540,9 @@ final class JavaSession{
 		$login->writeVarInt(0);
 		$login->writeVarInt(63);
 		$login->writeBool(false);
-		$this->sendPacket(Protocol1214::PLAY_S2C_LOGIN, $login->getBuffer());
+		$this->interface->sendRawJavaPacket($this->sessionId, Protocol1214::PLAY_S2C_LOGIN, $login->getBuffer());
+
+		$this->playStarted = true;
 
 		$diff = new JavaBinaryStream();
 		$diff->writeByte($level->getDifficulty() & 0x03);
@@ -453,7 +566,7 @@ final class JavaSession{
 			}
 		}
 		$info->writeVarInt($player->getGamemode() & 0x03);
-		$info->writeBool(true);
+		$info->writeVarInt(1);
 		$info->writeVarInt(0);
 		$this->sendPacket(Protocol1214::PLAY_S2C_PLAYER_INFO, $info->getBuffer());
 
@@ -462,8 +575,13 @@ final class JavaSession{
 		$spawnPos->writeFloat(0.0);
 		$this->sendPacket(Protocol1214::PLAY_S2C_SPAWN_POSITION, $spawnPos->getBuffer());
 
+		$viewPos = new JavaBinaryStream();
+		$viewPos->writeVarInt($player->getFloorX() >> 4);
+		$viewPos->writeVarInt($player->getFloorZ() >> 4);
+		$this->sendPacket(Protocol1214::PLAY_S2C_UPDATE_VIEW_POSITION, $viewPos->getBuffer());
+
 		$pos = new JavaBinaryStream();
-		$pos->writeVarInt(1);
+		$pos->writeVarInt($this->nextTeleportId());
 		$pos->writeDouble((float) $player->x);
 		$pos->writeDouble((float) $player->y);
 		$pos->writeDouble((float) $player->z);
@@ -485,6 +603,15 @@ final class JavaSession{
 		$loadStart->writeByte(13);
 		$loadStart->writeFloat(0.0);
 		$this->sendPacket(Protocol1214::PLAY_S2C_GAME_STATE_CHANGE, $loadStart->getBuffer());
+
+		// Flush packets emitted during completeLoginSequence() in strict Play order.
+		foreach($this->prePlayQueue as [$queuedId, $queuedPayload]){
+			$this->interface->sendRawJavaPacket($this->sessionId, $queuedId, $queuedPayload);
+		}
+		$this->prePlayQueue = [];
+
+		// Populate loadQueue so chunk streaming and doFirstSpawn() start immediately.
+		$player->setViewDistance($this->viewDistance);
 	}
 
 	private function handlePlay(int $packetId, JavaBinaryStream $stream) : void{
@@ -501,7 +628,14 @@ final class JavaSession{
 		}
 		if($packetId === Protocol1214::PLAY_C2S_SETTINGS){
 			$stream->readString(16);
-			$this->viewDistance = max(2, $stream->readByte());
+			$this->viewDistance = min(8, max(2, $stream->readByte()));
+			if($this->player !== null){
+				$this->player->setViewDistance($this->viewDistance);
+			}
+			return;
+		}
+		if($this->player !== null && !$this->player->isClosed()){
+			InboundTranslator::handle($this, $this->player, $packetId, $stream);
 		}
 	}
 
@@ -509,11 +643,22 @@ final class JavaSession{
 		if($this->closed){
 			return;
 		}
+		if($this->state === Protocol1214::STATE_PLAY && !$this->playStarted){
+			$this->prePlayQueue[] = [$packetId, $payload];
+			return;
+		}
 		$this->interface->sendRawJavaPacket($this->sessionId, $packetId, $payload);
 	}
 
 	public static function offlineUuidBinary(string $username) : string{
 		$hash = hash("md5", "OfflinePlayer:" . $username, true);
+		$hash[6] = chr((ord($hash[6]) & 0x0f) | 0x30);
+		$hash[8] = chr((ord($hash[8]) & 0x3f) | 0x80);
+		return $hash;
+	}
+
+	public static function entityUuidBinary(int $entityId) : string{
+		$hash = hash("md5", "AxiomEntity:" . pack("J", $entityId), true);
 		$hash[6] = chr((ord($hash[6]) & 0x0f) | 0x30);
 		$hash[8] = chr((ord($hash[8]) & 0x3f) | 0x80);
 		return $hash;
