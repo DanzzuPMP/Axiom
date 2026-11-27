@@ -1,8 +1,9 @@
 {
+    "sig": "2625d3e79c8a675fb18da4373be91629e14eccb5188ee8defeeb2adc6d019a10",
     "files": {
         "src/Axiom/Brand.php": "ebeea19f21d66d74685bd746ed33013b148183d3e34b120f9fec6cfc9b212670",
         "src/Axiom/Java/Auth/JavaAuthVerifyTask.php": "5a5eb4b94fe4ae733f48f9f67e494ded5b7d511d2e3912d57003769396c56a05",
-        "src/Axiom/Java/JavaInterface.php": "5fa8aca47a719eb55e33693421d675a3a1311cd13321d6a42013092a51fb0809",
+        "src/Axiom/Java/JavaInterface.php": "b12e21a6e7f6a2daafa6c03339f88f91302a84dbc9507144a601b8c95bacc63d",
         "src/Axiom/Java/Network/JavaBinaryStream.php": "9ac58c4f9155d2712d925ca36cb687fbee996acaf80c83b5fede39b0d60cadca",
         "src/Axiom/Java/Network/JavaCipher.php": "4564d24893edd3a1e58b130098b33c46ce4febea6ecbb712790c5268a1f36fcb",
         "src/Axiom/Java/Network/JavaFrameCodec.php": "62296d35b9d3f46a21a11897139c1de795ab9381bdbaad05fcf52716289cb0c5",
@@ -10,9 +11,9 @@
         "src/Axiom/Java/Protocol/Protocol1214.php": "37870b112aa158c8adadb7217351d56ebe0fab15622203867c6ea82d56e0192d",
         "src/Axiom/Java/Registry/Mappings1214.php": "c2becbf5435e6475946170d585bbcaa5b7d63037db2929cb22d83feb18605f9b",
         "src/Axiom/Java/Registry/Registry1214.php": "26cad1b9cce17bbd4c099ef9e89deac76af981d8d9401fc07ee800fd5a831a99",
-        "src/Axiom/Java/Session/JavaSession.php": "e5ceae8e554475d9f942522ce3ec9a46da0cb5051d99c639b61fa2d9d11d84d0",
-        "src/Axiom/Java/Translator/InboundTranslator.php": "652d5e01fd708f60550f099423c202a8defeb21b83e40184ac5501a7889afc7f",
-        "src/Axiom/Java/Translator/OutboundTranslator.php": "645d61e29bf63101f4f600ad32af1a993fcd2b2bb61c0fb4e87dfed406c8982c",
+        "src/Axiom/Java/Session/JavaSession.php": "0a166b430ffd6ef8ba996abbf0f30e46cb441b28d91c5c1bb7ed0c61727f3a55",
+        "src/Axiom/Java/Translator/InboundTranslator.php": "d525b6ffa97077365359c5b81a9f8488415b4a3a86241cda7e2ea71471b9c3df",
+        "src/Axiom/Java/Translator/OutboundTranslator.php": "176f627570057e24386aca46c6bf2c6ca3e26fe7d03b1b80df076fd94f0a5efb",
         "src/Axiom/Java/World/JavaChunkEncoder.php": "3439251289c0f36669c19087a3e50346e2bbc826e5b2df01f5c10f4c31c74149",
         "src/Axiom/Java/World/JavaChunkTask.php": "d4e1dcafdf8a635f285533cb5cfa7bc8842fc2959d310d0e7a9cd121bc0f7ead",
         "src/Axiom/Security/IntegrityGuard.php": "6b92847374183f05f2f382857975dd87cb9b192c5341cdee92c757517dae1ada",
@@ -22,10 +23,10 @@
         "src/pocketmine/IPlayer.php": "97a04f3791b3e551ce69e8764ae9b69f7129f0aaaef5d28ea5928bff8128625d",
         "src/pocketmine/MemoryManager.php": "ee35ebd2abb25de2e4de20754c1a8aec1bc3e3d5f43c6dedd9a865b2ba3a94f9",
         "src/pocketmine/OfflinePlayer.php": "a648da659c0b81cdfa9fe7eac12d56220d8375de61975951e63db83fca835826",
-        "src/pocketmine/Player.php": "baa55a1774dfec122b8f41bb8b5a9ea15035eee673609e1a20f497ecc7043613",
+        "src/pocketmine/Player.php": "9946a460d58efcbe34544d9dcbd91ecd193b93b42eda497b93aa520b5d412914",
         "src/pocketmine/PocketMine.php": "4bc66de197b633f885ea22faa2290fd86485a99c7d339bf2847f252f6d1bed1e",
         "src/pocketmine/Server.php": "80352c6ed3f7b6f2bad80991d684819308f94b4cafd871965824c1fd9f2e14e2",
-        "src/pocketmine/VersionInfo.php": "7b3b3825a54f1676b6c54335812276c4ac576b509b6babc795ddc85900aa8902",
+        "src/pocketmine/VersionInfo.php": "0a00f1fcfb7caa42116ea4d75c43b9dbaf81657e2e20b0b5bf895945a846b0fd",
         "src/pocketmine/block/ActivatorRail.php": "a58b96f7af922b58045378c57c996e473a4e3d85a430166ed1f3d465c50bbfc7",
         "src/pocketmine/block/Air.php": "47cb970d86839d8b666aee7106305b8a99c45916c7b45f18985a104b9a795dcb",
         "src/pocketmine/block/Anvil.php": "2ee835e9b41cefb3d8acd2dc42e6ace211ce4f23a959542c24cd6423797c6cd0",
@@ -1694,6 +1695,5 @@
         "src/pocketmine/utils/VersionString.php": "33ec4bab422fcc2b4b118c2213d904b467fc1b4acc9d5e553465666325e790d0",
         "src/pocketmine/utils/WeightedRandomItem.php": "5f3b64c19565fbcedda4338eee17e7b3dea3b4ffdd35b7d0337a457beeea2871",
         "src/pocketmine/wizard/SetupWizard.php": "365a61aea50e6216bb81cf322c1bc311dd7b530f69989f97eba6c8e043961ceb"
-    },
-    "sig": "411499c64713727225483e1ffdbfca92c67fc027f326b36c9c6abe987a164460"
+    }
 }

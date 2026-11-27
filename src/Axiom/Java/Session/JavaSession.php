@@ -16,6 +16,7 @@ use Axiom\Java\Network\JavaCipher;
 use Axiom\Java\Protocol\Protocol1214;
 use Axiom\Java\Registry\Registry1214;
 use Axiom\Java\Translator\InboundTranslator;
+use pocketmine\network\NetworkDebugger;
 use pocketmine\Player;
 use pocketmine\utils\UUID;
 use Throwable;
@@ -67,6 +68,11 @@ final class JavaSession{
 	private int $teleportSeqId = 1;
 	private int $pendingTeleportId = 0;
 	private float $pendingTeleportAt = 0.0;
+	private int $moveTraceCount = 0;
+	private float $lastTraceY = 0.0;
+	private float $lastTraceAt = 0.0;
+	private int $posSyncTraceCount = 0;
+	private float $lastPosSyncTraceAt = 0.0;
 
 	/** @var list<array{int, string}> */
 	private array $prePlayQueue = [];
@@ -126,6 +132,56 @@ final class JavaSession{
 	public function setPendingTeleport(int $teleportId) : void{
 		$this->pendingTeleportId = $teleportId;
 		$this->pendingTeleportAt = microtime(true);
+	}
+
+	public function traceServerPosition(int $tid, string $mode, float $x, float $y, float $z, float $yaw, float $pitch, int $flags) : void{
+		if(!NetworkDebugger::isEnabled()){
+			return;
+		}
+		$now = microtime(true);
+		if($this->posSyncTraceCount < 5 || ($now - $this->lastPosSyncTraceAt) >= 0.5){
+			$this->posSyncTraceCount++;
+			$this->lastPosSyncTraceAt = $now;
+			NetworkDebugger::log("JAVA-POS", sprintf(
+				"%s s2c mode=%s tid=%d pos=(%.3f, %.4f, %.3f) rot=(%.1f, %.1f) flags=0x%x spawned=%s",
+				$this->username,
+				$mode,
+				$tid,
+				$x,
+				$y,
+				$z,
+				$yaw,
+				$pitch,
+				$flags,
+				($this->player !== null && $this->player->spawned) ? "1" : "0"
+			));
+		}
+	}
+
+	public function traceClientMove(string $tag, float $x, float $y, float $z, float $yaw, float $pitch, bool $onGround) : void{
+		if(!NetworkDebugger::isEnabled()){
+			return;
+		}
+		$now = microtime(true);
+		$dy = abs($y - $this->lastTraceY);
+		if($this->moveTraceCount < 5 || ($dy >= 1.5 && ($now - $this->lastTraceAt) >= 1.0)){
+			$this->moveTraceCount++;
+			$this->lastTraceY = $y;
+			$this->lastTraceAt = $now;
+			NetworkDebugger::log("JAVA-MOVE", sprintf(
+				"%s %s pos=(%.3f, %.4f, %.3f) rot=(%.1f, %.1f) ground=%d spawned=%s srvY=%.4f",
+				$this->username,
+				$tag,
+				$x,
+				$y,
+				$z,
+				$yaw,
+				$pitch,
+				$onGround ? 1 : 0,
+				($this->player !== null && $this->player->spawned) ? "1" : "0",
+				$this->player !== null ? (float) $this->player->y : 0.0
+			));
+		}
 	}
 
 	public function registerOpenWindow(int $windowId, int $type, int $size) : void{
@@ -605,6 +661,7 @@ final class JavaSession{
 		$pos->writeFloat((float) $player->yaw);
 		$pos->writeFloat((float) $player->pitch);
 		$pos->writeInt(0);
+		$this->traceServerPosition($tid, "INIT", (float) $player->x, (float) $player->y, (float) $player->z, (float) $player->yaw, (float) $player->pitch, 0);
 		$this->sendPacket(Protocol1214::PLAY_S2C_POSITION, $pos->getBuffer());
 
 		$health = new JavaBinaryStream();
@@ -619,8 +676,9 @@ final class JavaSession{
 		}
 		$this->prePlayQueue = [];
 
-		// Populate loadQueue so chunk streaming and doFirstSpawn() start immediately.
+		// Populate loadQueue and immediately deliver the player's center chunk if ready.
 		$player->setViewDistance($this->viewDistance);
+		$this->interface->sendImmediateSpawnChunk($this, $player, $player->getFloorX() >> 4, $player->getFloorZ() >> 4);
 	}
 
 	private function handlePlay(int $packetId, JavaBinaryStream $stream) : void{

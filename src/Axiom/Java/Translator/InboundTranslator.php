@@ -33,6 +33,7 @@ final class InboundTranslator{
 				$y = $stream->readDouble();
 				$z = $stream->readDouble();
 				$flags = $stream->readByte();
+				$session->traceClientMove("c2s_pos", $x, $y, $z, (float) $player->yaw, (float) $player->pitch, ($flags & 0x01) !== 0);
 				self::handleMove($player, $x, $y, $z, (float) $player->yaw, (float) $player->pitch, ($flags & 0x01) !== 0);
 				break;
 
@@ -43,6 +44,7 @@ final class InboundTranslator{
 				$yaw = $stream->readFloat();
 				$pitch = $stream->readFloat();
 				$flags = $stream->readByte();
+				$session->traceClientMove("c2s_pos_look", $x, $y, $z, $yaw, $pitch, ($flags & 0x01) !== 0);
 				self::handleMove($player, $x, $y, $z, $yaw, $pitch, ($flags & 0x01) !== 0);
 				break;
 

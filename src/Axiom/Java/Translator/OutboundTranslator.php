@@ -498,10 +498,12 @@ final class OutboundTranslator{
 					$pos->writeFloat(0.0);
 					$pos->writeFloat(0.0);
 					$pos->writeInt(0x18);
+					$session->traceServerPosition($tid, "RESET", (float) $packet->position->x, $feetY, (float) $packet->position->z, 0.0, 0.0, 0x18);
 				}else{
 					$pos->writeFloat((float) $packet->yaw);
 					$pos->writeFloat((float) $packet->pitch);
 					$pos->writeInt(0);
+					$session->traceServerPosition($tid, "TELEPORT", (float) $packet->position->x, $feetY, (float) $packet->position->z, (float) $packet->yaw, (float) $packet->pitch, 0);
 				}
 				$session->sendPacket(Protocol1214::PLAY_S2C_POSITION, $pos->getBuffer());
 			}

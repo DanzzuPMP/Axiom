@@ -639,7 +639,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 		$this->spawnThreshold = (int) (min($this->viewDistance, $this->server->getProperty("chunk-sending.spawn-radius", 4)) ** 2 * M_PI);
 		if($this->javaClient){
-			$this->spawnThreshold = min($this->spawnThreshold, 4);
+			$this->spawnThreshold = 1;
 		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
 			$this->spawnThreshold = min($this->spawnThreshold, 16);
 		}
@@ -976,6 +976,14 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		if($this->javaClient){
 			\Axiom\Java\JavaInterface::unloadJavaChunkForPlayer($this, $x, $z);
 		}
+	}
+
+	public function markJavaSpawnChunkSent(int $x, int $z) : void{
+		$index = Level::chunkHash($x, $z);
+		$this->level->registerChunkLoader($this, $x, $z, false);
+		$this->usedChunks[$index] = false;
+		unset($this->javaPendingChunks[$index], $this->loadQueue[$index]);
+		$this->onJavaChunkEncoded($x, $z);
 	}
 
 	public function onJavaChunkEncoded(int $x, int $z) : bool{
@@ -1716,7 +1724,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			$diff = $this->distanceSquared($newPos);
 
 			
-			if($this->isSurvival() and $diff > 0.0625){
+			$illegalDiff = $this->javaClient ? 1.0 : 0.0625;
+			if($this->isSurvival() and $diff > $illegalDiff){
 				$ev = new PlayerIllegalMoveEvent($this, $newPos, new Vector3($this->lastX, $this->lastY, $this->lastZ));
 				$ev->setCancelled($this->allowMovementCheats);
 
@@ -3187,9 +3196,16 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			$this->sendPosition($this, null, null, MovePlayerPacket::MODE_RESET);
 			$this->server->getLogger()->debug("Got outdated pre-teleport movement from " . $this->getName() . ", received " . $newPos . ", expected " . $this->asVector3());
 			
-		}elseif((!$this->isAlive() or !$this->spawned) and $newPos->distanceSquared($this) > 0.01){
+		}elseif((!$this->isAlive() or !$this->spawned) and $newPos->distanceSquared($this) > ($this->javaClient ? 4.0 : 0.01)){
 			$this->sendPosition($this, null, null, MovePlayerPacket::MODE_RESET);
 			$this->server->getLogger()->debug("Reverted movement of " . $this->getName() . " due to not alive or not spawned, received " . $newPos . ", locked at " . $this->asVector3());
+		}elseif($this->javaClient and $this->isAlive() and !$this->spawned){
+			$yaw = fmod($yaw, 360);
+			$pitch = fmod($pitch, 360);
+			if($yaw < 0){
+				$yaw += 360;
+			}
+			$this->setRotation($yaw, $pitch);
 		}else{
 			
 			$this->forceMoveSync = null;

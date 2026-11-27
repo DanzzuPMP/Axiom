@@ -2,6 +2,57 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.4 (2026-11-27)
+
+Delivers the player's starting chunk immediately on join, relaxes Java spawn-settle and collision reset thresholds so clients are not snapped back while terrain loads, and adds concise Java movement trace logging.
+
+### Fixed
+
+- Java Edition `1.21.4` clients now receive their spawn chunk right during play initialization and enter the spawned state immediately instead of waiting in mid-air for multiple async chunks.
+- Pre-spawn gravity settling and minor block hitbox differences on Java Edition `1.21.4` no longer trigger repeated server position resets during normal movement.
+- Added concise, rate-limited Java movement and position-sync tracing to the debug log so any remaining client-specific anomalies on mobile launchers can be diagnosed from server logs.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4 | Automated immediate spawn-chunk delivery, pre-spawn settle, movement tolerance, position reset, camera preservation, multiplayer spawn height, shared-port, dedicated-port, and chat checks passed (live external client check pending) |
+| Bedrock | 26.62 | Automated NetherNet signaling and RakNet ping checks passed alongside AV1.1.4 build; live cross-play confirmation pending |
+| Bedrock | 0.15.10 | Yes (verified in AV1.0.0; live cross-play with Java pending) |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+
+### Known issues
+
+- Live play on external hosting with ZalithLauncher (`1.21.4`) still needs re-testing with `AV1.1.4`; if unexpected lifting persists, the updated logs now record exact incoming client coordinates and server position syncs.
+- Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
+
+<details>
+<summary>Files changed (9)</summary>
+
+```
+[~] CHANGELOG.md                                        Added AV1.1.4 release notes
+[~] README.md                                           Lines 24-77 (+3/-3): updated current release reference for AV1.1.4
+[~] src/Axiom/Java/JavaInterface.php                    Lines 194-211 (+18/-0): added synchronous spawn-chunk delivery helper
+[~] src/Axiom/Java/Session/JavaSession.php              Lines 19-681 (+59/-1): delivered spawn chunk immediately on play entry and added rate-limited movement/position diagnostics
+[~] src/Axiom/Java/Translator/InboundTranslator.php     Lines 36-47 (+2/-0): traced incoming Java position and position-look updates
+[~] src/Axiom/Java/Translator/OutboundTranslator.php    Lines 501-506 (+2/-0): traced server-to-client position reset and teleport packets
+[~] src/Axiom/Security/integrity.dat                    Lines 2-1698 (+8/-8): updated integrity manifest hashes for protected PHP source files
+[~] src/pocketmine/Player.php                           Lines 642-3208 (+19/-3): spawned Java players on first chunk, ignored minor pre-spawn settle, and relaxed Java hitbox revert threshold
+[~] src/pocketmine/VersionInfo.php                      Lines 17-19 (+2/-2): bumped server version metadata to 1.1.4
+```
+
+</details>
+
+<details>
+<summary>Checksums (SHA-256)</summary>
+
+```
+PocketMine-MP.phar   20d66100029e8a33e934ae7783861f8097bb0d9a9a8efdb7094a22732f24bb8d
+Axiom.phar           20d66100029e8a33e934ae7783861f8097bb0d9a9a8efdb7094a22732f24bb8d
+```
+
+</details>
+
 ## AV1.1.3 (2026-11-27)
 
 Fixes abnormal upward floating and camera rubberbanding experienced by Java Edition `1.21.4` players right after entering the world, and aligns remote player spawn heights.

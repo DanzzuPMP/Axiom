@@ -191,6 +191,24 @@ final class JavaInterface implements SourceInterface{
 		$this->server->getAsyncPool()->submitTask($task);
 	}
 
+	public function sendImmediateSpawnChunk(JavaSession $session, Player $player, int $chunkX, int $chunkZ) : bool{
+		$level = $player->getLevel();
+		if($level === null || !$player->isConnected() || $player->isClosed() || $session->isClosed()){
+			return false;
+		}
+		if(!$level->populateChunk($chunkX, $chunkZ)){
+			return false;
+		}
+		$chunk = $level->getChunk($chunkX, $chunkZ, false);
+		if($chunk === null){
+			return false;
+		}
+		$payload = JavaChunkEncoder::encodeMapChunkPayload(JavaChunkEncoder::snapshotChunk($chunk));
+		$player->markJavaSpawnChunkSent($chunkX, $chunkZ);
+		$session->sendEncodedChunk($payload);
+		return true;
+	}
+
 	public function getServer() : Server{
 		return $this->server;
 	}
