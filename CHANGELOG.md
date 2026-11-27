@@ -2,6 +2,55 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.2 (2026-11-27)
+
+Fixes missing Bedrock `26.62` and Java Edition configuration defaults when generating `server.properties`, and resolves a Java Edition `1.21.4` registry loading crash during world join.
+
+### Fixed
+
+- Newly created or updated `server.properties` files now include `server-udp-ports`, `advertised-ip`, `transport`, `enable-java`, `java-port`, `java-online-mode`, and `java-compression-threshold` so hosting admins can configure Bedrock `26.62` and Java access in one place.
+- Bedrock `26.62` secondary UDP port (`server-udp-ports`), `advertised-ip`, and `transport` settings in `server.properties` now take priority over fallback defaults in `pocketmine.yml`, fixing servers that previously fell back to an unforwarded UDP port or failed to answer pings.
+- Java Edition `1.21.4` clients no longer disconnect on the registry loading screen with unbound enchantment or biome tag errors when finishing configuration.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4 | Automated tag registry validation, shared-port, dedicated-port, chunk loading, and multiplayer tests passed (live external client check pending) |
+| Bedrock | 26.62 | Automated NetherNet endpoint, signaling probe, and RakNet ping checks passed; live 26.62 join verification pending |
+| Bedrock | 0.15.10 | Yes (verified in AV1.0.0; live cross-play with Java pending) |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+
+### Known issues
+
+- Live play on external hosting with a Java Edition `1.21.4` client and Bedrock `26.62` client together still needs confirmation after updating the server archive.
+- Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
+
+<details>
+<summary>Files changed (11)</summary>
+
+```
+[+] src/Axiom/Java/data/tags_1214.json                              New: vanilla 1.21.4 tag definitions mapped to protocol registry entries
+[~] CHANGELOG.md                                                    Added AV1.1.2 release notes
+[~] README.md                                                       Updated current release reference and roadmap notes for AV1.1.2
+[~] src/Axiom/Java/JavaInterface.php                                Lines 94-95 (+2/-1): prioritized server.properties for transport mode
+[~] src/Axiom/Java/Registry/Registry1214.php                        Lines 71-105 (+35/-0): loaded and encoded full 1.21.4 registry tags payload
+[~] src/Axiom/Java/Session/JavaSession.php                          Line 494 (+1/-1): sent populated 1.21.4 registry tags during configuration
+[~] src/Axiom/Security/integrity.dat                                Regenerated integrity manifest hashes for all protected PHP source files
+[~] src/pocketmine/Server.php                                       Lines 1141-1397 (+10/-1): added complete NetherNet and Java defaults to server.properties and checked server.properties transport first
+[~] src/pocketmine/VersionInfo.php                                  Lines 17-19 (+2/-2): bumped server version metadata to 1.1.2
+[~] src/pocketmine/network/mcpe/RakLibInterface.php                 Lines 74-75 (+2/-1): prioritized server.properties for transport mode
+[~] src/pocketmine/network/mcpe/nethernet/NetherNetInterface.php    Lines 145-208 (+9/-5): read server-udp-ports, advertised-ip, transport, server-ip, and server-portv6 from server.properties first
+```
+
+</details>
+
+### Download
+
+`PocketMine-MP.phar` and `Axiom.phar` are attached on the [AV1.1.2 release page](https://github.com/DanzzuPMP/Axiom/releases/tag/AV1.1.2).
+
+SHA-256 (`PocketMine-MP.phar` and `Axiom.phar`): `a8d8822c42c1972d826837dcfecebc74d4b92a1fe4fd72a1e3ef130acdbfe63b`
+
 ## AV1.1.1 (2026-11-27)
 
 Fixes Java Edition 1.21.4 server list ping and connection errors on single-port hosting setups by allowing Java players to connect directly on the main server port as well as a dedicated Java port.

@@ -1138,7 +1138,15 @@ class Server{
 			$this->logger->info("Loading server properties...");
 			$this->properties = new Config($this->dataPath . "server.properties", Config::PROPERTIES, [
 				"motd" => \pocketmine\NAME . " Server",
+				"server-name" => \pocketmine\NAME . " Server",
 				"server-port" => 19132,
+				"server-udp-ports" => "",
+				"advertised-ip" => "",
+				"transport" => "both",
+				"enable-java" => true,
+				"java-port" => 25565,
+				"java-online-mode" => false,
+				"java-compression-threshold" => 256,
 				"white-list" => false,
 				"announce-player-achievements" => true,
 				"spawn-protection" => 16,
@@ -1385,7 +1393,8 @@ class Server{
 
 			$this->enablePlugins(PluginLoadOrder::STARTUP);
 
-			$transport = strtolower((string) $this->getProperty("transport", "both"));
+			$cfgTransport = trim($this->getConfigString("transport", ""));
+			$transport = strtolower($cfgTransport !== "" ? $cfgTransport : (string) $this->getProperty("transport", "both"));
 			if($transport !== "nethernet"){
 				$this->network->registerInterface(new RakLibInterface($this));
 			}

@@ -68,6 +68,41 @@ final class Registry1214{
 		return $stream->getBuffer();
 	}
 
+	public static function getTags() : array{
+		static $cached = null;
+		if($cached !== null){
+			return $cached;
+		}
+		$path = __DIR__ . "/../data/tags_1214.json";
+		if(!is_file($path)){
+			return $cached = [];
+		}
+		$raw = file_get_contents($path);
+		$decoded = is_string($raw) ? json_decode($raw, true) : null;
+		return $cached = is_array($decoded) ? $decoded : [];
+	}
+
+	public static function buildTagsPayload() : string{
+		$tagsByRegistry = self::getTags();
+		if($tagsByRegistry === []){
+			return self::buildEmptyTagsPayload();
+		}
+		$stream = new JavaBinaryStream();
+		$stream->writeVarInt(count($tagsByRegistry));
+		foreach($tagsByRegistry as $registryId => $tags){
+			$stream->writeString((string) $registryId);
+			$stream->writeVarInt(count($tags));
+			foreach($tags as $tagName => $entries){
+				$stream->writeString((string) $tagName);
+				$stream->writeVarInt(count($entries));
+				foreach($entries as $entryId){
+					$stream->writeVarInt((int) $entryId);
+				}
+			}
+		}
+		return $stream->getBuffer();
+	}
+
 	public static function buildEmptyTagsPayload() : string{
 		$stream = new JavaBinaryStream();
 		$stream->writeVarInt(0);

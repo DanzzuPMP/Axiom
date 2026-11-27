@@ -71,7 +71,8 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 		$this->server = $server;
 
 		$port = $this->server->getPort();
-		$transport = strtolower((string) $this->server->getProperty("transport", "both"));
+		$cfgTransport = trim($this->server->getConfigString("transport", ""));
+		$transport = strtolower($cfgTransport !== "" ? $cfgTransport : (string) $this->server->getProperty("transport", "both"));
 
 		
 		

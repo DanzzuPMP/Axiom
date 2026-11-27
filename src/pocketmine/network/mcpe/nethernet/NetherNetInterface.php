@@ -142,7 +142,8 @@ class NetherNetInterface implements AdvancedSourceInterface, ServerEventListener
 		
 		
 		
-		$udpPorts = trim((string) $this->server->getProperty("server-udp-ports", ""));
+		$cfgUdpPorts = trim($this->server->getConfigString("server-udp-ports", ""));
+		$udpPorts = $cfgUdpPorts !== "" ? $cfgUdpPorts : trim((string) $this->server->getProperty("server-udp-ports", ""));
 		$portBegin = null;
 		$portEnd = null;
 		$advertisedAddresses = [];
@@ -175,7 +176,8 @@ class NetherNetInterface implements AdvancedSourceInterface, ServerEventListener
 			}
 		}
 
-		$transport = strtolower((string) $this->server->getProperty("transport", "both"));
+		$cfgTransport = trim($this->server->getConfigString("transport", ""));
+		$transport = strtolower($cfgTransport !== "" ? $cfgTransport : (string) $this->server->getProperty("transport", "both"));
 		if($portBegin === null){
 			if($transport === "webrtc"){
 				$portBegin = $port;
@@ -183,14 +185,15 @@ class NetherNetInterface implements AdvancedSourceInterface, ServerEventListener
 			}else{
 				
 				
-				$v6Port = (int) $this->server->getProperty("server-portv6", 0);
+				$v6Port = (int) $this->server->getConfigInt("server-portv6", (int) $this->server->getProperty("server-portv6", 0));
 				$fallbackPort = ($v6Port > 0 && $v6Port !== $port && $v6Port !== 19133) ? $v6Port : ($port === 19132 ? 19133 : $port + 1);
 				$portBegin = $fallbackPort;
 				$portEnd = $fallbackPort;
 			}
 		}
 
-		$serverIp = trim((string) $this->server->getProperty("server-ip", ""));
+		$cfgServerIp = trim($this->server->getConfigString("server-ip", ""));
+		$serverIp = $cfgServerIp !== "" ? $cfgServerIp : trim((string) $this->server->getProperty("server-ip", ""));
 		if($serverIp !== "" && $serverIp !== "0.0.0.0"){
 			if(filter_var($serverIp, FILTER_VALIDATE_IP)){
 				$advertisedAddresses[] = $serverIp;
@@ -201,7 +204,8 @@ class NetherNetInterface implements AdvancedSourceInterface, ServerEventListener
 				}
 			}
 		}
-		$advIp = trim((string) $this->server->getProperty("advertised-ip", ""));
+		$cfgAdvIp = trim($this->server->getConfigString("advertised-ip", ""));
+		$advIp = $cfgAdvIp !== "" ? $cfgAdvIp : trim((string) $this->server->getProperty("advertised-ip", ""));
 		if($advIp !== ""){
 			if(filter_var($advIp, FILTER_VALIDATE_IP)){
 				$advertisedAddresses[] = $advIp;

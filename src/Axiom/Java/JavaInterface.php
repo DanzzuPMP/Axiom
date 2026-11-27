@@ -91,7 +91,8 @@ final class JavaInterface implements SourceInterface{
 		$this->onlineMode = $server->getConfigBool("java-online-mode", (bool) $server->getProperty("java-online-mode", false));
 		$this->compressionThreshold = $server->getConfigInt("java-compression-threshold", (int) $server->getProperty("java-compression-threshold", 256));
 
-		$transport = strtolower((string) $server->getProperty("transport", "both"));
+		$cfgTransport = trim($server->getConfigString("transport", ""));
+		$transport = strtolower($cfgTransport !== "" ? $cfgTransport : (string) $server->getProperty("transport", "both"));
 		$this->sharedPortEnabled = $transport !== "raknet";
 
 		$this->sleeper = new SleeperNotifier();

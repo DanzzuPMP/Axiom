@@ -491,7 +491,7 @@ final class JavaSession{
 			foreach(Registry1214::buildRegistryPayloads($knowsCore) as $registryPayload){
 				$this->sendPacket(Protocol1214::CONFIG_S2C_REGISTRY_DATA, $registryPayload);
 			}
-			$this->sendPacket(Protocol1214::CONFIG_S2C_TAGS, Registry1214::buildEmptyTagsPayload());
+			$this->sendPacket(Protocol1214::CONFIG_S2C_TAGS, Registry1214::buildTagsPayload());
 			$this->awaitingConfigFinish = true;
 			$this->sendPacket(Protocol1214::CONFIG_S2C_FINISH, "");
 			return;
