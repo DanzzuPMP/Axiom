@@ -18,6 +18,7 @@ use pocketmine\entity\Entity;
 use pocketmine\item\Durable;
 use pocketmine\item\Item;
 use pocketmine\math\Vector3;
+use pocketmine\network\NetworkDebugger;
 use pocketmine\network\mcpe\protocol\ActorEventPacket;
 use pocketmine\network\mcpe\protocol\AddActorPacket;
 use pocketmine\network\mcpe\protocol\AddItemActorPacket;
@@ -131,9 +132,9 @@ final class OutboundTranslator{
 		}elseif($packet instanceof MovePlayerPacket){
 			self::sendMovePlayer($session, $player, $packet);
 		}elseif($packet instanceof MoveActorAbsolutePacket){
-			self::sendMoveActorAbsolute($session, $packet);
+			self::sendMoveActorAbsolute($session, $player, $packet);
 		}elseif($packet instanceof MoveActorDeltaPacket){
-			self::sendMoveActorDelta($session, $packet);
+			self::sendMoveActorDelta($session, $player, $packet);
 		}elseif($packet instanceof SetActorMotionPacket){
 			$out = new JavaBinaryStream();
 			$out->writeVarInt($packet->entityRuntimeId);
@@ -177,11 +178,7 @@ final class OutboundTranslator{
 			$out->writeShort($packet->value);
 			$session->sendPacket(Protocol1214::PLAY_S2C_CRAFT_PROGRESS_BAR, $out->getBuffer());
 		}elseif($packet instanceof SetHealthPacket){
-			$out = new JavaBinaryStream();
-			$out->writeFloat((float) $packet->health);
-			$out->writeVarInt((int) $player->getFood());
-			$out->writeFloat((float) $player->getSaturation());
-			$session->sendPacket(Protocol1214::PLAY_S2C_UPDATE_HEALTH, $out->getBuffer());
+			self::sendHealthUpdate($session, (float) $packet->health, (int) $player->getFood(), (float) $player->getSaturation());
 		}elseif($packet instanceof UpdateAttributesPacket){
 			self::sendAttributes($session, $player, $packet);
 		}elseif($packet instanceof MobEffectPacket){
@@ -523,7 +520,10 @@ final class OutboundTranslator{
 		);
 	}
 
-	private static function sendMoveActorAbsolute(JavaSession $session, MoveActorAbsolutePacket $packet) : void{
+	private static function sendMoveActorAbsolute(JavaSession $session, Player $viewer, MoveActorAbsolutePacket $packet) : void{
+		if($packet->entityRuntimeId === $viewer->getId()){
+			return;
+		}
 		$prev = $session->getTrackedEntity($packet->entityRuntimeId);
 		$y = (float) $packet->position->y;
 		if($prev !== null && $prev["isPlayer"]){
@@ -543,7 +543,10 @@ final class OutboundTranslator{
 		);
 	}
 
-	private static function sendMoveActorDelta(JavaSession $session, MoveActorDeltaPacket $packet) : void{
+	private static function sendMoveActorDelta(JavaSession $session, Player $viewer, MoveActorDeltaPacket $packet) : void{
+		if($packet->entityRuntimeId === $viewer->getId()){
+			return;
+		}
 		$prev = $session->getTrackedEntity($packet->entityRuntimeId);
 		if($prev === null){
 			return;
@@ -938,11 +941,7 @@ final class OutboundTranslator{
 			}
 		}
 		if($sendHealth){
-			$out = new JavaBinaryStream();
-			$out->writeFloat((float) $player->getHealth());
-			$out->writeVarInt((int) $player->getFood());
-			$out->writeFloat((float) $player->getSaturation());
-			$session->sendPacket(Protocol1214::PLAY_S2C_UPDATE_HEALTH, $out->getBuffer());
+			self::sendHealthUpdate($session, (float) $player->getHealth(), (int) $player->getFood(), (float) $player->getSaturation());
 		}
 		if($sendXp){
 			$xp = new JavaBinaryStream();
@@ -1031,23 +1030,31 @@ final class OutboundTranslator{
 		$session->sendPacket(Protocol1214::PLAY_S2C_ABILITIES, $out->getBuffer());
 	}
 
+	private static function sendHealthUpdate(JavaSession $session, float $health, int $food, float $saturation) : void{
+		$out = new JavaBinaryStream();
+		$out->writeFloat($health);
+		$out->writeVarInt($food);
+		$out->writeFloat($saturation);
+		$session->sendPacket(Protocol1214::PLAY_S2C_UPDATE_HEALTH, $out->getBuffer());
+	}
+
 	private static function sendRespawn(JavaSession $session, Player $player, RespawnPacket $packet) : void{
 		if($packet->respawnState === RespawnPacket::CLIENT_READY_TO_SPAWN || $packet->entityRuntimeId !== $player->getId()){
 			return;
 		}
-		$out = new JavaBinaryStream();
-		$out->writeVarInt(0);
-		$out->writeString("minecraft:overworld");
-		$out->writeLong(0);
-		$out->writeByte($player->getGamemode() & 0x03);
-		$out->writeByte(255);
-		$out->writeBool(false);
-		$out->writeBool(false);
-		$out->writeBool(false);
-		$out->writeVarInt(0);
-		$out->writeVarInt(63);
-		$out->writeByte(0x03);
-		$session->sendPacket(Protocol1214::PLAY_S2C_RESPAWN, $out->getBuffer());
+		if(!$player->isAlive()){
+			// Show the Java death screen instead of sending PLAY_S2C_RESPAWN while dead.
+			self::sendHealthUpdate($session, 0.0, (int) $player->getFood(), (float) $player->getSaturation());
+			$combat = new JavaBinaryStream();
+			$combat->writeVarInt($player->getId());
+			$combat->writeTextComponentNbt($player->getLastJavaDeathMessage());
+			$session->sendPacket(Protocol1214::PLAY_S2C_DEATH_COMBAT_EVENT, $combat->getBuffer());
+			if(NetworkDebugger::isEnabled()){
+				NetworkDebugger::log("JAVA-DEATH", $player->getName() . " death_screen msg=" . $player->getLastJavaDeathMessage());
+			}
+			return;
+		}
+		$session->sendRespawnPacket($player, $player->getLevelNonNull(), 0x03);
 	}
 
 	public static function sendDeclareCommands(JavaSession $session, Player $player) : void{

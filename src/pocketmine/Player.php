@@ -343,6 +343,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	private bool $javaClient = false;
 
+	private string $lastJavaDeathMessage = "You died";
+
 	public $spawned = false;
 
 	protected $xboxAuthenticated = false;
@@ -5289,9 +5291,28 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$this->level->dropExperience($this, $this->getXpDropAmount());
 		$this->setXpAndProgress(0, 0);
 
+		$deathMsg = $ev->getDeathMessage();
+		if($deathMsg instanceof TextContainer){
+			$deathMsg = $this->server->getLanguage()->translate($deathMsg);
+		}
+		$cleanDeathMsg = TextFormat::clean((string) $deathMsg, false);
+		$this->lastJavaDeathMessage = $cleanDeathMsg !== "" ? $cleanDeathMsg : "You died";
+
 		if($ev->getDeathMessage() != ""){
 			$this->server->broadcastMessage($ev->getDeathMessage());
 		}
+	}
+
+	public function getLastJavaDeathMessage() : string{
+		return $this->lastJavaDeathMessage;
+	}
+
+	public function resetJavaChunksForRespawn() : void{
+		foreach($this->usedChunks as $hash => $_sent){
+			$this->usedChunks[$hash] = false;
+		}
+		$this->javaPendingChunks = [];
+		$this->nextChunkOrderRun = 0;
 	}
 
 	protected function onDeathUpdate(int $tickDiff) : bool{
@@ -5424,6 +5445,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$ev->call();
 
 		$realSpawn = Position::fromObject($ev->getRespawnPosition()->add(0.5, 0, 0.5), $ev->getRespawnPosition()->getLevel());
+		if($this->javaClient){
+			$this->resetJavaChunksForRespawn();
+			\Axiom\Java\JavaInterface::prepareJavaRespawn($this, $realSpawn);
+		}
 		$this->teleport($realSpawn);
 
 		$this->setSprinting(false);

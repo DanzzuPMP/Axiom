@@ -16,6 +16,8 @@ use Axiom\Java\Network\JavaCipher;
 use Axiom\Java\Protocol\Protocol1214;
 use Axiom\Java\Registry\Registry1214;
 use Axiom\Java\Translator\InboundTranslator;
+use pocketmine\level\Level;
+use pocketmine\level\Position;
 use pocketmine\network\NetworkDebugger;
 use pocketmine\Player;
 use pocketmine\utils\UUID;
@@ -36,6 +38,7 @@ use function preg_replace;
 use function random_bytes;
 use function random_int;
 use function strlen;
+use function strtolower;
 
 final class JavaSession{
 
@@ -591,17 +594,7 @@ final class JavaSession{
 		$login->writeBool(false);
 		$login->writeBool(true);
 		$login->writeBool(false);
-
-		$login->writeVarInt(0);
-		$login->writeString("minecraft:overworld");
-		$login->writeLong(0);
-		$login->writeByte($player->getGamemode() & 0x03);
-		$login->writeByte(255);
-		$login->writeBool(false);
-		$login->writeBool(false);
-		$login->writeBool(false);
-		$login->writeVarInt(0);
-		$login->writeVarInt(63);
+		$this->writeSpawnInfo($login, $level, $player->getGamemode() & 0x03, 255);
 		$login->writeBool(false);
 		$this->interface->sendRawJavaPacket($this->sessionId, Protocol1214::PLAY_S2C_LOGIN, $login->getBuffer());
 
@@ -648,22 +641,6 @@ final class JavaSession{
 		$loadStart->writeFloat(0.0);
 		$this->sendPacket(Protocol1214::PLAY_S2C_GAME_STATE_CHANGE, $loadStart->getBuffer());
 
-		$tid = $this->nextTeleportId();
-		$this->setPendingTeleport($tid);
-		$pos = new JavaBinaryStream();
-		$pos->writeVarInt($tid);
-		$pos->writeDouble((float) $player->x);
-		$pos->writeDouble((float) $player->y);
-		$pos->writeDouble((float) $player->z);
-		$pos->writeDouble(0.0);
-		$pos->writeDouble(0.0);
-		$pos->writeDouble(0.0);
-		$pos->writeFloat((float) $player->yaw);
-		$pos->writeFloat((float) $player->pitch);
-		$pos->writeInt(0);
-		$this->traceServerPosition($tid, "INIT", (float) $player->x, (float) $player->y, (float) $player->z, (float) $player->yaw, (float) $player->pitch, 0);
-		$this->sendPacket(Protocol1214::PLAY_S2C_POSITION, $pos->getBuffer());
-
 		$health = new JavaBinaryStream();
 		$health->writeFloat((float) $player->getHealth());
 		$health->writeVarInt((int) $player->getFood());
@@ -676,9 +653,93 @@ final class JavaSession{
 		}
 		$this->prePlayQueue = [];
 
+		// Emit fallback initial position sync only when completeLoginSequence() did not already send one.
+		if($this->pendingTeleportId === 0){
+			$tid = $this->nextTeleportId();
+			$this->setPendingTeleport($tid);
+			$pos = new JavaBinaryStream();
+			$pos->writeVarInt($tid);
+			$pos->writeDouble((float) $player->x);
+			$pos->writeDouble((float) $player->y);
+			$pos->writeDouble((float) $player->z);
+			$pos->writeDouble(0.0);
+			$pos->writeDouble(0.0);
+			$pos->writeDouble(0.0);
+			$pos->writeFloat((float) $player->yaw);
+			$pos->writeFloat((float) $player->pitch);
+			$pos->writeInt(0);
+			$this->traceServerPosition($tid, "INIT", (float) $player->x, (float) $player->y, (float) $player->z, (float) $player->yaw, (float) $player->pitch, 0);
+			$this->sendPacket(Protocol1214::PLAY_S2C_POSITION, $pos->getBuffer());
+		}
+
 		// Populate loadQueue and immediately deliver the player's center chunk if ready.
 		$player->setViewDistance($this->viewDistance);
 		$this->interface->sendImmediateSpawnChunk($this, $player, $player->getFloorX() >> 4, $player->getFloorZ() >> 4);
+	}
+
+	public function beginRespawnSequence(Player $player, Position $spawnPos, int $copyMetadata = 0x00) : void{
+		if($this->closed || !$this->playStarted){
+			return;
+		}
+		$targetLevel = $spawnPos->getLevel() ?? $player->getLevelNonNull();
+		$this->sendRespawnPacket($player, $targetLevel, $copyMetadata);
+
+		$spawnPkt = new JavaBinaryStream();
+		$spawnPkt->writePosition($spawnPos->getFloorX(), $spawnPos->getFloorY(), $spawnPos->getFloorZ());
+		$spawnPkt->writeFloat(0.0);
+		$this->sendPacket(Protocol1214::PLAY_S2C_SPAWN_POSITION, $spawnPkt->getBuffer());
+
+		$viewPos = new JavaBinaryStream();
+		$viewPos->writeVarInt($spawnPos->getFloorX() >> 4);
+		$viewPos->writeVarInt($spawnPos->getFloorZ() >> 4);
+		$this->sendPacket(Protocol1214::PLAY_S2C_UPDATE_VIEW_POSITION, $viewPos->getBuffer());
+
+		$loadStart = new JavaBinaryStream();
+		$loadStart->writeByte(13);
+		$loadStart->writeFloat(0.0);
+		$this->sendPacket(Protocol1214::PLAY_S2C_GAME_STATE_CHANGE, $loadStart->getBuffer());
+
+		$this->pendingTeleportId = 0;
+		$this->moveTraceCount = 0;
+		$this->lastTraceY = (float) $spawnPos->y;
+		$this->interface->sendImmediateSpawnChunk($this, $player, $spawnPos->getFloorX() >> 4, $spawnPos->getFloorZ() >> 4);
+	}
+
+	public function sendRespawnPacket(Player $player, Level $level, int $copyMetadata = 0x00) : void{
+		if($this->closed || !$this->playStarted){
+			return;
+		}
+		$out = new JavaBinaryStream();
+		$this->writeSpawnInfo($out, $level, $player->getGamemode() & 0x03, 255);
+		$out->writeByte($copyMetadata & 0xff);
+		$this->sendPacket(Protocol1214::PLAY_S2C_RESPAWN, $out->getBuffer());
+	}
+
+	private function writeSpawnInfo(JavaBinaryStream $out, Level $level, int $gamemode, int $previousGamemode) : void{
+		$server = $this->interface->getServer();
+		$levelName = $level->getFolderName();
+		$lowerName = strtolower($levelName);
+		if($levelName === $server->netherName || $lowerName === "nether"){
+			$dimTypeId = 3;
+			$dimName = "minecraft:the_nether";
+		}elseif($lowerName === "ender" || $lowerName === "the_end"){
+			$dimTypeId = 2;
+			$dimName = "minecraft:the_end";
+		}else{
+			$dimTypeId = 0;
+			$dimName = "minecraft:overworld";
+		}
+
+		$out->writeVarInt($dimTypeId);
+		$out->writeString($dimName);
+		$out->writeLong(0);
+		$out->writeByte($gamemode & 0x03);
+		$out->writeByte($previousGamemode & 0xff);
+		$out->writeBool(false);
+		$out->writeBool(false);
+		$out->writeBool(false);
+		$out->writeVarInt(0);
+		$out->writeVarInt(63);
 	}
 
 	private function handlePlay(int $packetId, JavaBinaryStream $stream) : void{

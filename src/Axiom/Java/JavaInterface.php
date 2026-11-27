@@ -18,6 +18,7 @@ use Axiom\Java\Translator\OutboundTranslator;
 use Axiom\Java\World\JavaChunkEncoder;
 use Axiom\Java\World\JavaChunkTask;
 use pocketmine\event\player\PlayerCreationEvent;
+use pocketmine\level\Position;
 use pocketmine\network\mcpe\protocol\DataPacket;
 use pocketmine\network\SourceInterface;
 use pocketmine\Player;
@@ -134,6 +135,16 @@ final class JavaInterface implements SourceInterface{
 		$session = self::$instance->playerToSession[spl_object_hash($player)] ?? null;
 		if($session !== null){
 			$session->sendUnloadChunk($chunkX, $chunkZ);
+		}
+	}
+
+	public static function prepareJavaRespawn(Player $player, Position $spawnPos) : void{
+		if(self::$instance === null){
+			return;
+		}
+		$session = self::$instance->playerToSession[spl_object_hash($player)] ?? null;
+		if($session !== null && !$session->isClosed()){
+			$session->beginRespawnSequence($player, $spawnPos, 0x00);
 		}
 	}
 

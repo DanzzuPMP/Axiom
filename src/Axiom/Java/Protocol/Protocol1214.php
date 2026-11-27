@@ -93,6 +93,7 @@ final class Protocol1214{
 	public const PLAY_S2C_ENTITY_LOOK = 0x32;
 	public const PLAY_S2C_OPEN_WINDOW = 0x35;
 	public const PLAY_S2C_ABILITIES = 0x3a;
+	public const PLAY_S2C_DEATH_COMBAT_EVENT = 0x3e;
 	public const PLAY_S2C_PLAYER_REMOVE = 0x3f;
 	public const PLAY_S2C_PLAYER_INFO = 0x40;
 	public const PLAY_S2C_POSITION = 0x42;

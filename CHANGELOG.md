@@ -2,6 +2,52 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.5 (2026-11-27)
+
+Fixes the Java Edition `1.21.4` death and respawn screen leaving killed players stuck on a loading screen instead of showing the Respawn button, and removes duplicate initial position syncs and self-target entity move updates.
+
+### Fixed
+
+- Dying or being removed with `/kill` on Java Edition `1.21.4` now shows the Death Screen with working Respawn and Title Screen buttons instead of entering a perpetual terrain loading screen.
+- Clicking Respawn on Java Edition `1.21.4` now cleanly reloads the respawn dimension state, view center, starting terrain chunks, surrounding chunk queue, position, and full health.
+- Startup on Java Edition `1.21.4` now sends a single clean initial spawn position when spawn completion already handled placement, and skips outgoing relative move updates targeting the player's own entity ID.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4 | Automated RakNet ping, Java status ping, login, initial chunk load, movement parity, `/kill` death screen, respawn button flow, and post-respawn movement checks passed (live external client re-test pending) |
+| Bedrock | 26.62 | Live cross-play tested in prior session alongside AV1.1.4; no Bedrock transport changes in AV1.1.5 |
+| Bedrock | 0.15.10 | Yes (verified in AV1.0.0) |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+
+### Known issues
+
+- Live logs from mobile Java launchers show client-side vertical movement steps and camera look oscillation happening on touch input even with zero server position corrections; switching touch/mouse modes or disabling launcher gyroscope sensors may be required on affected mobile launchers while desktop client testing remains pending.
+- Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
+
+<details>
+<summary>Files changed (9)</summary>
+
+```
+[~] CHANGELOG.md                                        Added AV1.1.5 release notes
+[~] README.md                                           Lines 24-77 (+2/-2): updated current release reference for AV1.1.5
+[~] src/Axiom/Java/JavaInterface.php                    Lines 21, 141-150 (+11/-0): added prepareJavaRespawn helper
+[~] src/Axiom/Java/Protocol/Protocol1214.php            Line 96 (+1/-0): added PLAY_S2C_DEATH_COMBAT_EVENT (0x3e) constant
+[~] src/Axiom/Java/Session/JavaSession.php              Lines 19-41, 597-745 (+99/-16): added beginRespawnSequence, sendRespawnPacket, shared writeSpawnInfo, and single initial teleport cleanup
+[~] src/Axiom/Java/Translator/OutboundTranslator.php    Lines 21-137, 181, 523-549, 944, 1033-1057 (+36/-25): switched dead-state handling to zero health plus death combat event instead of premature respawn, extracted sendHealthUpdate, and guarded actor moves against viewer ID
+[~] src/Axiom/Security/integrity.dat                    Lines 2-29 (+7/-7): updated SHA-256 hashes and HMAC manifest signature for AV1.1.5
+[~] src/pocketmine/Player.php                           Lines 346-347, 5294-5317, 5448-5451 (+25/-0): recorded cleaned last death message, reset chunk tracking on respawn, and triggered prepareJavaRespawn
+[~] src/pocketmine/VersionInfo.php                      Lines 17-19 (+2/-2): bumped BASE_VERSION to 1.1.5 and BUILD_NUMBER to 7
+```
+
+</details>
+
+### Download
+
+- `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.5`)
+- SHA-256: `0ee4c5d91231d24170a310892d3e68cb3a97254e7497ca2f59c95dd453b417f4`
+
 ## AV1.1.4 (2026-11-27)
 
 Delivers the player's starting chunk immediately on join, relaxes Java spawn-settle and collision reset thresholds so clients are not snapped back while terrain loads, and adds concise Java movement trace logging.

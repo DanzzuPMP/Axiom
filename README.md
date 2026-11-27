@@ -21,7 +21,7 @@ Axiom is a multi-version Minecraft server built to keep friends together across 
 
 At its core, Axiom keeps gameplay faithful to the classic `0.15.10` era. Players on newer clients share the same survival rules, combat feel, and classic item set without introducing modern items that would break balance for older clients.
 
-Bedrock Edition cross-play is available today for tested versions, and built-in Java Edition `1.21.4` support is now available for testing in `AV1.1.4`.
+Bedrock Edition cross-play is available today for tested versions, and built-in Java Edition `1.21.4` support is now available for testing in `AV1.1.5`.
 
 ## Supported versions
 
@@ -74,7 +74,7 @@ php Axiom.phar
 ## Known limitations
 
 <details>
-<summary>Current limitations in AV1.1.4</summary>
+<summary>Current limitations in AV1.1.5</summary>
 
 - Built-in Java Edition `1.21.4` support has been verified through automated connection and multiplayer tests, but still needs live verification with a real desktop client and cross-edition Bedrock sessions.
 - Mojang online-mode authentication for Java Edition is implemented and awaits verification against live session servers.
