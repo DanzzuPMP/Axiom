@@ -378,6 +378,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	private $loaderId = 0;
 	public $usedChunks = [];
 	protected $loadQueue = [];
+	/** @var array<int, bool> */
+	private array $javaPendingChunks = [];
 	protected $nextChunkOrderRun = 5;
 
 	protected $viewDistance = -1;
@@ -636,7 +638,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$this->viewDistance = $this->server->getAllowedViewDistance($distance);
 
 		$this->spawnThreshold = (int) (min($this->viewDistance, $this->server->getProperty("chunk-sending.spawn-radius", 4)) ** 2 * M_PI);
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225 || $this->javaClient){
+		if($this->javaClient){
+			$this->spawnThreshold = min($this->spawnThreshold, 4);
+		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
 			$this->spawnThreshold = min($this->spawnThreshold, 16);
 		}
 
@@ -968,6 +972,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 		$level->unregisterChunkLoader($this, $x, $z);
 		unset($this->loadQueue[$index]);
+		unset($this->javaPendingChunks[$index]);
 		if($this->javaClient){
 			\Axiom\Java\JavaInterface::unloadJavaChunkForPlayer($this, $x, $z);
 		}
@@ -975,6 +980,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	public function onJavaChunkEncoded(int $x, int $z) : bool{
 		$index = Level::chunkHash($x, $z);
+		unset($this->javaPendingChunks[$index]);
 		if(!$this->isConnected() || !isset($this->usedChunks[$index])){
 			return false;
 		}
@@ -1050,6 +1056,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
             unset($this->loadQueue[$index]);
             if($this->javaClient){
+                $this->javaPendingChunks[$index] = true;
                 \Axiom\Java\JavaInterface::requestJavaChunkForPlayer($this, $X, $Z);
             }else{
                 $this->level->requestChunk($X, $Z, $this);
@@ -1206,7 +1213,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
         $unloadChunks = $this->usedChunks;
 
         foreach ($this->selectChunks() as $hash) {
-            if (!isset($this->usedChunks[$hash]) or $this->usedChunks[$hash] === false) {
+            if ((!isset($this->usedChunks[$hash]) or $this->usedChunks[$hash] === false) and !isset($this->javaPendingChunks[$hash])) {
                 $newOrder[$hash] = true;
             }
             unset($unloadChunks[$hash]);

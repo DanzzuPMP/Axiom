@@ -65,6 +65,8 @@ final class JavaSession{
 
 	private int $windowStateId = 1;
 	private int $teleportSeqId = 1;
+	private int $pendingTeleportId = 0;
+	private float $pendingTeleportAt = 0.0;
 
 	/** @var list<array{int, string}> */
 	private array $prePlayQueue = [];
@@ -119,6 +121,11 @@ final class JavaSession{
 	public function nextTeleportId() : int{
 		$this->teleportSeqId = ($this->teleportSeqId + 1) & 0x7fffffff;
 		return $this->teleportSeqId;
+	}
+
+	public function setPendingTeleport(int $teleportId) : void{
+		$this->pendingTeleportId = $teleportId;
+		$this->pendingTeleportAt = microtime(true);
 	}
 
 	public function registerOpenWindow(int $windowId, int $type, int $size) : void{
@@ -580,8 +587,15 @@ final class JavaSession{
 		$viewPos->writeVarInt($player->getFloorZ() >> 4);
 		$this->sendPacket(Protocol1214::PLAY_S2C_UPDATE_VIEW_POSITION, $viewPos->getBuffer());
 
+		$loadStart = new JavaBinaryStream();
+		$loadStart->writeByte(13);
+		$loadStart->writeFloat(0.0);
+		$this->sendPacket(Protocol1214::PLAY_S2C_GAME_STATE_CHANGE, $loadStart->getBuffer());
+
+		$tid = $this->nextTeleportId();
+		$this->setPendingTeleport($tid);
 		$pos = new JavaBinaryStream();
-		$pos->writeVarInt($this->nextTeleportId());
+		$pos->writeVarInt($tid);
 		$pos->writeDouble((float) $player->x);
 		$pos->writeDouble((float) $player->y);
 		$pos->writeDouble((float) $player->z);
@@ -598,11 +612,6 @@ final class JavaSession{
 		$health->writeVarInt((int) $player->getFood());
 		$health->writeFloat((float) $player->getSaturation());
 		$this->sendPacket(Protocol1214::PLAY_S2C_UPDATE_HEALTH, $health->getBuffer());
-
-		$loadStart = new JavaBinaryStream();
-		$loadStart->writeByte(13);
-		$loadStart->writeFloat(0.0);
-		$this->sendPacket(Protocol1214::PLAY_S2C_GAME_STATE_CHANGE, $loadStart->getBuffer());
 
 		// Flush packets emitted during completeLoginSequence() in strict Play order.
 		foreach($this->prePlayQueue as [$queuedId, $queuedPayload]){
@@ -623,8 +632,22 @@ final class JavaSession{
 			return;
 		}
 		if($packetId === Protocol1214::PLAY_C2S_TELEPORT_CONFIRM){
-			$stream->readVarInt();
+			$tid = $stream->readVarInt();
+			if($this->pendingTeleportId !== 0 && $tid === $this->pendingTeleportId){
+				$this->pendingTeleportId = 0;
+			}
 			return;
+		}
+		if($this->pendingTeleportId !== 0 && in_array($packetId, [
+			Protocol1214::PLAY_C2S_POSITION,
+			Protocol1214::PLAY_C2S_POSITION_LOOK,
+			Protocol1214::PLAY_C2S_LOOK,
+			Protocol1214::PLAY_C2S_FLYING
+		], true)){
+			if((microtime(true) - $this->pendingTeleportAt) < 1.0){
+				return;
+			}
+			$this->pendingTeleportId = 0;
 		}
 		if($packetId === Protocol1214::PLAY_C2S_SETTINGS){
 			$stream->readString(16);

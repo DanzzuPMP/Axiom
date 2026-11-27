@@ -2,6 +2,58 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.3 (2026-11-27)
+
+Fixes abnormal upward floating and camera rubberbanding experienced by Java Edition `1.21.4` players right after entering the world, and aligns remote player spawn heights.
+
+### Fixed
+
+- Java Edition `1.21.4` players no longer float upward step by step or suffer repeated camera snap-backs upon joining the world.
+- Initial chunk loading now starts cleanly before positioning the player, reduces spawn chunk wait stalls, and avoids re-queueing Java chunks that are already being encoded.
+- Position resets keep the player at exact foot height without millimeter upward creep and preserve the player's current camera angle instead of yanking view rotation backward.
+- Ground state (`onGround`) and player eye-to-feet height offsets now stay synchronized between Java Edition clients and the server during movement.
+- Remote players spawned on Java Edition screens now appear at ground level instead of below their feet.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4 | Automated spawn, chunk loading, normal movement, position reset, camera preservation, multiplayer spawn height, shared-port, dedicated-port, and chat tests passed (live external client check pending) |
+| Bedrock | 26.62 | Automated NetherNet signaling and RakNet ping checks passed alongside AV1.1.3 build; live cross-play confirmation pending |
+| Bedrock | 0.15.10 | Yes (verified in AV1.0.0; live cross-play with Java pending) |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+
+### Known issues
+
+- Live play on external hosting with a real Java Edition `1.21.4` desktop/mobile launcher (such as ZalithLauncher) and Bedrock `26.62` together still needs confirmation after updating the server archive.
+- Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
+
+<details>
+<summary>Files changed (8)</summary>
+
+```
+[~] CHANGELOG.md                                        Added AV1.1.3 release notes
+[~] README.md                                           Lines 24-77 (+3/-3): updated current release reference and Java checklist for AV1.1.3
+[~] src/Axiom/Java/Session/JavaSession.php              Lines 68-651 (+30/-7): sent chunk load start before initial spawn position and gated stale pre-confirm movement packets
+[~] src/Axiom/Java/Translator/InboundTranslator.php     Lines 35-185 (+21/-10): synced onGround flags, used exact eye-to-feet offset, and skipped pre-spawn look-only movement updates
+[~] src/Axiom/Java/Translator/OutboundTranslator.php    Lines 20-528 (+19/-7): fixed remote player spawn foot height, exact reset feet Y, and relative camera flags on position resets
+[~] src/Axiom/Security/integrity.dat                    Lines 13-1698 (+6/-6): updated integrity manifest hashes for protected PHP source files
+[~] src/pocketmine/Player.php                           Lines 381-1216 (+9/-2): deduplicated in-flight Java chunks and capped Java spawn chunk threshold
+[~] src/pocketmine/VersionInfo.php                      Lines 17-19 (+2/-2): bumped server version metadata to 1.1.3
+```
+
+</details>
+
+<details>
+<summary>Checksums (SHA-256)</summary>
+
+```
+PocketMine-MP.phar   e85bdfb60ef855bb0d6a4900a08c56127f5c4f30b2a3f141087c430bf8ea549d
+Axiom.phar           e85bdfb60ef855bb0d6a4900a08c56127f5c4f30b2a3f141087c430bf8ea549d
+```
+
+</details>
+
 ## AV1.1.2 (2026-11-27)
 
 Fixes missing Bedrock `26.62` and Java Edition configuration defaults when generating `server.properties`, and resolves a Java Edition `1.21.4` registry loading crash during world join.

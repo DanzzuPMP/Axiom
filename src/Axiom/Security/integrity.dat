@@ -10,9 +10,9 @@
         "src/Axiom/Java/Protocol/Protocol1214.php": "37870b112aa158c8adadb7217351d56ebe0fab15622203867c6ea82d56e0192d",
         "src/Axiom/Java/Registry/Mappings1214.php": "c2becbf5435e6475946170d585bbcaa5b7d63037db2929cb22d83feb18605f9b",
         "src/Axiom/Java/Registry/Registry1214.php": "26cad1b9cce17bbd4c099ef9e89deac76af981d8d9401fc07ee800fd5a831a99",
-        "src/Axiom/Java/Session/JavaSession.php": "c6044080db30315f0f2db695251ad3e5364468be0ffb23767b2f4eb3e8b9a269",
-        "src/Axiom/Java/Translator/InboundTranslator.php": "361a467c8ff4965542254fe8e2a435789c8f3fa24abe5d389b0079fa1f236334",
-        "src/Axiom/Java/Translator/OutboundTranslator.php": "55ed46ec0f756229e216d4d3292dd53f0904f3e019a9d14a2ccee0543f203275",
+        "src/Axiom/Java/Session/JavaSession.php": "e5ceae8e554475d9f942522ce3ec9a46da0cb5051d99c639b61fa2d9d11d84d0",
+        "src/Axiom/Java/Translator/InboundTranslator.php": "652d5e01fd708f60550f099423c202a8defeb21b83e40184ac5501a7889afc7f",
+        "src/Axiom/Java/Translator/OutboundTranslator.php": "645d61e29bf63101f4f600ad32af1a993fcd2b2bb61c0fb4e87dfed406c8982c",
         "src/Axiom/Java/World/JavaChunkEncoder.php": "3439251289c0f36669c19087a3e50346e2bbc826e5b2df01f5c10f4c31c74149",
         "src/Axiom/Java/World/JavaChunkTask.php": "d4e1dcafdf8a635f285533cb5cfa7bc8842fc2959d310d0e7a9cd121bc0f7ead",
         "src/Axiom/Security/IntegrityGuard.php": "6b92847374183f05f2f382857975dd87cb9b192c5341cdee92c757517dae1ada",
@@ -22,10 +22,10 @@
         "src/pocketmine/IPlayer.php": "97a04f3791b3e551ce69e8764ae9b69f7129f0aaaef5d28ea5928bff8128625d",
         "src/pocketmine/MemoryManager.php": "ee35ebd2abb25de2e4de20754c1a8aec1bc3e3d5f43c6dedd9a865b2ba3a94f9",
         "src/pocketmine/OfflinePlayer.php": "a648da659c0b81cdfa9fe7eac12d56220d8375de61975951e63db83fca835826",
-        "src/pocketmine/Player.php": "c3ae60d37ac64e8a8201808e51b3ae40828a6d51c8e02d961aef17c53222a9cc",
+        "src/pocketmine/Player.php": "baa55a1774dfec122b8f41bb8b5a9ea15035eee673609e1a20f497ecc7043613",
         "src/pocketmine/PocketMine.php": "4bc66de197b633f885ea22faa2290fd86485a99c7d339bf2847f252f6d1bed1e",
         "src/pocketmine/Server.php": "80352c6ed3f7b6f2bad80991d684819308f94b4cafd871965824c1fd9f2e14e2",
-        "src/pocketmine/VersionInfo.php": "377c9e221d84444f5259f7651ca49b22473f1d29b07aa7a5d050dede58166149",
+        "src/pocketmine/VersionInfo.php": "7b3b3825a54f1676b6c54335812276c4ac576b509b6babc795ddc85900aa8902",
         "src/pocketmine/block/ActivatorRail.php": "a58b96f7af922b58045378c57c996e473a4e3d85a430166ed1f3d465c50bbfc7",
         "src/pocketmine/block/Air.php": "47cb970d86839d8b666aee7106305b8a99c45916c7b45f18985a104b9a795dcb",
         "src/pocketmine/block/Anvil.php": "2ee835e9b41cefb3d8acd2dc42e6ace211ce4f23a959542c24cd6423797c6cd0",
@@ -1695,5 +1695,5 @@
         "src/pocketmine/utils/WeightedRandomItem.php": "5f3b64c19565fbcedda4338eee17e7b3dea3b4ffdd35b7d0337a457beeea2871",
         "src/pocketmine/wizard/SetupWizard.php": "365a61aea50e6216bb81cf322c1bc311dd7b530f69989f97eba6c8e043961ceb"
     },
-    "sig": "3da291a85e6cff3f2f6ac5f55c64e4cac82d66aa9be3a9b38b345583410cc780"
+    "sig": "411499c64713727225483e1ffdbfca92c67fc027f326b36c9c6abe987a164460"
 }

@@ -32,8 +32,8 @@ final class InboundTranslator{
 				$x = $stream->readDouble();
 				$y = $stream->readDouble();
 				$z = $stream->readDouble();
-				$stream->readByte();
-				self::handleMove($player, $x, $y, $z, (float) $player->yaw, (float) $player->pitch);
+				$flags = $stream->readByte();
+				self::handleMove($player, $x, $y, $z, (float) $player->yaw, (float) $player->pitch, ($flags & 0x01) !== 0);
 				break;
 
 			case Protocol1214::PLAY_C2S_POSITION_LOOK:
@@ -42,19 +42,26 @@ final class InboundTranslator{
 				$z = $stream->readDouble();
 				$yaw = $stream->readFloat();
 				$pitch = $stream->readFloat();
-				$stream->readByte();
-				self::handleMove($player, $x, $y, $z, $yaw, $pitch);
+				$flags = $stream->readByte();
+				self::handleMove($player, $x, $y, $z, $yaw, $pitch, ($flags & 0x01) !== 0);
 				break;
 
 			case Protocol1214::PLAY_C2S_LOOK:
 				$yaw = $stream->readFloat();
 				$pitch = $stream->readFloat();
-				$stream->readByte();
-				self::handleMove($player, (float) $player->x, (float) $player->y, (float) $player->z, $yaw, $pitch);
+				$flags = $stream->readByte();
+				if(!$player->spawned){
+					$player->setRotation($yaw, $pitch);
+				}else{
+					self::handleMove($player, (float) $player->x, (float) $player->y, (float) $player->z, $yaw, $pitch, ($flags & 0x01) !== 0);
+				}
 				break;
 
 			case Protocol1214::PLAY_C2S_FLYING:
-				$stream->readByte();
+				$flags = $stream->readByte();
+				if(!$player->isSpectator()){
+					$player->onGround = ($flags & 0x01) !== 0;
+				}
 				break;
 
 			case Protocol1214::PLAY_C2S_ABILITIES:
@@ -169,9 +176,13 @@ final class InboundTranslator{
 		}
 	}
 
-	private static function handleMove(Player $player, float $x, float $y, float $z, float $yaw, float $pitch) : void{
-		// Bedrock Player::updateNextPosition subtracts eyeHeight from position.y, so supply eye-level Y.
-		$eyePos = new Vector3($x, $y + $player->getEyeHeight(), $z);
+	private static function handleMove(Player $player, float $x, float $y, float $z, float $yaw, float $pitch, bool $onGround) : void{
+		// Bedrock Player::updateNextPosition subtracts baseOffset, whereas getOffsetPosition adds baseOffset plus 0.001.
+		$baseOffset = $player->getOffsetPosition(new Vector3(0.0, 0.0, 0.0))->y - 0.001;
+		$eyePos = new Vector3($x, $y + $baseOffset, $z);
+		if(!$player->isSpectator()){
+			$player->onGround = $onGround;
+		}
 		$player->updateNextPosition($eyePos, $yaw, $yaw, $pitch);
 	}
 

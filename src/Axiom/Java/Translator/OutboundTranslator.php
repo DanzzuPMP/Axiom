@@ -17,6 +17,7 @@ use pocketmine\entity\Attribute;
 use pocketmine\entity\Entity;
 use pocketmine\item\Durable;
 use pocketmine\item\Item;
+use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\ActorEventPacket;
 use pocketmine\network\mcpe\protocol\AddActorPacket;
 use pocketmine\network\mcpe\protocol\AddItemActorPacket;
@@ -352,7 +353,7 @@ final class OutboundTranslator{
 		$info->writeVarInt(1);
 		$session->sendPacket(Protocol1214::PLAY_S2C_PLAYER_INFO, $info->getBuffer());
 
-		$feetY = (float) $packet->position->y - 1.62;
+		$feetY = (float) $packet->position->y;
 		$spawn = new JavaBinaryStream();
 		$spawn->writeVarInt($packet->entityRuntimeId);
 		$spawn->writeUuidBinary($uuidBin);
@@ -477,20 +478,31 @@ final class OutboundTranslator{
 	}
 
 	private static function sendMovePlayer(JavaSession $session, Player $viewer, MovePlayerPacket $packet) : void{
-		$feetY = (float) $packet->position->y - 1.62;
+		$viewerOffset = $viewer->getOffsetPosition(new Vector3(0.0, 0.0, 0.0))->y;
+		$feetY = (float) $packet->position->y - $viewerOffset;
 		if($packet->entityRuntimeId === $viewer->getId()){
 			if($packet->mode === MovePlayerPacket::MODE_TELEPORT || $packet->mode === MovePlayerPacket::MODE_RESET){
+				$tid = $session->nextTeleportId();
+				$session->setPendingTeleport($tid);
+				$isReset = $packet->mode === MovePlayerPacket::MODE_RESET;
 				$pos = new JavaBinaryStream();
-				$pos->writeVarInt($session->nextTeleportId());
+				$pos->writeVarInt($tid);
 				$pos->writeDouble((float) $packet->position->x);
 				$pos->writeDouble($feetY);
 				$pos->writeDouble((float) $packet->position->z);
 				$pos->writeDouble(0.0);
 				$pos->writeDouble(0.0);
 				$pos->writeDouble(0.0);
-				$pos->writeFloat((float) $packet->yaw);
-				$pos->writeFloat((float) $packet->pitch);
-				$pos->writeInt(0);
+				if($isReset){
+					// Preserve client look direction with relative yaw/pitch flags (0x08 | 0x10) on position corrections.
+					$pos->writeFloat(0.0);
+					$pos->writeFloat(0.0);
+					$pos->writeInt(0x18);
+				}else{
+					$pos->writeFloat((float) $packet->yaw);
+					$pos->writeFloat((float) $packet->pitch);
+					$pos->writeInt(0);
+				}
 				$session->sendPacket(Protocol1214::PLAY_S2C_POSITION, $pos->getBuffer());
 			}
 			return;
@@ -513,7 +525,7 @@ final class OutboundTranslator{
 		$prev = $session->getTrackedEntity($packet->entityRuntimeId);
 		$y = (float) $packet->position->y;
 		if($prev !== null && $prev["isPlayer"]){
-			$y -= 1.62;
+			$y -= 1.621;
 		}
 		self::emitEntityPosition(
 			$session,
