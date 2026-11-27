@@ -150,6 +150,7 @@ final class JavaSocketThread extends Thread{
 							break;
 						}
 						@stream_set_blocking($accepted, false);
+						\Axiom\Java\JavaInterface::enableTcpNoDelay($accepted);
 						$peer = @stream_socket_get_name($accepted, true) ?: "0.0.0.0:0";
 						$colonPos = strrpos($peer, ":");
 						$ip = $colonPos !== false ? substr($peer, 0, $colonPos) : $peer;

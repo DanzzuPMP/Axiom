@@ -1861,6 +1861,14 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		return false;
 	}
 
+	protected function broadcastMotion() : void{
+		$pk = new SetActorMotionPacket();
+		$pk->entityRuntimeId = $this->id;
+		$pk->motion = $this->getMotion();
+		$pk->tick = 0;
+		$this->server->broadcastPacket($this->getViewers(), $pk);
+	}
+
 	protected function updateMovement(bool $teleport = false) : void{
 
 	}
@@ -3724,6 +3732,13 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			}
 		}
 
+		if($this->javaClient){
+			$finishPk = new ActorEventPacket();
+			$finishPk->entityRuntimeId = $this->id;
+			$finishPk->event = ActorEventPacket::USE_ITEM;
+			$this->dataPacket($finishPk);
+		}
+
 		$this->setUsingItem(false);
 		return true;
 	}
@@ -5355,9 +5370,12 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		return false;
 	}
 
-	public function handleJavaUseItemInAir() : bool{
+	public function handleJavaUseItemInAir(?float $yaw = null, ?float $pitch = null) : bool{
 		if(!$this->javaClient || !$this->spawned || !$this->isAlive() || $this->isSpectator()){
 			return false;
+		}
+		if($yaw !== null && $pitch !== null && is_finite($yaw) && is_finite($pitch)){
+			$this->setRotation($yaw, $pitch);
 		}
 		$directionVector = $this->getDirectionVector();
 		$item = $this->inventory->getItemInHand();
@@ -5376,7 +5394,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				$this->inventory->setItemInHand($item);
 			}
 		}
-		$this->setUsingItem(true);
+		$this->setUsingItem($item instanceof Consumable || $item instanceof \pocketmine\item\Bow);
 		return true;
 	}
 
@@ -5497,6 +5515,16 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 
 		parent::attack($source);
+		if(!$source->isCancelled() && $this->spawned){
+			$this->sendAttributes();
+		}
+	}
+
+	public function heal(\pocketmine\event\entity\EntityRegainHealthEvent $source) : void{
+		parent::heal($source);
+		if(!$source->isCancelled() && $this->spawned){
+			$this->sendAttributes();
+		}
 	}
 
 	public function broadcastEntityEvent(int $eventId, ?int $eventData = null, ?array $players = null) : void{

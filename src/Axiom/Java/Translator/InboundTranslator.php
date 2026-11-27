@@ -89,6 +89,13 @@ final class InboundTranslator{
 				}
 				break;
 
+			case Protocol1214::PLAY_C2S_PLAYER_INPUT:
+				$inputs = $stream->readByte();
+				if($player->isAlive() && ($inputs & 0x40) !== 0){
+					$player->setSprinting(true);
+				}
+				break;
+
 			case Protocol1214::PLAY_C2S_ARM_ANIMATION:
 				$hand = $stream->readVarInt();
 				if($hand === 0){
@@ -118,6 +125,7 @@ final class InboundTranslator{
 			case Protocol1214::PLAY_C2S_HELD_ITEM_SLOT:
 				$slot = $stream->readShort();
 				if($slot >= 0 && $slot <= 8){
+					$player->setUsingItem(false);
 					$player->getInventory()->setHeldItemIndex($slot, false);
 				}
 				break;
@@ -143,11 +151,19 @@ final class InboundTranslator{
 					$pos = new Vector3($bx, $by, $bz);
 					if($player->distanceSquared($pos) <= 1024){
 						$picked = $player->getLevelNonNull()->getBlock($pos)->getPickedItem();
-						if(!$picked->isNull()){
-							$player->getInventory()->setItemInHand($picked);
+						$sanitized = ItemFactory::sanitizeItemFor015($picked);
+						if(!$sanitized->isNull()){
+							$player->getInventory()->setItemInHand($sanitized);
+						}elseif(!$picked->isNull()){
+							self::sendDisallowedCreativeNotice($session);
 						}
 					}
 				}
+				break;
+
+			case Protocol1214::PLAY_C2S_PICK_ITEM_FROM_ENTITY:
+				$stream->readVarInt();
+				$stream->readBool();
 				break;
 
 			case Protocol1214::PLAY_C2S_CLIENT_COMMAND:
@@ -272,11 +288,11 @@ final class InboundTranslator{
 	private static function handleUseItem(JavaSession $session, Player $player, JavaBinaryStream $stream) : void{
 		$hand = $stream->readVarInt();
 		$sequence = $stream->readVarInt();
-		$stream->readFloat();
-		$stream->readFloat();
+		$yaw = $stream->readFloat();
+		$pitch = $stream->readFloat();
 
 		if($hand === 0 && $player->isAlive() && $player->spawned){
-			$player->handleJavaUseItemInAir();
+			$player->handleJavaUseItemInAir($yaw, $pitch);
 		}
 		self::sendAckBlockChange($session, $sequence);
 	}
@@ -313,12 +329,17 @@ final class InboundTranslator{
 		}
 
 		$item = $decoded["count"] > 0
-			? Mappings1214::javaIdToItem($decoded["itemId"], min(64, $decoded["count"]), $decoded["damage"])
+			? Mappings1214::javaIdToItem($decoded["itemId"], min(64, $decoded["count"]), $decoded["damage"], $decoded["potionId"] ?? -1)
 			: ItemFactory::get(Item::AIR, 0, 0);
+
+		$rejected = $decoded["count"] > 0 && $item->isNull();
 
 		if($slot === -1){
 			if(!$item->isNull()){
 				$player->dropItem($item);
+			}elseif($rejected){
+				self::clearJavaCursor($session);
+				self::sendDisallowedCreativeNotice($session);
 			}
 			return;
 		}
@@ -329,14 +350,16 @@ final class InboundTranslator{
 			$inv->setItem($invSlot, $item, false);
 		}
 
-		// Echo back normalized slot so disallowed post-0.15 items cannot stay in client inventory.
-		if($decoded["count"] > 0 && $item->isNull()){
+		// Echo back normalized slot and clear rejected cursor so disallowed post-0.15 items cannot persist on client.
+		if($rejected){
 			$out = new JavaBinaryStream();
 			$out->writeVarInt(0);
 			$out->writeVarInt($session->nextWindowStateId());
 			$out->writeShort($slot);
 			$out->writeJavaSlot(0, 0);
 			$session->sendPacket(Protocol1214::PLAY_S2C_SET_SLOT, $out->getBuffer());
+			self::clearJavaCursor($session);
+			self::sendDisallowedCreativeNotice($session);
 		}
 	}
 
@@ -351,10 +374,17 @@ final class InboundTranslator{
 			$stream->readShort();
 			$stream->readJavaSlot();
 		}
-		$stream->readJavaSlot();
+		$carried = $stream->readJavaSlot();
 
 		if(!$player->isAlive() || !$player->spawned){
 			return;
+		}
+
+		if($carried["count"] > 0){
+			$carriedItem = Mappings1214::javaIdToItem($carried["itemId"], 1, $carried["damage"], $carried["potionId"] ?? -1);
+			if($carriedItem->isNull()){
+				self::sendDisallowedCreativeNotice($session);
+			}
 		}
 
 		$cursorInv = $player->getCursorInventory();
@@ -373,13 +403,13 @@ final class InboundTranslator{
 					$player->dropItem($one);
 				}
 			}
-			self::resyncWindow($player, $windowId);
+			self::resyncWindow($session, $player, $windowId);
 			return;
 		}
 
 		$resolved = self::resolveAnyWindowSlot($session, $player, $windowId, $slot);
 		if($resolved === null){
-			self::resyncWindow($player, $windowId);
+			self::resyncWindow($session, $player, $windowId);
 			return;
 		}
 		[$inv, $invSlot] = $resolved;
@@ -448,7 +478,7 @@ final class InboundTranslator{
 			}
 		}
 
-		self::resyncWindow($player, $windowId);
+		self::resyncWindow($session, $player, $windowId);
 	}
 
 	/**
@@ -502,16 +532,31 @@ final class InboundTranslator{
 		return null;
 	}
 
-	private static function resyncWindow(Player $player, int $windowId) : void{
+	private static function resyncWindow(JavaSession $session, Player $player, int $windowId) : void{
 		if($windowId === 0){
 			$player->getInventory()->sendContents($player);
 			$player->getArmorInventory()->sendContents($player);
-			return;
+		}else{
+			$win = $player->getWindow($windowId);
+			if($win !== null){
+				$win->sendContents($player);
+			}
 		}
-		$win = $player->getWindow($windowId);
-		if($win !== null){
-			$win->sendContents($player);
-		}
+		$cursorOut = new JavaBinaryStream();
+		OutboundTranslator::writeItemSlot($cursorOut, $player->getCursorInventory()->getItem(0));
+		$session->sendPacket(Protocol1214::PLAY_S2C_SET_CURSOR_ITEM, $cursorOut->getBuffer());
+	}
+
+	private static function clearJavaCursor(JavaSession $session) : void{
+		$out = new JavaBinaryStream();
+		$out->writeJavaSlot(0, 0);
+		$session->sendPacket(Protocol1214::PLAY_S2C_SET_CURSOR_ITEM, $out->getBuffer());
+	}
+
+	private static function sendDisallowedCreativeNotice(JavaSession $session) : void{
+		$out = new JavaBinaryStream();
+		$out->writeTextComponentNbt("Item is not available in 0.15.10");
+		$session->sendPacket(Protocol1214::PLAY_S2C_ACTION_BAR, $out->getBuffer());
 	}
 
 	private static function sendAckBlockChange(JavaSession $session, int $sequence) : void{

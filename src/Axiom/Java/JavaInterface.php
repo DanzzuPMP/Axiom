@@ -148,11 +148,21 @@ final class JavaInterface implements SourceInterface{
 		}
 	}
 
+	public static function enableTcpNoDelay(mixed $stream) : void{
+		if(is_resource($stream) && function_exists("socket_import_stream") && defined("SOL_TCP") && defined("TCP_NODELAY")){
+			$sock = @socket_import_stream($stream);
+			if($sock !== false){
+				@socket_set_option($sock, SOL_TCP, TCP_NODELAY, 1);
+			}
+		}
+	}
+
 	public function adoptSharedStream(mixed $stream, string $ip, int $port, string $initialBytes) : void{
 		if(!is_resource($stream)){
 			return;
 		}
 		@stream_set_blocking($stream, false);
+		self::enableTcpNoDelay($stream);
 		$sessionId = $this->nextSharedSessionId--;
 		$this->sharedClients[$sessionId] = [
 			"sock" => $stream,

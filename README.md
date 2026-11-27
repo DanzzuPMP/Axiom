@@ -21,7 +21,7 @@ Axiom is a multi-version Minecraft server built to keep friends together across 
 
 At its core, Axiom keeps gameplay faithful to the classic `0.15.10` era. Players on newer clients share the same survival rules, combat feel, and classic item set without introducing modern items that would break balance for older clients.
 
-Bedrock Edition cross-play is available today for tested versions, and built-in Java Edition `1.21.4` support is now available for testing in `AV1.1.5`.
+Bedrock Edition cross-play is available today for tested versions, and built-in Java Edition `1.21.4` support is available for testing in `AV1.1.6`.
 
 ## Supported versions
 
@@ -29,8 +29,8 @@ Bedrock Edition cross-play is available today for tested versions, and built-in 
 | --- | --- | --- |
 | Bedrock | 0.15.10 | Supported and tested |
 | Bedrock | 26.62 (1.26.60+) | Supported and tested |
-| Bedrock | 0.16.x - 1.21.x | Partial coverage (needs live testing) |
-| Java | 1.21.4 | Built-in preview (verified in automated tests; desktop client test pending) |
+| Bedrock | 0.16.x - 1.21.x | Partial coverage (live 1.17 session tested) |
+| Java | 1.21.4 | Built-in preview (live spawn & break/place verified; AV1.1.6 combat, bow, potion & creative fixes verified in automated tests) |
 
 ## What makes Axiom different
 
@@ -43,8 +43,8 @@ Bedrock Edition cross-play is available today for tested versions, and built-in 
 
 - [x] Bedrock `0.15.10` and `26.62` cross-version gameplay (`AV1.0.0`)
 - [ ] Extended live verification across intermediate Bedrock versions (`0.16.x` - `1.21.x`)
-- [x] Java Edition `1.21.4` login, registry loading, server list ping, world loading, and spawn positioning (`AV1.1.4`)
-- [ ] Live desktop Java Edition `1.21.4` and cross-edition Bedrock gameplay verification on target hardware
+- [x] Java Edition `1.21.4` login, registry loading, server list ping, world loading, spawn stability, and block break/place cross-play (`AV1.1.5`)
+- [ ] Live cross-edition verification of Java Edition `1.21.4` combat knockback, bows, snowballs, potions, and creative filtering in `AV1.1.6`
 
 ## Quick start
 
@@ -74,11 +74,12 @@ php Axiom.phar
 ## Known limitations
 
 <details>
-<summary>Current limitations in AV1.1.5</summary>
+<summary>Current limitations in AV1.1.6</summary>
 
-- Built-in Java Edition `1.21.4` support has been verified through automated connection and multiplayer tests, but still needs live verification with a real desktop client and cross-edition Bedrock sessions.
+- On unmodded vanilla Java Edition `1.21.4` clients, the creative menu tabs are defined client-side, so modern item icons remain visible in the client palette; Axiom blocks picking, holding, placing, or dropping post-`0.15.10` items and clears the slot and cursor back to empty.
+- Built-in Java Edition `1.21.4` combat latency, knockback, bow, snowball, potion, and creative filtering fixes in `AV1.1.6` passed automated tests and await live cross-edition client confirmation.
 - Mojang online-mode authentication for Java Edition is implemented and awaits verification against live session servers.
-- Live testing for Bedrock has focused on `0.15.10` and `26.62`; intermediate versions (`0.16.x` through `1.21.x`) and some creative-only blocks still need broader live testing.
+- Live testing for Bedrock has focused on `0.15.10` and `26.62` (plus a `1.17` session); intermediate versions (`0.16.x` through `1.21.x`) and some creative-only blocks still need broader live testing.
 
 </details>
 

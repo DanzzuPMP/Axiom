@@ -106,6 +106,7 @@ final class Protocol1214{
 	public const PLAY_S2C_ACTION_BAR = 0x51;
 	public const PLAY_S2C_UPDATE_VIEW_POSITION = 0x58;
 	public const PLAY_S2C_UPDATE_VIEW_DISTANCE = 0x59;
+	public const PLAY_S2C_SET_CURSOR_ITEM = 0x5a;
 	public const PLAY_S2C_SPAWN_POSITION = 0x5b;
 	public const PLAY_S2C_SCOREBOARD_DISPLAY = 0x5c;
 	public const PLAY_S2C_ENTITY_METADATA = 0x5d;
@@ -143,9 +144,11 @@ final class Protocol1214{
 	public const PLAY_C2S_LOOK = 0x1e;
 	public const PLAY_C2S_FLYING = 0x1f;
 	public const PLAY_C2S_PICK_ITEM_FROM_BLOCK = 0x22;
+	public const PLAY_C2S_PICK_ITEM_FROM_ENTITY = 0x23;
 	public const PLAY_C2S_ABILITIES = 0x26;
 	public const PLAY_C2S_BLOCK_DIG = 0x27;
 	public const PLAY_C2S_ENTITY_ACTION = 0x28;
+	public const PLAY_C2S_PLAYER_INPUT = 0x29;
 	public const PLAY_C2S_PLAYER_LOADED = 0x2a;
 	public const PLAY_C2S_HELD_ITEM_SLOT = 0x33;
 	public const PLAY_C2S_SET_CREATIVE_SLOT = 0x36;

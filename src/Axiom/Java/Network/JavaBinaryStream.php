@@ -283,9 +283,9 @@ final class JavaBinaryStream{
 	}
 
 	/**
-	 * Writes a Java 1.21.4 network Slot with optional damage or custom display name component.
+	 * Writes a Java 1.21.4 network Slot with optional damage, custom display name, or potion component.
 	 */
-	public function writeJavaSlot(int $javaItemId, int $count, int $damage = 0, ?string $customName = null) : void{
+	public function writeJavaSlot(int $javaItemId, int $count, int $damage = 0, ?string $customName = null, ?int $potionId = null) : void{
 		if($count <= 0 || $javaItemId <= 0){
 			$this->writeVarInt(0);
 			return;
@@ -300,6 +300,9 @@ final class JavaBinaryStream{
 		if($customName !== null && $customName !== ""){
 			$added[] = [5, $customName];
 		}
+		if($potionId !== null && $potionId >= 0){
+			$added[] = [41, $potionId];
+		}
 
 		$this->writeVarInt(count($added));
 		$this->writeVarInt(0);
@@ -309,24 +312,31 @@ final class JavaBinaryStream{
 				$this->writeVarInt((int) $compVal);
 			}elseif($compType === 5){
 				$this->writeTextComponentNbt((string) $compVal);
+			}elseif($compType === 41){
+				$this->writeBool(true);
+				$this->writeVarInt((int) $compVal);
+				$this->writeBool(false);
+				$this->writeVarInt(0);
+				$this->writeBool(false);
 			}
 		}
 	}
 
 	/**
-	 * Reads a Java 1.21.4 Slot payload and extracts basic item ID, count, and damage.
+	 * Reads a Java 1.21.4 Slot payload and extracts basic item ID, count, damage, and potion registry ID.
 	 *
-	 * @return array{count: int, itemId: int, damage: int}
+	 * @return array{count: int, itemId: int, damage: int, potionId: int}
 	 */
 	public function readJavaSlot() : array{
 		$count = $this->readVarInt();
 		if($count <= 0){
-			return ["count" => 0, "itemId" => 0, "damage" => 0];
+			return ["count" => 0, "itemId" => 0, "damage" => 0, "potionId" => -1];
 		}
 		$itemId = $this->readVarInt();
 		$addedCount = $this->readVarInt();
 		$removedCount = $this->readVarInt();
 		$damage = 0;
+		$potionId = -1;
 
 		for($i = 0; $i < $addedCount; $i++){
 			$compType = $this->readVarInt();
@@ -363,7 +373,7 @@ final class JavaBinaryStream{
 				$this->readBool();
 			}elseif($compType === 41){
 				if($this->readBool()){
-					$this->readVarInt();
+					$potionId = $this->readVarInt();
 				}
 				if($this->readBool()){
 					$this->readInt();
@@ -396,6 +406,6 @@ final class JavaBinaryStream{
 			$this->readVarInt();
 		}
 
-		return ["count" => $count, "itemId" => $itemId, "damage" => $damage];
+		return ["count" => $count, "itemId" => $itemId, "damage" => $damage, "potionId" => $potionId];
 	}
 }

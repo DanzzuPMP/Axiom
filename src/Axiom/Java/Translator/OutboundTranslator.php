@@ -15,8 +15,14 @@ use Axiom\Java\Registry\Mappings1214;
 use Axiom\Java\Session\JavaSession;
 use pocketmine\entity\Attribute;
 use pocketmine\entity\Entity;
+use pocketmine\entity\Living;
+use pocketmine\entity\projectile\Arrow;
+use pocketmine\event\entity\EntityDamageByChildEntityEvent;
+use pocketmine\event\entity\EntityDamageByEntityEvent;
+use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\item\Durable;
 use pocketmine\item\Item;
+use pocketmine\item\ItemFactory;
 use pocketmine\math\Vector3;
 use pocketmine\network\NetworkDebugger;
 use pocketmine\network\mcpe\protocol\ActorEventPacket;
@@ -71,6 +77,7 @@ use pocketmine\Server;
 use pocketmine\utils\TextFormat;
 use function abs;
 use function array_keys;
+use function atan2;
 use function chr;
 use function count;
 use function is_int;
@@ -80,6 +87,7 @@ use function ord;
 use function round;
 use function strlen;
 use function strpos;
+use const M_PI;
 
 final class OutboundTranslator{
 
@@ -143,7 +151,7 @@ final class OutboundTranslator{
 		}elseif($packet instanceof SetActorDataPacket){
 			self::sendEntityMetadata($session, $packet->entityRuntimeId, $packet->metadata);
 		}elseif($packet instanceof ActorEventPacket){
-			self::sendActorEvent($session, $packet);
+			self::sendActorEvent($session, $player, $packet);
 		}elseif($packet instanceof AnimatePacket){
 			self::sendAnimate($session, $packet);
 		}elseif($packet instanceof TakeItemActorPacket){
@@ -285,6 +293,15 @@ final class OutboundTranslator{
 			$session->sendPacket(Protocol1214::PLAY_S2C_WORLD_EVENT, $out->getBuffer());
 			return;
 		}
+		if($packet->evid === LevelEventPacket::EVENT_PARTICLE_SPLASH && $packet->position !== null){
+			$out = new JavaBinaryStream();
+			$out->writeInt(2002);
+			$out->writePosition($packet->position->getFloorX(), $packet->position->getFloorY(), $packet->position->getFloorZ());
+			$out->writeInt($packet->data & 0x00ffffff);
+			$out->writeBool(false);
+			$session->sendPacket(Protocol1214::PLAY_S2C_WORLD_EVENT, $out->getBuffer());
+			return;
+		}
 
 		if($packet->evid === LevelEventPacket::EVENT_START_RAIN){
 			self::sendGameStateChange($session, 1, 0.0);
@@ -313,6 +330,7 @@ final class OutboundTranslator{
 			LevelSoundEventPacket::SOUND_EAT => "entity.generic.eat",
 			LevelSoundEventPacket::SOUND_EXPLODE => "entity.generic.explode",
 			LevelSoundEventPacket::SOUND_THROW => "entity.snowball.throw",
+			LevelSoundEventPacket::SOUND_GLASS => "entity.splash_potion.break",
 			LevelSoundEventPacket::SOUND_POP => "entity.item.pickup",
 			default => null
 		};
@@ -648,6 +666,20 @@ final class OutboundTranslator{
 			$out->writeByte(6);
 			$out->writeVarInt(21);
 			$out->writeVarInt($sneaking ? 5 : 0);
+
+			$usingItem = ($flags & (1 << Entity::DATA_FLAG_ACTION)) !== 0;
+			$out->writeByte(8);
+			$out->writeVarInt(0);
+			$out->writeByte($usingItem ? 0x01 : 0x00);
+			$wrote = true;
+		}
+
+		if(isset($metadata[Entity::DATA_POTION_AUX_VALUE])){
+			$potionAux = max(0, (int) $metadata[Entity::DATA_POTION_AUX_VALUE][1]);
+			$potionItem = ItemFactory::get(Item::SPLASH_POTION, $potionAux, 1);
+			$out->writeByte(8);
+			$out->writeVarInt(7);
+			self::writeItemSlot($out, $potionItem);
 			$wrote = true;
 		}
 
@@ -679,18 +711,41 @@ final class OutboundTranslator{
 		$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_METADATA, $out->getBuffer());
 	}
 
-	private static function sendActorEvent(JavaSession $session, ActorEventPacket $packet) : void{
+	private static function sendActorEvent(JavaSession $session, Player $viewer, ActorEventPacket $packet) : void{
 		if($packet->event === ActorEventPacket::HURT_ANIMATION){
+			$hurtYaw = 0.0;
+			$damageTypeId = 18;
+			$sourceCauseId = 0;
+			$sourceDirectId = 0;
+
+			$entity = $viewer->getLevelNonNull()->getEntity($packet->entityRuntimeId);
+			if($entity !== null){
+				$cause = $entity->getLastDamageCause();
+				if($cause instanceof EntityDamageEvent){
+					$damageTypeId = self::damageEventToJavaType($cause);
+					if($cause instanceof EntityDamageByEntityEvent){
+						$damager = $cause->getDamager();
+						if($damager !== null){
+							$sourceCauseId = $damager->getId() + 1;
+							$sourceDirectId = ($cause instanceof EntityDamageByChildEntityEvent && $cause->getChild() !== null)
+								? ($cause->getChild()->getId() + 1)
+								: $sourceCauseId;
+							$hurtYaw = (float) ((atan2($damager->z - $entity->z, $damager->x - $entity->x) * 180.0 / M_PI) - $entity->yaw);
+						}
+					}
+				}
+			}
+
 			$hurt = new JavaBinaryStream();
 			$hurt->writeVarInt($packet->entityRuntimeId);
-			$hurt->writeFloat(0.0);
+			$hurt->writeFloat($hurtYaw);
 			$session->sendPacket(Protocol1214::PLAY_S2C_HURT_ANIMATION, $hurt->getBuffer());
 
 			$dmg = new JavaBinaryStream();
 			$dmg->writeVarInt($packet->entityRuntimeId);
-			$dmg->writeVarInt(0);
-			$dmg->writeVarInt(0);
-			$dmg->writeVarInt(0);
+			$dmg->writeVarInt($damageTypeId);
+			$dmg->writeVarInt($sourceCauseId);
+			$dmg->writeVarInt($sourceDirectId);
 			$dmg->writeBool(false);
 			$session->sendPacket(Protocol1214::PLAY_S2C_DAMAGE_EVENT, $dmg->getBuffer());
 		}elseif($packet->event === ActorEventPacket::DEATH_ANIMATION){
@@ -908,8 +963,10 @@ final class OutboundTranslator{
 			$targetWindow = 0;
 			$javaSlot = 45;
 		}elseif($windowId === ContainerIds::UI){
-			$targetWindow = -1;
-			$javaSlot = -1;
+			$cursorOut = new JavaBinaryStream();
+			self::writeItemSlot($cursorOut, $item);
+			$session->sendPacket(Protocol1214::PLAY_S2C_SET_CURSOR_ITEM, $cursorOut->getBuffer());
+			return;
 		}else{
 			if($session->getOpenWindowInfo($windowId) === null){
 				return;
@@ -1155,9 +1212,36 @@ final class OutboundTranslator{
 			$stream->writeJavaSlot(0, 0);
 			return;
 		}
+		$potionId = null;
+		if($item->getId() === Item::POTION || $item->getId() === Item::SPLASH_POTION){
+			$potionId = Mappings1214::legacyMetaToJavaPotion($item->getDamage());
+		}elseif($item->getId() === Item::ARROW && $item->getDamage() >= 6){
+			$potionId = Mappings1214::legacyMetaToJavaPotion($item->getDamage() - 1);
+		}
 		$customName = $item->hasCustomName() ? $item->getCustomName() : null;
 		$damage = ($item instanceof Durable && $item->getMaxDurability() > 0) ? $item->getDamage() : 0;
-		$stream->writeJavaSlot($javaItemId, $item->getCount(), $damage, $customName);
+		$stream->writeJavaSlot($javaItemId, $item->getCount(), $damage, $customName, $potionId);
+	}
+
+	private static function damageEventToJavaType(EntityDamageEvent $cause) : int{
+		return match($cause->getCause()){
+			EntityDamageEvent::CAUSE_ENTITY_ATTACK => ($cause instanceof EntityDamageByEntityEvent && $cause->getDamager() instanceof Player) ? 34 : 28,
+			EntityDamageEvent::CAUSE_PROJECTILE => ($cause instanceof EntityDamageByChildEntityEvent && $cause->getChild() instanceof Arrow) ? 0 : 43,
+			EntityDamageEvent::CAUSE_FALL => 10,
+			EntityDamageEvent::CAUSE_FIRE => 21,
+			EntityDamageEvent::CAUSE_FIRE_TICK => 31,
+			EntityDamageEvent::CAUSE_LAVA => 24,
+			EntityDamageEvent::CAUSE_DROWNING => 6,
+			EntityDamageEvent::CAUSE_STARVATION => 39,
+			EntityDamageEvent::CAUSE_SUFFOCATION => 22,
+			EntityDamageEvent::CAUSE_MAGIC => 27,
+			EntityDamageEvent::CAUSE_CONTACT => 2,
+			EntityDamageEvent::CAUSE_VOID => 32,
+			EntityDamageEvent::CAUSE_SUICIDE => 19,
+			EntityDamageEvent::CAUSE_BLOCK_EXPLOSION => 9,
+			EntityDamageEvent::CAUSE_ENTITY_EXPLOSION => 35,
+			default => 18
+		};
 	}
 
 	private static function sendGameStateChange(JavaSession $session, int $reason, float $value) : void{

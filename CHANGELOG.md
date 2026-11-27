@@ -2,6 +2,59 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.6 (2026-11-28)
+
+Fixes delayed damage feedback and double knockback overwrites between Java Edition `1.21.4` and Bedrock Edition, completes two-way potion, splash potion, bow, and snowball parity, and tightens `0.15.10` creative inventory item filtering.
+
+### Fixed
+
+- Health updates and damage effects now arrive immediately on the hit tick for Java Edition `1.21.4` and Bedrock Edition targets instead of waiting for the next server tick or TCP packet coalescing.
+- Players hit by melee attacks or projectiles now receive a single clean knockback velocity update instead of a duplicate tick-delayed motion packet overwriting their movement arc.
+- Melee and projectile damage notifications on Java Edition `1.21.4` now report the real damage source and attacker direction instead of treating every melee hit as an arrow hit.
+- Potions and splash potions now keep their real effect types when selected in creative, held, drunk, or thrown instead of turning into plain water bottles, and splash potions now show their flying bottle color, shatter sound, and splash particles.
+- Throwing snowballs, eggs, ender pearls, or splash potions from Java Edition `1.21.4` uses your current look direction immediately and no longer leaves the player stuck in an active item-use state.
+- Selecting post-`0.15.10` items, modern potion variants, or unimplemented legacy blocks in Java Edition `1.21.4` creative mode now clears both the inventory slot and the held cursor and shows a short action-bar notice instead of leaving phantom items on the cursor.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4 | Live launch stability, block break/place, and Bedrock `0.15.10` + `1.17` cross-play verified in `AV1.1.5`; immediate health sync, single knockback velocity, bow shots, snowball throws, potion drinking, splash potions, and creative `0.15.10` filtering verified in `AV1.1.6` automated tests |
+| Bedrock | 0.15.10 | Live cross-play tested in `AV1.1.5`; `AV1.1.6` knockback broadcast fix applies to all Bedrock clients |
+| Bedrock | 26.62 | Live cross-play tested alongside `AV1.1.4` |
+| Bedrock | 0.16.x - 1.21.x | Partial (live `1.17` cross-play session confirmed normal) |
+
+### Known issues
+
+- Unmodded vanilla Java Edition `1.21.4` clients build their creative catalogue tabs locally, so modern item icons remain visible in the creative menu UI even though Axiom blocks equipping, placing, or dropping them and resets the slot and cursor cleanly.
+- Live external testing with real desktop/mobile Java `1.21.4` and Bedrock `0.15.10` clients is still recommended to confirm bow draw feel, snowball throws, potions, and knockback pacing in `AV1.1.6`.
+
+<details>
+<summary>Files changed (13)</summary>
+
+```
+[~] CHANGELOG.md                                        Added AV1.1.6 release notes
+[~] README.md                                           Lines 24-82 (+4/-4): updated compatibility, roadmap, and creative filtering notes for AV1.1.6
+[~] src/Axiom/Java/JavaInterface.php                    Lines 151-165 (+10/-0): added enableTcpNoDelay helper for shared-port Java connections
+[~] src/Axiom/Java/Network/JavaBinaryStream.php         Lines 286-409 (+20/-4): read and write 1.21.4 potion_contents item components cleanly
+[~] src/Axiom/Java/Network/JavaSocketThread.php         Line 153 (+1/-0): enabled TCP_NODELAY on dedicated-port accepted Java sockets
+[~] src/Axiom/Java/Protocol/Protocol1214.php            Lines 109, 147, 151 (+3/-0): added SET_CURSOR_ITEM (0x5a), PICK_ITEM_FROM_ENTITY (0x23), and PLAYER_INPUT (0x29)
+[~] src/Axiom/Java/Registry/Mappings1214.php            Lines 64-179 (+84/-2): added two-way 1.21.4 potion and tipped arrow mappings while rejecting post-0.15 effects
+[~] src/Axiom/Java/Translator/InboundTranslator.php     Lines 92-559 (+62/-19): synced aim yaw/pitch on item use, added player input sprint support, cleared cursor/slots and showed notices on blocked 0.15 items
+[~] src/Axiom/Java/Translator/OutboundTranslator.php    Lines 18-1244 (+95/-7): mapped real damage types and hurt tilt, splash world events/sounds, splash potion item metadata, player using-item flags, potion slot components, and cursor clearing
+[~] src/Axiom/Security/integrity.dat                    Lines 2-675 (+11/-11): updated SHA-256 hashes and HMAC manifest signature for AV1.1.6
+[~] src/pocketmine/Player.php                           Lines 1864-5527 (+29/-3): stopped duplicate tick-delayed knockback sends to self, flushed health immediately on hurt/heal, sent drink-finish status, and avoided stuck using-item state on throwables
+[~] src/pocketmine/VersionInfo.php                      Lines 17-19 (+2/-2): bumped BASE_VERSION to 1.1.6 and BUILD_NUMBER to 8
+[~] src/pocketmine/item/ItemFactory.php                 Lines 361-363 (+3/-3): excluded remaining post-0.15/unknown block IDs (122, 166, 250, 251) from 0.15 allowlist
+```
+
+</details>
+
+### Download
+
+- `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.6`)
+- SHA-256: `317a8ad2ddb80a72340ce304f770ccfcbb2604fe8fc9d45f37b28b53bbfae848`
+
 ## AV1.1.5 (2026-11-27)
 
 Fixes the Java Edition `1.21.4` death and respawn screen leaving killed players stuck on a loading screen instead of showing the Respawn button, and removes duplicate initial position syncs and self-target entity move updates.

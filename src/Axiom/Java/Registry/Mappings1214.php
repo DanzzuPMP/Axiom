@@ -61,9 +61,74 @@ final class Mappings1214{
 		return [0, 0];
 	}
 
+	private const JAVA_TIPPED_ARROW_ID = 1212;
+
+	/** @var array<int, int> Axiom Potion meta -> Java 1.21.4 potion registry index */
+	private const LEGACY_TO_JAVA_POTION = [
+		0 => 41,  // water
+		1 => 21,  // mundane
+		2 => 21,  // long_mundane -> mundane
+		3 => 39,  // thick
+		4 => 0,   // awkward
+		5 => 22,  // night_vision
+		6 => 10,  // long_night_vision
+		7 => 5,   // invisibility
+		8 => 8,   // long_invisibility
+		9 => 6,   // leaping
+		10 => 9,  // long_leaping
+		11 => 31, // strong_leaping
+		12 => 1,  // fire_resistance
+		13 => 7,  // long_fire_resistance
+		14 => 38, // swiftness
+		15 => 16, // long_swiftness
+		16 => 36, // strong_swiftness
+		17 => 27, // slowness
+		18 => 14, // long_slowness
+		19 => 42, // water_breathing
+		20 => 18, // long_water_breathing
+		21 => 3,  // healing
+		22 => 30, // strong_healing
+		23 => 2,  // harming
+		24 => 29, // strong_harming
+		25 => 24, // poison
+		26 => 11, // long_poison
+		27 => 32, // strong_poison
+		28 => 25, // regeneration
+		29 => 12, // long_regeneration
+		30 => 33, // strong_regeneration
+		31 => 28, // strength
+		32 => 15, // long_strength
+		33 => 35, // strong_strength
+		34 => 43, // weakness
+		35 => 19, // long_weakness
+	];
+
+	/** @var array<int, int>|null */
+	private static ?array $javaToLegacyPotion = null;
+
+	public static function legacyMetaToJavaPotion(int $meta) : ?int{
+		return self::LEGACY_TO_JAVA_POTION[$meta] ?? null;
+	}
+
+	public static function javaPotionToLegacyMeta(int $javaPotionId) : ?int{
+		if(self::$javaToLegacyPotion === null){
+			self::$javaToLegacyPotion = [];
+			foreach(self::LEGACY_TO_JAVA_POTION as $legacyMeta => $jId){
+				if($legacyMeta === 2){
+					continue;
+				}
+				self::$javaToLegacyPotion[$jId] = $legacyMeta;
+			}
+		}
+		return self::$javaToLegacyPotion[$javaPotionId] ?? null;
+	}
+
 	public static function itemToJavaId(Item $item) : int{
 		if($item->isNull() || $item->getId() === 0){
 			return 0;
+		}
+		if($item->getId() === Item::ARROW && $item->getDamage() >= 6 && self::legacyMetaToJavaPotion($item->getDamage() - 1) !== null){
+			return self::JAVA_TIPPED_ARROW_ID;
 		}
 		$items = self::data()["items"];
 		$id = $item->getId();
@@ -82,9 +147,17 @@ final class Mappings1214{
 	/**
 	 * Converts a Java 1.21.4 item ID to an Axiom 0.15.10-compliant Item instance.
 	 */
-	public static function javaIdToItem(int $javaItemId, int $count = 1, int $damage = 0) : Item{
+	public static function javaIdToItem(int $javaItemId, int $count = 1, int $damage = 0, int $potionId = -1) : Item{
 		if($javaItemId <= 0 || $count <= 0){
 			return ItemFactory::get(Item::AIR, 0, 0);
+		}
+		if($javaItemId === self::JAVA_TIPPED_ARROW_ID){
+			$potionMeta = $potionId >= 0 ? self::javaPotionToLegacyMeta($potionId) : 0;
+			if($potionMeta === null || $potionMeta < 5){
+				return ItemFactory::get(Item::AIR, 0, 0);
+			}
+			$item = ItemFactory::get(Item::ARROW, $potionMeta + 1, $count);
+			return ItemFactory::isAllowedItemIn015($item) ? $item : ItemFactory::get(Item::AIR, 0, 0);
 		}
 		$rev = self::data()["javaItemToLegacy"];
 		$k = (string) $javaItemId;
@@ -93,6 +166,17 @@ final class Mappings1214{
 		}
 		[$legacyId, $legacyMeta] = $rev[$k];
 		$effectiveMeta = $damage > 0 ? $damage : (int) $legacyMeta;
+		if((int) $legacyId === Item::POTION || (int) $legacyId === Item::SPLASH_POTION){
+			if($potionId >= 0){
+				$potionMeta = self::javaPotionToLegacyMeta($potionId);
+				if($potionMeta === null){
+					return ItemFactory::get(Item::AIR, 0, 0);
+				}
+				$effectiveMeta = $potionMeta;
+			}else{
+				$effectiveMeta = 0;
+			}
+		}
 		$item = ItemFactory::get((int) $legacyId, $effectiveMeta, $count);
 		if(!ItemFactory::isAllowedItemIn015($item)){
 			return ItemFactory::get(Item::AIR, 0, 0);
