@@ -9,6 +9,7 @@ server.properties.example
 
 # Local build scripts and host configs
 /build_phar.php
+/build_security.php
 /start.sh
 /axiom.yml
 /pocketmine.yml
