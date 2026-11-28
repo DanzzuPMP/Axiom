@@ -229,7 +229,7 @@ class SimpleCommandMap implements CommandMap{
         } catch (InvalidCommandSyntaxException $e) {
             $sender->sendMessage($this->server->getLanguage()->translateString("commands.generic.usage", [$target->getUsage()]));
         } catch (\Throwable $e) {
-            $sender->sendMessage(TextFormat::RED . "Произошла неизвестная ошибка при выполнении команды");
+            $sender->sendMessage(TextFormat::RED . "An unknown error occurred while attempting to perform this command.");
             $this->server->getLogger()->critical($this->server->getLanguage()->translateString("pocketmine.command.exception", [$commandLine, (string)$target, $e->getMessage()]));
             $sender->getServer()->getLogger()->logException($e);
         }

@@ -57,7 +57,7 @@ class GiveCommand extends VanillaCommand{
 		}
 
 		if(!ItemFactory::isAllowedIn015($item->getId(), $item->getDamage())){
-			$sender->sendMessage(TextFormat::RED . "Item " . $args[1] . " tidak tersedia pada versi 0.15.10.");
+			$sender->sendMessage(TextFormat::RED . "Item " . $args[1] . " is not available in version 0.15.10.");
 			return true;
 		}
 
@@ -85,7 +85,7 @@ class GiveCommand extends VanillaCommand{
 		}
 
 		if(!ItemFactory::isAllowedItemIn015($item)){
-			$sender->sendMessage(TextFormat::RED . "Item atau enchantment pada " . $args[1] . " tidak tersedia pada versi 0.15.10.");
+			$sender->sendMessage(TextFormat::RED . "Item or enchantment on " . $args[1] . " is not available in version 0.15.10.");
 			return true;
 		}
 

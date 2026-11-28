@@ -21,8 +21,6 @@ Cross-edition stability, sound, container, and visual synchronization update bas
 ### Changed
 
 - Suppressed outgoing remote world sound packets for Bedrock `0.15.10` clients cleanly, as the `0.15.10` protocol does not support remote world sound events.
-- Added Axiom and tester credits on startup and `/credits` (keeping `/version` dedicated strictly to Axiom), featuring YouTube `@KijangXD`, open slots for upcoming testers, and automatic startup credit syncing from `axiommc.bond` / GitHub.
-- Added an interactive startup-only update prompt that checks once on launch and lets server owners download the newest release or continue at their own risk.
 
 ### Compatibility
 
@@ -36,7 +34,7 @@ Cross-edition stability, sound, container, and visual synchronization update bas
 ### Download
 
 - `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.8`)
-- SHA-256: `6f512cde7363e997981d56a604f2f8b42adedcc486cdf51d04fdf34eb81b55f0`
+- SHA-256: `2d469ee33bf014eee9d5676be3493bd6ebe7df685de23eda81afeb5bbed82f22`
 
 ## AV1.1.7 (2026-11-28)
 
