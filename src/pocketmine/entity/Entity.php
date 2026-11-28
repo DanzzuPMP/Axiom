@@ -1042,7 +1042,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 
 	public function applyEntityCollision(Entity $entity) : void{
 		if(!$this->isRiding() and !$entity->isRiding()){
-			if(!($entity instanceof Player and $entity->isSpectator())){
+			if(!($entity instanceof Player and ($entity->isSpectator() or $entity->isJavaClient())) and !($this instanceof Player and $this->isJavaClient())){
 				$d0 = $entity->x - $this->x;
 				$d1 = $entity->z - $this->z;
 				$d2 = abs(max($d0, $d1));

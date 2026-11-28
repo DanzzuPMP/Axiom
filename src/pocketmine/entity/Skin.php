@@ -118,8 +118,8 @@ class Skin{
     public function getClientFriendlySkinData(int $protocol) : string{
         static $sizes = [
             128 * 128 * 4 => ProtocolInfo::PROTOCOL_224,
-			64 * 64 * 4   => ProtocolInfo::PROTOCOL_100,
-			64 * 32 * 4   => ProtocolInfo::PROTOCOL_100,
+			64 * 64 * 4   => ProtocolInfo::PROTOCOL_81,
+			64 * 32 * 4   => ProtocolInfo::PROTOCOL_81,
         ];
         
         
@@ -184,7 +184,7 @@ class Skin{
         for($y = 0; $y < $newH; $y++){
             for($x = 0; $x < $newW; $x++){
                 $color = @imagecolorat($resizedImage, $x, $y);
-                $a = 127 - (($color >> 24) & 0x7F);
+                $a = min(255, (127 - (($color >> 24) & 0x7F)) * 2);
                 $r = ($color >> 16) & 0xFF;
                 $g = ($color >> 8) & 0xFF;
                 $b = $color & 0xFF;

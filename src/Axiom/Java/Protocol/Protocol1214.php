@@ -117,6 +117,7 @@ final class Protocol1214{
 	public const PLAY_S2C_HELD_ITEM_SLOT = 0x63;
 	public const PLAY_S2C_SCOREBOARD_OBJECTIVE = 0x64;
 	public const PLAY_S2C_SET_PASSENGERS = 0x65;
+	public const PLAY_S2C_TEAMS = 0x67;
 	public const PLAY_S2C_SCOREBOARD_SCORE = 0x68;
 	public const PLAY_S2C_SET_TITLE_SUBTITLE = 0x6a;
 	public const PLAY_S2C_UPDATE_TIME = 0x6b;

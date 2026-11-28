@@ -138,8 +138,8 @@ final class ActorMetadataConvertor{
 		if($rollback){
 			$protocolMetadataFlags = $protocolMetadataFlags->toArray();
 			return function(?int &$flags, ?int &$flags2) use ($protocolMetadataFlags) : void{
-				$newFlags = null;
-				$newFlags2 = null;
+				$newFlags = ($flags !== null) ? 0 : null;
+				$newFlags2 = ($flags2 !== null) ? 0 : null;
 				if($flags !== null){
 					$flagsBinary = strrev(decbin($flags));
 
@@ -184,8 +184,8 @@ final class ActorMetadataConvertor{
 			};
 		}else{
 			return function(?int &$flags, ?int &$flags2) use ($protocolMetadataFlags) : void{
-				$newFlags = null;
-				$newFlags2 = null;
+				$newFlags = ($flags !== null) ? 0 : null;
+				$newFlags2 = ($flags2 !== null) ? 0 : null;
 				if($flags !== null){
 					$flagsBinary = strrev(decbin($flags));
 

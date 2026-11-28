@@ -18,6 +18,7 @@ use pocketmine\item\Item;
 use pocketmine\item\ItemFactory;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\protocol\ActorEventPacket;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\network\mcpe\protocol\SetActorLinkPacket;
 use pocketmine\network\mcpe\protocol\types\EntityLink;
@@ -133,6 +134,7 @@ class Boat extends Vehicle{
 
 			$this->setHurtTime(10);
 			$this->setHurtDirection(-$this->getHurtDirection());
+			$this->broadcastEntityEvent(ActorEventPacket::HURT_ANIMATION);
 
 			$flag = ($damager instanceof Player and $damager->isCreative());
 			if($flag or $this->getHealth() <= 0){

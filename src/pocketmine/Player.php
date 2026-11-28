@@ -151,10 +151,13 @@ use pocketmine\network\mcpe\protocol\LoginPacket;
 use pocketmine\network\mcpe\protocol\MobEffectPacket;
 use pocketmine\network\mcpe\protocol\MobEquipmentPacket;
 use pocketmine\network\mcpe\protocol\ModalFormRequestPacket;
+use pocketmine\network\mcpe\protocol\MoveActorAbsolutePacket;
 use pocketmine\network\mcpe\protocol\MovePlayerPacket;
 use pocketmine\network\mcpe\protocol\NetworkChunkPublisherUpdatePacket;
 use pocketmine\network\mcpe\protocol\NetworkSettingsPacket;
+use pocketmine\network\mcpe\protocol\OldBatchPacket;
 use pocketmine\network\mcpe\protocol\OpenSignPacket;
+use pocketmine\network\mcpe\protocol\PacketPool;
 use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
 use pocketmine\network\mcpe\protocol\PlayStatusPacket;
@@ -1171,6 +1174,44 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$pk->entityRuntimeId = $this->getId();
 
 		$this->dataPacket($pk);
+	}
+
+	protected function broadcastMovement(bool $teleport = false) : void{
+		$legacyViewers = [];
+		$modernViewers = [];
+		foreach($this->getViewers() as $viewer){
+			if($viewer->getProtocol() < ProtocolInfo::PROTOCOL_100 && !$viewer->isJavaClient()){
+				$legacyViewers[] = $viewer;
+			}else{
+				$modernViewers[] = $viewer;
+			}
+		}
+		if(count($legacyViewers) > 0){
+			$pk = new MovePlayerPacket();
+			$pk->entityRuntimeId = $this->id;
+			$pk->position = $this->getOffsetPosition($this);
+			$pk->pitch = $this->pitch;
+			$pk->yaw = $this->yaw;
+			$pk->headYaw = $this->headYaw ?? $this->yaw;
+			$pk->mode = $teleport ? MovePlayerPacket::MODE_TELEPORT : MovePlayerPacket::MODE_NORMAL;
+			$pk->onGround = $this->onGround;
+			$this->server->broadcastPacket($legacyViewers, $pk);
+		}
+		if(count($modernViewers) > 0){
+			$pk = new MoveActorAbsolutePacket();
+			$pk->entityRuntimeId = $this->id;
+			$pk->position = $this->getOffsetPosition($this);
+			$pk->pitch = $this->pitch;
+			$pk->yaw = $this->yaw;
+			$pk->headYaw = $this->headYaw ?? $this->yaw;
+			if($teleport){
+				$pk->flags |= MoveActorAbsolutePacket::FLAG_TELEPORT;
+			}
+			if($this->onGround){
+				$pk->flags |= MoveActorAbsolutePacket::FLAG_GROUND;
+			}
+			$this->server->broadcastPacket($modernViewers, $pk);
+		}
 	}
 
     protected function selectChunks(): \Generator
@@ -2945,7 +2986,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}elseif(!$this->canInteractEntity($target, 8)){
 			$cancelled = true;
 		}elseif($target instanceof Player){
-			if(!$this->server->getConfigBool("pvp")){
+			if(!$this->server->getConfigBool("pvp") || $target->isCreative()){
 				$cancelled = true;
 			}
 		}
@@ -3377,7 +3418,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 		$result = false;
 		if($packet->trData instanceof NormalTransactionData){
-			$result = $this->handleNormalTransaction($packet->trData, $packet->requestId);
+			$result = $this->handleNormalTransaction($packet->trData, $packet->requestId ?? 0);
 		}elseif($packet->trData instanceof MismatchTransactionData){
 			$result = $this->handleMismatchTransaction($packet->trData);
 		}elseif($packet->trData instanceof UseItemTransactionData){
@@ -3397,7 +3438,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		return $result;
 	}
 
-	public function handleNormalTransaction(NormalTransactionData $data, int $requestId) : bool{
+	public function handleNormalTransaction(NormalTransactionData $data, int $requestId = 0) : bool{
 		$actions = [];
 		$isCraftingPart = false;
 		$isFinalCraftingPart = false;
@@ -3641,7 +3682,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 					}
 				}
 
-				$this->setUsingItem(true);
+				$this->setUsingItem($item instanceof Consumable || $item instanceof \pocketmine\item\Bow);
 
 				return true;
 			case UseItemTransactionData::ACTION_USE_AS_ATTACK:
@@ -3859,7 +3900,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			    }
 			}
 
-			$this->setUsingItem(true);
+			$this->setUsingItem($item instanceof Consumable || $item instanceof \pocketmine\item\Bow);
 		}
 
 		return true;
@@ -4909,6 +4950,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		try{
 			$packet = clone $packet;
 		    $packet->setProtocol($this->protocol);
+
+			if(!$this->isJavaClient() && !($packet instanceof BatchPacket) && !($packet instanceof OldBatchPacket) && $packet->getPacketIdToSend() === null && $packet->pid() !== ProtocolInfo::LOGIN_PACKET && PacketPool::getPacketIdByMagic($packet->pid(), $this->protocol) === 0){
+				return false;
+			}
 
 			if(\pocketmine\network\NetworkDebugger::isEnabled()){
 				$pidHex = sprintf("0x%02x", $packet->pid());

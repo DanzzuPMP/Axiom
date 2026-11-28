@@ -14,6 +14,7 @@ use pocketmine\Player;
 use pocketmine\entity\Human;
 use pocketmine\item\Item;
 use pocketmine\network\mcpe\protocol\MobEquipmentPacket;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\network\mcpe\protocol\types\ContainerIds;
 
 class PlayerOffHandInventory extends BaseInventory{
@@ -45,6 +46,9 @@ class PlayerOffHandInventory extends BaseInventory{
 	}
 
     public function sendOffhand(Player $target) : void{
+		if($target->getProtocol() < ProtocolInfo::PROTOCOL_110 || $target->isJavaClient()){
+			return;
+		}
 		$pk = new MobEquipmentPacket();
 		$pk->entityRuntimeId = $this->holder->getId();
 		$pk->item = $this->getItemInHand();

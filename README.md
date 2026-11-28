@@ -21,7 +21,7 @@ Axiom is a cross-version Minecraft server built to keep everyone on one world ev
 
 Gameplay and survival progression follow the classic `0.15.10` era. Newer clients share the same combat rules, items, and world limits so nobody walks in with modern gear that breaks balance for older versions.
 
-Bedrock cross-play and built-in Java Edition `1.21.4` support are shipping together in `AV1.1.7` as ready-to-run `.phar` server builds.
+Bedrock cross-play and built-in Java Edition `1.21.4` support are shipping together in `AV1.1.8` as ready-to-run `.phar` server builds.
 
 ## Supported versions
 
@@ -29,8 +29,8 @@ Bedrock cross-play and built-in Java Edition `1.21.4` support are shipping toget
 | --- | --- | --- |
 | Bedrock | 0.15.10 | Supported and tested |
 | Bedrock | 26.62 (1.26.60+) | Supported and tested |
-| Bedrock | 0.16.x - 1.21.x | Partial (live 1.17 session tested) |
-| Java | 1.21.4 | Preview (`AV1.1.7` fixes potions, food, grass, boats, double break sound, and offhand locking) |
+| Bedrock | 0.16.x - 1.21.x | Partial (live sessions tested on `0.16.x`, `1.1.x`, `1.2.10`, and `1.17`) |
+| Java | 1.21.4 | Preview (`AV1.1.8` adds sound effects, container menus, collision parity, and combat/movement fixes) |
 
 ## What makes Axiom different
 
@@ -43,7 +43,7 @@ Bedrock cross-play and built-in Java Edition `1.21.4` support are shipping toget
 - [x] Bedrock `0.15.10` and `26.62` cross-play (`AV1.0.0`)
 - [ ] Broader live testing on `0.16.x` - `1.21.x`
 - [x] Java `1.21.4` join, world loading, spawn stability, and death/respawn screen (`AV1.1.5`)
-- [ ] Java `1.21.4` gameplay parity (fixes ready in `AV1.1.7`, live cross-edition re-test in progress)
+- [ ] Java `1.21.4` gameplay parity (automated Java checks pass in `AV1.1.8`; live cross-edition re-test in progress)
 
 ## Quick start
 
@@ -73,7 +73,8 @@ php Axiom.phar
 
 - Vanilla Java `1.21.4` renders its creative tabs on the client side, so newer item icons still appear in the UI; picking, placing, or dropping anything outside `0.15.10` is blocked and cleared on the server.
 - Offhand usage is intentionally disabled for Java `1.21.4` players to keep gameplay aligned with classic `0.15.10`.
-- Live cross-edition checks on real Java + Bedrock `0.15.10` devices for the latest `AV1.1.7` fixes (boat riding, grass breaking, food eating, and potion IDs) are still pending final hands-on testing.
+- Live cross-edition checks on real Java and Bedrock devices for the latest `AV1.1.8` fixes (arrows on `0.15.10`, `0.16` skin/offhand sync, `1.2.10` chests, and Java sound/container parity) are pending final hands-on re-testing; automated unit and end-to-end checks on Java `1.21.4` pass.
+- Bedrock `0.15.10` cannot hear remote block placements by other players because its protocol does not support remote world sound events.
 - Intermediate Bedrock versions (`0.16.x` - `1.21.x`) and Mojang online-mode auth for Java still need wider live testing.
 
 ## Feedback and bug reports

@@ -695,6 +695,8 @@ final class JavaSession{
 		$info->writeVarInt(0);
 		$this->sendPacket(Protocol1214::PLAY_S2C_PLAYER_INFO, $info->getBuffer());
 
+		$this->sendNoCollideTeamInit();
+
 		$spawnPos = new JavaBinaryStream();
 		$spawnPos->writePosition($spawn->getFloorX(), $spawn->getFloorY(), $spawn->getFloorZ());
 		$spawnPos->writeFloat(0.0);
@@ -744,6 +746,22 @@ final class JavaSession{
 		// Populate loadQueue and immediately deliver the player's center chunk if ready.
 		$player->setViewDistance($this->viewDistance);
 		$this->interface->sendImmediateSpawnChunk($this, $player, $player->getFloorX() >> 4, $player->getFloorZ() >> 4);
+	}
+
+	private function sendNoCollideTeamInit() : void{
+		$team = new JavaBinaryStream();
+		$team->writeString("axiom_nocollide");
+		$team->writeByte(0);
+		$team->writeTextComponentNbt("");
+		$team->writeByte(0x01);
+		$team->writeString("always");
+		$team->writeString("never");
+		$team->writeVarInt(21);
+		$team->writeTextComponentNbt("");
+		$team->writeTextComponentNbt("");
+		$team->writeVarInt(1);
+		$team->writeString($this->username);
+		$this->sendPacket(Protocol1214::PLAY_S2C_TEAMS, $team->getBuffer());
 	}
 
 	public function beginRespawnSequence(Player $player, Position $spawnPos, int $copyMetadata = 0x00) : void{

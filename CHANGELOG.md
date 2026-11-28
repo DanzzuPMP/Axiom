@@ -2,6 +2,24 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.8 (2026-11-28)
+
+Cross-edition stability, sound, container, and visual sync update based on live multi-version testing across Bedrock `0.15.10`, `0.16.x`, `1.1.x`, `1.2.10`, and Java `1.21.4`.
+
+- [+] Restored in-game sound effects, zero-push entity collision rules, and proper menus for single chests, large chests, crafting tables, and furnaces on Java `1.21.4` clients.
+- [~] Fixed throwing potions from Bedrock `1.1`/`1.2` clients incorrectly playing an eating animation for `0.16` viewers.
+- [~] Fixed sneaking, sprinting, and bow-draw states getting stuck on players when viewed across Bedrock `0.15.10` and `0.16`.
+- [~] Stabilized player movement synchronization between Bedrock `0.15.10` and `0.16+` so players no longer sink into blocks or flicker vertically.
+- [~] Fixed chest opening crashes and disappearing container screens on Bedrock `1.2.10` clients.
+- [~] Prevented Survival players from hitting Creative players across editions, and restored hurt animations on boats.
+- [~] Restored missing potions and spawn eggs in the Bedrock `0.15.10` creative inventory, fixed mob skull icons, and aligned `0.15.10` snowball and fishing bobber particles.
+- [~] Fixed Bedrock `0.16` players appearing invisible when another player joins with a higher-resolution skin, and prevented offhand sync updates from clearing held items on Bedrock `0.15.10`.
+- [~] Restored in-flight arrow visibility and rotation for Bedrock `0.15.10` viewers when bows are fired across editions.
+- [-] Remote block-place sounds from other players are suppressed on Bedrock `0.15.10` because its protocol lacks remote world sound events.
+
+Build checksum (`Axiom.phar` / `PocketMine-MP.phar` SHA-256):
+`5c7ce00d0eb00fa7fbae8113cdb6ebabe08f4f0346da83af26564a18d2fba19d`
+
 ## AV1.1.7 (2026-11-28)
 
 Follow-up release addressing the bugs found during live cross-play testing of Java `1.21.4` alongside Bedrock `0.15.10`.

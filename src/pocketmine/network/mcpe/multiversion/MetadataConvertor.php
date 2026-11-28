@@ -36,6 +36,10 @@ final class MetadataConvertor{
             unset($metadata[EntityMetadataProperties::DATA_FLAGS2][1]);
         }
 
+        if($playerProtocol < ProtocolInfo::PROTOCOL_90 && isset($metadata[EntityMetadataProperties::DATA_OWNER_EID]) && !isset($metadata[EntityMetadataProperties::DATA_PLAYER_BED_POSITION]) && !isset($metadata[EntityMetadataProperties::DATA_SHOOTER_ID])){
+            $metadata[EntityMetadataProperties::DATA_SHOOTER_ID] = $metadata[EntityMetadataProperties::DATA_OWNER_EID];
+        }
+
         if($flags !== null){
             $metadata[EntityMetadataProperties::DATA_ALWAYS_SHOW_NAMETAG] = [Entity::DATA_TYPE_BYTE, ($flags & (1 << EntityMetadataFlags::DATA_FLAG_ALWAYS_SHOW_NAMETAG)) > 0 ? 1 : 0];
             if($playerProtocol < ProtocolInfo::PROTOCOL_90){

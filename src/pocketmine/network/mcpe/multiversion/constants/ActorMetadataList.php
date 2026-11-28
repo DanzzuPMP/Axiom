@@ -19,6 +19,7 @@ abstract class ActorMetadataList{
 	        "DATA_NAMETAG" => 2,
 	        "DATA_SHOW_NAMETAG" => 3,
 	        "DATA_SILENT" => 4,
+			"DATA_SHOOTER_ID" => 17,
 
 			"DATA_POTION_COLOR" => 7,
 			"DATA_POTION_AMBIENT" => 8,

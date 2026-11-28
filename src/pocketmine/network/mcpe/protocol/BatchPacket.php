@@ -79,6 +79,9 @@ class BatchPacket extends DataPacket{
 		if(!$packet->canBeBatched()){
 			throw new InvalidArgumentException(get_class($packet) . " cannot be put inside a BatchPacket");
 		}
+		if($this->protocol !== null && !($packet instanceof OldBatchPacket) && $packet->getPacketIdToSend() === null && $packet->pid() !== ProtocolInfo::LOGIN_PACKET && PacketPool::getPacketIdByMagic($packet->pid(), $this->protocol) === 0){
+			return;
+		}
 		if(!$packet->isEncoded){
 			$packet->encode();
 		}

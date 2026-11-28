@@ -52,6 +52,7 @@ use pocketmine\network\mcpe\protocol\MoveActorDeltaPacket;
 use pocketmine\network\mcpe\protocol\MovePlayerPacket;
 use pocketmine\network\mcpe\protocol\NetworkChunkPublisherUpdatePacket;
 use pocketmine\network\mcpe\protocol\PlayerListPacket;
+use pocketmine\network\mcpe\protocol\PlaySoundPacket;
 use pocketmine\network\mcpe\protocol\RemoveActorPacket;
 use pocketmine\network\mcpe\protocol\RemoveObjectivePacket;
 use pocketmine\network\mcpe\protocol\RespawnPacket;
@@ -80,14 +81,17 @@ use pocketmine\utils\TextFormat;
 use function abs;
 use function array_keys;
 use function atan2;
+use function bin2hex;
 use function chr;
 use function count;
+use function implode;
 use function is_int;
 use function max;
 use function min;
 use function ord;
 use function round;
 use function strlen;
+use function substr;
 use function strpos;
 use const M_PI;
 
@@ -131,6 +135,8 @@ final class OutboundTranslator{
 			self::sendLevelEvent($session, $packet);
 		}elseif($packet instanceof LevelSoundEventPacket){
 			self::sendLevelSound($session, $packet);
+		}elseif($packet instanceof PlaySoundPacket){
+			self::sendPlaySound($session, $packet);
 		}elseif($packet instanceof AddPlayerPacket){
 			self::sendAddPlayer($session, $player, $packet);
 		}elseif($packet instanceof AddActorPacket){
@@ -323,6 +329,23 @@ final class OutboundTranslator{
 			self::sendGameStateChange($session, 8, 1.0);
 		}elseif($packet->evid === LevelEventPacket::EVENT_STOP_THUNDER){
 			self::sendGameStateChange($session, 8, 0.0);
+		}elseif($packet->position !== null){
+			$eventSound = match($packet->evid){
+				LevelEventPacket::EVENT_SOUND_SHOOT => "entity.arrow.shoot",
+				LevelEventPacket::EVENT_SOUND_DOOR => "block.wooden_door.open",
+				LevelEventPacket::EVENT_SOUND_FIZZ => "entity.generic.extinguish_fire",
+				LevelEventPacket::EVENT_SOUND_IGNITE => "entity.tnt.primed",
+				LevelEventPacket::EVENT_SOUND_ANVIL_BREAK => "block.anvil.destroy",
+				LevelEventPacket::EVENT_SOUND_ANVIL_USE => "block.anvil.use",
+				LevelEventPacket::EVENT_SOUND_ANVIL_FALL => "block.anvil.land",
+				LevelEventPacket::EVENT_SOUND_POP => "entity.item.pickup",
+				LevelEventPacket::EVENT_SOUND_ORB => "entity.experience_orb.pickup",
+				LevelEventPacket::EVENT_SOUND_CLICK => "ui.button.click",
+				default => null
+			};
+			if($eventSound !== null){
+				self::emitSoundAt($session, $eventSound, (float) $packet->position->x, (float) $packet->position->y, (float) $packet->position->z);
+			}
 		}
 	}
 
@@ -331,34 +354,73 @@ final class OutboundTranslator{
 			return;
 		}
 		$soundName = match($packet->sound){
-			LevelSoundEventPacket::SOUND_BREAK => "block.stone.break",
-			LevelSoundEventPacket::SOUND_PLACE => "block.stone.place",
-			LevelSoundEventPacket::SOUND_HIT => "entity.player.attack.knockback",
-			LevelSoundEventPacket::SOUND_HURT => "entity.player.hurt",
+			LevelSoundEventPacket::SOUND_BREAK, LevelSoundEventPacket::SOUND_BREAK_BLOCK => "block.stone.break",
+			LevelSoundEventPacket::SOUND_PLACE, LevelSoundEventPacket::SOUND_ITEM_USE_ON => "block.stone.place",
+			LevelSoundEventPacket::SOUND_HIT => "block.stone.hit",
+			LevelSoundEventPacket::SOUND_ATTACK => "entity.player.attack.knockback",
+			LevelSoundEventPacket::SOUND_ATTACK_NODAMAGE => "entity.player.attack.nodamage",
+			LevelSoundEventPacket::SOUND_ATTACK_STRONG => "entity.player.attack.strong",
+			LevelSoundEventPacket::SOUND_HURT, LevelSoundEventPacket::SOUND_HURT_IN_WATER => "entity.player.hurt",
 			LevelSoundEventPacket::SOUND_BOW => "entity.arrow.shoot",
+			LevelSoundEventPacket::SOUND_BOW_HIT => "entity.arrow.hit",
 			LevelSoundEventPacket::SOUND_DRINK => "entity.generic.drink",
 			LevelSoundEventPacket::SOUND_EAT => "entity.generic.eat",
-			LevelSoundEventPacket::SOUND_EXPLODE => "entity.generic.explode",
+			LevelSoundEventPacket::SOUND_BURP => "entity.player.burp",
+			LevelSoundEventPacket::SOUND_EXPLODE, LevelSoundEventPacket::SOUND_LARGE_BLAST, LevelSoundEventPacket::SOUND_BLAST => "entity.generic.explode",
 			LevelSoundEventPacket::SOUND_THROW => "entity.snowball.throw",
 			LevelSoundEventPacket::SOUND_GLASS => "entity.splash_potion.break",
 			LevelSoundEventPacket::SOUND_POP => "entity.item.pickup",
+			LevelSoundEventPacket::SOUND_LEVELUP => "entity.player.levelup",
+			LevelSoundEventPacket::SOUND_CHEST_OPEN, LevelSoundEventPacket::SOUND_ENDERCHEST_OPEN, LevelSoundEventPacket::SOUND_SHULKERBOX_OPEN, LevelSoundEventPacket::SOUND_SHULKER_OPEN => "block.chest.open",
+			LevelSoundEventPacket::SOUND_CHEST_CLOSED, LevelSoundEventPacket::SOUND_ENDERCHEST_CLOSED, LevelSoundEventPacket::SOUND_SHULKERBOX_CLOSED, LevelSoundEventPacket::SOUND_SHULKER_CLOSE => "block.chest.close",
+			LevelSoundEventPacket::SOUND_IGNITE => "item.flintandsteel.use",
+			LevelSoundEventPacket::SOUND_FUSE => "entity.tnt.primed",
+			LevelSoundEventPacket::SOUND_EXTINGUISH_FIRE, LevelSoundEventPacket::SOUND_FIZZ, LevelSoundEventPacket::SOUND_ITEM_FIZZ => "entity.generic.extinguish_fire",
+			LevelSoundEventPacket::SOUND_NOTE => "block.note_block.harp",
+			LevelSoundEventPacket::SOUND_SPLASH, LevelSoundEventPacket::SOUND_SWIM => "entity.fishing_bobber.splash",
+			LevelSoundEventPacket::SOUND_FLOP => "entity.fishing_bobber.throw",
 			default => null
 		};
 		if($soundName === null){
 			return;
 		}
+		self::emitSoundAt($session, $soundName, (float) $packet->position->x, (float) $packet->position->y, (float) $packet->position->z);
+	}
+
+	private static function sendPlaySound(JavaSession $session, PlaySoundPacket $packet) : void{
+		$soundName = match($packet->soundName){
+			"random.orb" => "entity.experience_orb.pickup",
+			"random.levelup" => "entity.player.levelup",
+			"random.explode" => "entity.generic.explode",
+			"random.bow" => "entity.arrow.shoot",
+			"random.pop" => "entity.item.pickup",
+			"random.burp" => "entity.player.burp",
+			"random.eat" => "entity.generic.eat",
+			"random.drink" => "entity.generic.drink",
+			"random.fizz" => "entity.generic.extinguish_fire",
+			"random.chestopen" => "block.chest.open",
+			"random.chestclosed" => "block.chest.close",
+			"random.door_open" => "block.wooden_door.open",
+			"random.door_close" => "block.wooden_door.close",
+			"random.click" => "ui.button.click",
+			default => $packet->soundName
+		};
+		self::emitSoundAt($session, $soundName, (float) $packet->x, (float) $packet->y, (float) $packet->z, max(0.01, (float) $packet->volume), max(0.5, min(2.0, (float) $packet->pitch)));
+	}
+
+	private static function emitSoundAt(JavaSession $session, string $soundName, float $x, float $y, float $z, float $volume = 1.0, float $pitch = 1.0) : void{
 		$soundId = Mappings1214::soundToJavaId($soundName);
-		if($soundId === null){
+		if($soundId === null || $soundId <= 0){
 			return;
 		}
 		$out = new JavaBinaryStream();
-		$out->writeVarInt($soundId + 1);
+		$out->writeVarInt($soundId);
 		$out->writeVarInt(0);
-		$out->writeInt((int) round($packet->position->x * 8));
-		$out->writeInt((int) round($packet->position->y * 8));
-		$out->writeInt((int) round($packet->position->z * 8));
-		$out->writeFloat(1.0);
-		$out->writeFloat(1.0);
+		$out->writeInt((int) round($x * 8));
+		$out->writeInt((int) round($y * 8));
+		$out->writeInt((int) round($z * 8));
+		$out->writeFloat($volume);
+		$out->writeFloat($pitch);
 		$out->writeLong(0);
 		$session->sendPacket(Protocol1214::PLAY_S2C_SOUND_EFFECT, $out->getBuffer());
 	}
@@ -408,6 +470,9 @@ final class OutboundTranslator{
 		);
 
 		self::sendEntityMetadata($session, $viewer, $packet->entityRuntimeId, $packet->metadata);
+		if($packet->username !== ""){
+			self::sendTeamAddEntries($session, [$packet->username]);
+		}
 	}
 
 	private static function sendAddActor(JavaSession $session, Player $viewer, AddActorPacket $packet) : void{
@@ -446,6 +511,7 @@ final class OutboundTranslator{
 		);
 
 		self::sendEntityMetadata($session, $viewer, $packet->entityRuntimeId, $packet->metadata);
+		self::sendTeamAddEntries($session, [self::formatUuidBinary($uuid)]);
 		foreach($packet->links as $link){
 			self::emitVehicleLink($session, $link);
 		}
@@ -806,10 +872,12 @@ final class OutboundTranslator{
 			return;
 		}
 		if($packet->item instanceof Item){
-			$javaSlotIdx = $packet->windowId === ContainerIds::OFFHAND ? 1 : 0;
+			if($packet->windowId === ContainerIds::OFFHAND){
+				return;
+			}
 			$out = new JavaBinaryStream();
 			$out->writeVarInt($packet->entityRuntimeId);
-			$out->writeByte($javaSlotIdx);
+			$out->writeByte(0);
 			self::writeItemSlot($out, $packet->item);
 			$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_EQUIPMENT, $out->getBuffer());
 		}
@@ -834,16 +902,26 @@ final class OutboundTranslator{
 	}
 
 	private static function sendOpenWindow(JavaSession $session, ContainerOpenPacket $packet) : void{
-		$menuType = match($packet->type){
-			WindowTypes::CONTAINER => $packet->slots > 27 ? 15 : 12,
-			WindowTypes::WORKBENCH => 6,
-			WindowTypes::FURNACE => 8,
-			WindowTypes::ENCHANTMENT => 7,
-			WindowTypes::BREWING_STAND => 3,
-			WindowTypes::ANVIL => 0,
+		$slots = $packet->slots ?? match($packet->type){
+			WindowTypes::WORKBENCH => 10,
+			WindowTypes::FURNACE => 3,
+			WindowTypes::ENCHANTMENT => 2,
+			WindowTypes::BREWING_STAND => 5,
+			WindowTypes::ANVIL => 3,
 			WindowTypes::DISPENSER, WindowTypes::DROPPER => 9,
-			WindowTypes::HOPPER => 17,
-			default => 12
+			WindowTypes::HOPPER => 5,
+			default => 27
+		};
+		$menuType = match($packet->type){
+			WindowTypes::CONTAINER => $slots > 27 ? 5 : 2,
+			WindowTypes::WORKBENCH => 12,
+			WindowTypes::FURNACE => 14,
+			WindowTypes::ENCHANTMENT => 13,
+			WindowTypes::BREWING_STAND => 11,
+			WindowTypes::ANVIL => 8,
+			WindowTypes::DISPENSER, WindowTypes::DROPPER => 6,
+			WindowTypes::HOPPER => 16,
+			default => 2
 		};
 		$title = match($packet->type){
 			WindowTypes::WORKBENCH => "Crafting",
@@ -852,10 +930,10 @@ final class OutboundTranslator{
 			WindowTypes::BREWING_STAND => "Brewing Stand",
 			WindowTypes::ANVIL => "Repair & Name",
 			WindowTypes::HOPPER => "Hopper",
-			default => $packet->slots > 27 ? "Large Chest" : "Chest"
+			default => $slots > 27 ? "Large Chest" : "Chest"
 		};
 
-		$session->registerOpenWindow($packet->windowId, $packet->type, $packet->slots);
+		$session->registerOpenWindow($packet->windowId, $packet->type, $slots);
 
 		$out = new JavaBinaryStream();
 		$out->writeVarInt($packet->windowId);
@@ -890,7 +968,7 @@ final class OutboundTranslator{
 			$out->writeVarInt(0);
 			$out->writeVarInt($session->nextWindowStateId());
 			$out->writeShort(45);
-			self::writeItemSlot($out, $slots[0] ?? null);
+			self::writeItemSlot($out, null);
 			$session->sendPacket(Protocol1214::PLAY_S2C_SET_SLOT, $out->getBuffer());
 			return;
 		}
@@ -1281,6 +1359,34 @@ final class OutboundTranslator{
 			$out->writeVarInt($riderEid);
 		}
 		$session->sendPacket(Protocol1214::PLAY_S2C_SET_PASSENGERS, $out->getBuffer());
+	}
+
+	/**
+	 * @param string[] $entries
+	 */
+	private static function sendTeamAddEntries(JavaSession $session, array $entries) : void{
+		if(count($entries) === 0){
+			return;
+		}
+		$out = new JavaBinaryStream();
+		$out->writeString("axiom_nocollide");
+		$out->writeByte(3);
+		$out->writeVarInt(count($entries));
+		foreach($entries as $entry){
+			$out->writeString($entry);
+		}
+		$session->sendPacket(Protocol1214::PLAY_S2C_TEAMS, $out->getBuffer());
+	}
+
+	private static function formatUuidBinary(string $raw16) : string{
+		$hex = bin2hex($raw16);
+		return implode("-", [
+			substr($hex, 0, 8),
+			substr($hex, 8, 4),
+			substr($hex, 12, 4),
+			substr($hex, 16, 4),
+			substr($hex, 20, 12)
+		]);
 	}
 
 	private static function sendGameStateChange(JavaSession $session, int $reason, float $value) : void{
