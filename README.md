@@ -5,7 +5,7 @@
 <h1 align="center">Axiom</h1>
 
 <p align="center">
-  Let classic Bedrock, modern Bedrock, and Java 1.21.4 players play in the same world without external proxies.
+  Allow classic Bedrock, modern Bedrock, and Minecraft: Java Edition players to join the same world without external proxies.
 </p>
 
 <p align="center">
@@ -21,29 +21,29 @@ Axiom is a cross-version Minecraft server built to keep everyone on one world ev
 
 Gameplay and survival progression follow the classic `0.15.10` era. Newer clients share the same combat rules, items, and world limits so nobody walks in with modern gear that breaks balance for older versions.
 
-Bedrock cross-play and built-in Java Edition `1.21.4` support are shipping together in `AV1.1.8` as ready-to-run `.phar` server builds.
+Built-in Bedrock cross-play and Java Edition support ship directly inside ready-to-run `.phar` server builds. See [CHANGELOG.md](CHANGELOG.md) or [Releases](https://github.com/DanzzuPMP/Axiom/releases) for per-release details.
 
-## Supported versions
+## Supported editions
 
-| Edition | Version | Status |
+| Edition | Range | Status |
 | --- | --- | --- |
-| Bedrock | 0.15.10 | Supported and tested |
-| Bedrock | 26.62 (1.26.60+) | Supported and tested |
-| Bedrock | 0.16.x - 1.21.x | Partial (live sessions tested on `0.16.x`, `1.1.x`, `1.2.10`, and `1.17`) |
-| Java | 1.21.4 | Preview (`AV1.1.8` adds sound effects, container menus, collision parity, and combat/movement fixes) |
+| Bedrock | `0.15.10` | Supported |
+| Bedrock | `0.16.x` - `1.21.x` | Partial (selected versions tested; expanding coverage) |
+| Bedrock | Modern releases (`1.26.x+`) | Supported |
+| Java Edition | Preview (`1.21.4`+) | Active development (expanding gameplay parity and version coverage) |
 
 ## What makes Axiom different
 
-- **No proxy needed:** Bedrock and Java `1.21.4` connect straight to the same server process (shared port or optional dedicated Java port).
-- **Consistent 0.15.10 rules:** Combat knockback, food, potions, bows, and allowed creative items stay locked to the classic server ruleset.
+- **No proxy needed:** Bedrock and Java Edition clients connect straight to the same server process (shared port or optional dedicated Java port).
+- **Consistent gameplay rules:** Combat knockback, food, potions, bows, and allowed creative items follow the classic server ruleset so newer clients stay balanced alongside older ones.
 - **Single-file deployment:** Everything ships inside `Axiom.phar` / `PocketMine-MP.phar`.
 
 ## Roadmap
 
-- [x] Bedrock `0.15.10` and `26.62` cross-play (`AV1.0.0`)
-- [ ] Broader live testing on `0.16.x` - `1.21.x`
-- [x] Java `1.21.4` join, world loading, spawn stability, and death/respawn screen (`AV1.1.5`)
-- [ ] Java `1.21.4` gameplay parity (automated Java checks pass in `AV1.1.8`; live cross-edition re-test in progress)
+- [x] Classic and modern Bedrock cross-play
+- [ ] Broader live testing across intermediate Bedrock versions
+- [x] Built-in Java Edition join, world loading, spawn stability, and respawn flow
+- [ ] Full Java Edition gameplay parity and expanded multi-version support
 
 ## Quick start
 
@@ -71,17 +71,16 @@ php Axiom.phar
 
 ## Known limitations
 
-- Vanilla Java `1.21.4` renders its creative tabs on the client side, so newer item icons still appear in the UI; picking, placing, or dropping anything outside `0.15.10` is blocked and cleared on the server.
-- Offhand usage is intentionally disabled for Java `1.21.4` players to keep gameplay aligned with classic `0.15.10`.
-- Live cross-edition checks on real Java and Bedrock devices for the latest `AV1.1.8` fixes (arrows on `0.15.10`, `0.16` skin/offhand sync, `1.2.10` chests, and Java sound/container parity) are pending final hands-on re-testing; automated unit and end-to-end checks on Java `1.21.4` pass.
-- Bedrock `0.15.10` cannot hear remote block placements by other players because its protocol does not support remote world sound events.
-- Intermediate Bedrock versions (`0.16.x` - `1.21.x`) and Mojang online-mode auth for Java still need wider live testing.
+- Vanilla Java Edition renders creative tabs on the client side, so newer item icons still appear in the UI; picking, placing, or dropping anything outside the server's classic ruleset is blocked and cleared on the server.
+- Offhand usage is intentionally disabled for Java players to keep gameplay aligned across editions.
+- Classic `0.15.10` Bedrock clients cannot hear remote block placements by other players because that protocol lacks remote world sound events.
+- Intermediate Bedrock versions and Mojang online-mode authentication for Java still need wider live testing.
 
 ## Feedback and bug reports
 
 - Open an issue on [GitHub Issues](https://github.com/DanzzuPMP/Axiom/issues) with your client version, Axiom release tag, and how to reproduce it.
 - Website: [axiommc.bond](https://axiommc.bond)
-- Community chat / Discord: [FILL]
+- Discord: `danzupmp`
 
 ## Distribution and credits
 
