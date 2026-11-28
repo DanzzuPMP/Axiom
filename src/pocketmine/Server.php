@@ -1392,7 +1392,8 @@ class Server{
 
 			$this->pluginManager->loadPlugins($this->pluginPath);
 
-            $this->updater = new AutoUpdater($this, $this->getProperty("auto-updater.host", "update.pmmp.io"));
+            $this->updater = new AutoUpdater($this, $this->getProperty("auto-updater.host", "axiommc.bond"));
+            $this->getAsyncPool()->submitTask(new \Axiom\CreditsSyncTask(\Axiom\Credits::remoteSources()));
 
 			$this->enablePlugins(PluginLoadOrder::STARTUP);
 

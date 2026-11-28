@@ -203,7 +203,7 @@ namespace pocketmine {
 		// Verify Axiom internal folder, brand constants, and file credits on startup.
 		\Axiom\Security\IntegrityGuard::verifyBoot();
 
-		$opts = getopt("", ["data:", "plugins:", "no-wizard", "enable-ansi", "disable-ansi"]);
+		$opts = getopt("", ["data:", "plugins:", "no-wizard", "no-update-prompt", "enable-ansi", "disable-ansi"]);
 
 		define('pocketmine\DATA', isset($opts["data"]) ? $opts["data"] . DIRECTORY_SEPARATOR : realpath(getcwd()) . DIRECTORY_SEPARATOR);
 		define('pocketmine\PLUGIN_PATH', isset($opts["plugins"]) ? $opts["plugins"] . DIRECTORY_SEPARATOR : realpath(getcwd()) . DIRECTORY_SEPARATOR . "plugins" . DIRECTORY_SEPARATOR);
@@ -266,6 +266,8 @@ namespace pocketmine {
 					break;
 				}
 			}
+
+			\Axiom\StartupUpdater::checkOnBoot($logger, DATA, $opts);
 
 			
 			define('pocketmine\START_TIME', microtime(true));

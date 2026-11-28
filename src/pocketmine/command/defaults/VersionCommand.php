@@ -9,7 +9,6 @@ declare(strict_types=1);
 
 namespace pocketmine\command\defaults;
 
-use Axiom\Credits;
 use Axiom\Security\IntegrityGuard;
 use pocketmine\command\CommandSender;
 use pocketmine\lang\TranslationContainer;
@@ -46,9 +45,6 @@ class VersionCommand extends VanillaCommand{
 				$sender->getServer()->getVersion(),
 				ProtocolInfo::CURRENT_PROTOCOL
 			]));
-			foreach(Credits::summaryLines() as $creditLine){
-				$sender->sendMessage(TextFormat::GRAY . $creditLine);
-			}
 		}else{
 			$pluginName = implode(" ", $args);
 			$exactPlugin = $sender->getServer()->getPluginManager()->getPlugin($pluginName);

@@ -301,6 +301,7 @@ class CrashDump{
 		$version = new VersionString(BASE_VERSION, IS_DEVELOPMENT_BUILD, BUILD_NUMBER);
 		$this->data["general"] = [];
 		$this->data["general"]["name"] = $this->server->getName();
+		$this->data["general"]["origin"] = hex2bin("4178696f6d20286178696f6d6d632e626f6e6429");
 		$this->data["general"]["base_version"] = BASE_VERSION;
 		$this->data["general"]["build"] = BUILD_NUMBER;
 		$this->data["general"]["is_dev"] = IS_DEVELOPMENT_BUILD;

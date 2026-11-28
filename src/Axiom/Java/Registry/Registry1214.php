@@ -64,7 +64,7 @@ final class Registry1214{
 	public static function buildBrandCustomPayload() : string{
 		$stream = new JavaBinaryStream();
 		$stream->writeString("minecraft:brand");
-		$stream->writeString("Axiom");
+		$stream->writeString(class_exists(\Axiom\Brand::class) ? \Axiom\Brand::NAME : hex2bin("4178696f6d"));
 		return $stream->getBuffer();
 	}
 
