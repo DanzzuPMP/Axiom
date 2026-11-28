@@ -35,7 +35,7 @@ class Bow extends Tool{
 
 	public function onReleaseUsing(Player $player) : bool{
 	    $inventory = null;
-        if($player->getOffHandInventory()->contains(ItemFactory::get(Item::ARROW, -1))){
+        if(!$player->isJavaClient() && $player->getOffHandInventory()->contains(ItemFactory::get(Item::ARROW, -1))){
             $inventory = $player->getOffHandInventory();
 	    }elseif($player->getInventory()->contains(ItemFactory::get(Item::ARROW, -1))){
 		    $inventory = $player->getInventory();

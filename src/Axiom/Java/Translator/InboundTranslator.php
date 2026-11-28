@@ -13,6 +13,8 @@ use Axiom\Java\Network\JavaBinaryStream;
 use Axiom\Java\Protocol\Protocol1214;
 use Axiom\Java\Registry\Mappings1214;
 use Axiom\Java\Session\JavaSession;
+use pocketmine\entity\Vehicle;
+use pocketmine\entity\vehicle\Boat;
 use pocketmine\event\player\PlayerInteractEvent;
 use pocketmine\inventory\Inventory;
 use pocketmine\item\Item;
@@ -20,6 +22,7 @@ use pocketmine\item\ItemFactory;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\AnimatePacket;
 use pocketmine\Player;
+use function fmod;
 use function max;
 use function min;
 use function substr;
@@ -78,6 +81,9 @@ final class InboundTranslator{
 				$stream->readVarInt();
 				if($action === 0){
 					$player->setSneaking(true);
+					if($player->isRiding()){
+						$player->dismountEntity();
+					}
 				}elseif($action === 1){
 					$player->setSneaking(false);
 				}elseif($action === 2){
@@ -91,8 +97,39 @@ final class InboundTranslator{
 
 			case Protocol1214::PLAY_C2S_PLAYER_INPUT:
 				$inputs = $stream->readByte();
-				if($player->isAlive() && ($inputs & 0x40) !== 0){
-					$player->setSprinting(true);
+				if($player->isAlive()){
+					if(($inputs & 0x20) !== 0 && $player->isRiding()){
+						$player->dismountEntity();
+					}
+					if(($inputs & 0x40) !== 0){
+						$player->setSprinting(true);
+					}
+				}
+				break;
+
+			case Protocol1214::PLAY_C2S_VEHICLE_MOVE:
+				$x = $stream->readDouble();
+				$y = $stream->readDouble();
+				$z = $stream->readDouble();
+				$yaw = fmod($stream->readFloat(), 360.0);
+				if($yaw < 0.0){
+					$yaw += 360.0;
+				}
+				$pitch = $stream->readFloat();
+				$stream->readBool();
+				$riding = $player->getRidingEntity();
+				if($riding instanceof Vehicle && $player->isAlive() && $player->spawned){
+					$riding->setClientPositionAndRotation(new Vector3($x, $y, $z), $yaw, $pitch, 3, false);
+				}
+				break;
+
+			case Protocol1214::PLAY_C2S_STEER_BOAT:
+				$leftPaddle = $stream->readBool();
+				$rightPaddle = $stream->readBool();
+				$riding = $player->getRidingEntity();
+				if($riding instanceof Boat && $player->isAlive()){
+					$riding->setPaddleTimeLeft($leftPaddle ? 1.0 : 0.0);
+					$riding->setPaddleTimeRight($rightPaddle ? 1.0 : 0.0);
 				}
 				break;
 
@@ -195,6 +232,10 @@ final class InboundTranslator{
 	}
 
 	private static function handleMove(Player $player, float $x, float $y, float $z, float $yaw, float $pitch, bool $onGround) : void{
+		$yaw = fmod($yaw, 360.0);
+		if($yaw < 0.0){
+			$yaw += 360.0;
+		}
 		// Bedrock Player::updateNextPosition subtracts baseOffset, whereas getOffsetPosition adds baseOffset plus 0.001.
 		$baseOffset = $player->getOffsetPosition(new Vector3(0.0, 0.0, 0.0))->y - 0.001;
 		$eyePos = new Vector3($x, $y + $baseOffset, $z);
@@ -217,7 +258,9 @@ final class InboundTranslator{
 			$block = $player->getLevelNonNull()->getBlock($pos);
 			$ev = new PlayerInteractEvent($player, $item, $block, null, $face, PlayerInteractEvent::LEFT_CLICK_BLOCK);
 			$ev->call();
-			if($player->isCreative() && !$ev->isCancelled()){
+			$instantBreak = $block->getBreakTime($item) <= 0.0;
+			if(!$ev->isCancelled() && ($player->isCreative() || $instantBreak)){
+				$session->markBrokenBlock($bx, $by, $bz);
 				if(!$player->removeBlock($pos)){
 					self::resendBlockToPlayer($player, $pos);
 				}
@@ -234,8 +277,11 @@ final class InboundTranslator{
 		}
 
 		if($status === 2){
-			if(!$player->isCreative() && !$player->removeBlock($pos)){
-				self::resendBlockToPlayer($player, $pos);
+			if(!$player->isCreative()){
+				$session->markBrokenBlock($bx, $by, $bz);
+				if(!$player->removeBlock($pos)){
+					self::resendBlockToPlayer($player, $pos);
+				}
 			}
 			self::sendAckBlockChange($session, $sequence);
 			return;
@@ -261,6 +307,12 @@ final class InboundTranslator{
 
 		if($status === 5){
 			$player->handleJavaReleaseItem();
+			return;
+		}
+
+		if($status === 6){
+			self::clearOffhand($session, $player);
+			$player->getInventory()->sendHeldItem($player);
 		}
 	}
 
@@ -344,6 +396,12 @@ final class InboundTranslator{
 			return;
 		}
 
+		if($slot === 45){
+			self::clearOffhand($session, $player);
+			self::clearJavaCursor($session);
+			return;
+		}
+
 		$target = self::resolveJavaPlayerSlot($player, $slot);
 		if($target !== null){
 			[$inv, $invSlot] = $target;
@@ -404,6 +462,12 @@ final class InboundTranslator{
 				}
 			}
 			self::resyncWindow($session, $player, $windowId);
+			return;
+		}
+
+		if($windowId === 0 && $slot === 45){
+			self::clearOffhand($session, $player);
+			self::resyncWindow($session, $player, 0);
 			return;
 		}
 
@@ -520,9 +584,6 @@ final class InboundTranslator{
 		if($slot >= 36 && $slot <= 44){
 			return [$player->getInventory(), $slot - 36];
 		}
-		if($slot === 45){
-			return [$player->getOffHandInventory(), 0];
-		}
 		if($slot >= 1 && $slot <= 4){
 			$grid = $player->getCraftingGrid();
 			if($grid !== null){
@@ -536,6 +597,7 @@ final class InboundTranslator{
 		if($windowId === 0){
 			$player->getInventory()->sendContents($player);
 			$player->getArmorInventory()->sendContents($player);
+			self::clearOffhand($session, $player);
 		}else{
 			$win = $player->getWindow($windowId);
 			if($win !== null){
@@ -545,6 +607,19 @@ final class InboundTranslator{
 		$cursorOut = new JavaBinaryStream();
 		OutboundTranslator::writeItemSlot($cursorOut, $player->getCursorInventory()->getItem(0));
 		$session->sendPacket(Protocol1214::PLAY_S2C_SET_CURSOR_ITEM, $cursorOut->getBuffer());
+	}
+
+	private static function clearOffhand(JavaSession $session, Player $player) : void{
+		$offhand = $player->getOffHandInventory();
+		if(!$offhand->getItem(0)->isNull()){
+			$offhand->setItem(0, ItemFactory::get(Item::AIR, 0, 0), false);
+		}
+		$out = new JavaBinaryStream();
+		$out->writeVarInt(0);
+		$out->writeVarInt($session->nextWindowStateId());
+		$out->writeShort(45);
+		$out->writeJavaSlot(0, 0);
+		$session->sendPacket(Protocol1214::PLAY_S2C_SET_SLOT, $out->getBuffer());
 	}
 
 	private static function clearJavaCursor(JavaSession $session) : void{

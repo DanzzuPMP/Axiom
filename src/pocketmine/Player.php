@@ -3737,6 +3737,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			$finishPk->entityRuntimeId = $this->id;
 			$finishPk->event = ActorEventPacket::USE_ITEM;
 			$this->dataPacket($finishPk);
+			$this->sendAttributes();
 		}
 
 		$this->setUsingItem(false);
@@ -5345,13 +5346,17 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		if(!$this->javaClient || !$this->spawned || !$this->isAlive()){
 			return false;
 		}
-		$this->setUsingItem(false);
+		$item = $this->inventory->getItemInHand();
+		$oldItem = clone $item;
+		$canPlace = $item->canBePlaced();
+		if($canPlace){
+			$this->setUsingItem(false);
+		}
 		if(!$this->canInteract($blockVector->add(0.5, 0.5, 0.5), 13) || $this->isSpectator()){
 			return false;
 		}
-		$item = $this->inventory->getItemInHand();
-		$oldItem = clone $item;
 		if($this->level->useItemOn($blockVector, $item, $face, $clickPos, $this, true)){
+			$this->setUsingItem(false);
 			if(!$this->isCreative() && !$item->equalsExact($oldItem)){
 				$this->inventory->setItemInHand($item);
 				$this->inventory->sendHeldItem($this->hasSpawned);
@@ -5361,11 +5366,13 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		if(!$this->isConnected()){
 			return true;
 		}
-		$this->inventory->sendHeldItem($this);
-		if($blockVector->distanceSquared($this) <= 10000){
-			$target = $this->level->getBlock($blockVector);
-			$side = $target->getSide($face);
-			$this->level->sendBlocks([$this], array_merge($target->getAllSides(), $side->getAllSides()), UpdateBlockPacket::FLAG_ALL_PRIORITY);
+		if($canPlace){
+			$this->inventory->sendHeldItem($this);
+			if($blockVector->distanceSquared($this) <= 10000){
+				$target = $this->level->getBlock($blockVector);
+				$side = $target->getSide($face);
+				$this->level->sendBlocks([$this], array_merge($target->getAllSides(), $side->getAllSides()), UpdateBlockPacket::FLAG_ALL_PRIORITY);
+			}
 		}
 		return false;
 	}
@@ -5408,7 +5415,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			}
 			$item = $this->inventory->getItemInHand();
 			if($item instanceof Consumable){
-				if($this->getItemUseDuration() >= 28){
+				if($this->getItemUseDuration() >= 24){
 					return $this->consumeHeldConsumable(true);
 				}
 				return false;

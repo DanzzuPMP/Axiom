@@ -86,6 +86,12 @@ final class JavaSession{
 	/** @var array<int, array{type: int, size: int}> */
 	private array $openWindows = [];
 
+	/** @var array<string, float> */
+	private array $brokenBlocks = [];
+
+	/** @var array<int, list<int>> */
+	private array $vehiclePassengers = [];
+
 	private ?Player $player = null;
 
 	public function __construct(int $sessionId, string $ip, int $port, JavaInterface $interface){
@@ -236,8 +242,71 @@ final class JavaSession{
 	 */
 	public function untrackEntity(int $eid) : ?array{
 		$info = $this->spawnedEntities[$eid] ?? null;
-		unset($this->spawnedEntities[$eid]);
+		unset($this->spawnedEntities[$eid], $this->vehiclePassengers[$eid]);
+		foreach($this->vehiclePassengers as $vehId => $riders){
+			$filtered = [];
+			foreach($riders as $r){
+				if($r !== $eid){
+					$filtered[] = $r;
+				}
+			}
+			if($filtered === []){
+				unset($this->vehiclePassengers[$vehId]);
+			}else{
+				$this->vehiclePassengers[$vehId] = $filtered;
+			}
+		}
 		return $info;
+	}
+
+	public function markBrokenBlock(int $x, int $y, int $z) : void{
+		if(count($this->brokenBlocks) >= 32){
+			$now = microtime(true);
+			foreach($this->brokenBlocks as $k => $ts){
+				if(($now - $ts) >= 0.75){
+					unset($this->brokenBlocks[$k]);
+				}
+			}
+			if(count($this->brokenBlocks) >= 32){
+				$this->brokenBlocks = [];
+			}
+		}
+		$this->brokenBlocks[$x . ":" . $y . ":" . $z] = microtime(true);
+	}
+
+	public function consumeBrokenBlock(int $x, int $y, int $z) : bool{
+		$key = $x . ":" . $y . ":" . $z;
+		if(!isset($this->brokenBlocks[$key])){
+			return false;
+		}
+		$ts = $this->brokenBlocks[$key];
+		unset($this->brokenBlocks[$key]);
+		return (microtime(true) - $ts) < 0.75;
+	}
+
+	/**
+	 * @return list<int>
+	 */
+	public function updateVehiclePassenger(int $vehicleEid, int $passengerEid, bool $mount) : array{
+		foreach($this->vehiclePassengers as $vehId => $riders){
+			$filtered = [];
+			foreach($riders as $r){
+				if($r !== $passengerEid){
+					$filtered[] = $r;
+				}
+			}
+			if($filtered === []){
+				unset($this->vehiclePassengers[$vehId]);
+			}else{
+				$this->vehiclePassengers[$vehId] = $filtered;
+			}
+		}
+		if($mount && $vehicleEid > 0){
+			$list = $this->vehiclePassengers[$vehicleEid] ?? [];
+			$list[] = $passengerEid;
+			$this->vehiclePassengers[$vehicleEid] = $list;
+		}
+		return $this->vehiclePassengers[$vehicleEid] ?? [];
 	}
 
 	public function sendEncodedChunk(string $mapChunkPayload) : void{

@@ -56,6 +56,7 @@ use pocketmine\network\mcpe\protocol\RemoveActorPacket;
 use pocketmine\network\mcpe\protocol\RemoveObjectivePacket;
 use pocketmine\network\mcpe\protocol\RespawnPacket;
 use pocketmine\network\mcpe\protocol\SetActorDataPacket;
+use pocketmine\network\mcpe\protocol\SetActorLinkPacket;
 use pocketmine\network\mcpe\protocol\SetActorMotionPacket;
 use pocketmine\network\mcpe\protocol\SetDifficultyPacket;
 use pocketmine\network\mcpe\protocol\SetDisplayObjectivePacket;
@@ -68,6 +69,7 @@ use pocketmine\network\mcpe\protocol\SetTitlePacket;
 use pocketmine\network\mcpe\protocol\TakeItemActorPacket;
 use pocketmine\network\mcpe\protocol\TextPacket;
 use pocketmine\network\mcpe\protocol\types\ContainerIds;
+use pocketmine\network\mcpe\protocol\types\EntityLink;
 use pocketmine\network\mcpe\protocol\types\ScorePacketEntry;
 use pocketmine\network\mcpe\protocol\types\WindowTypes;
 use pocketmine\network\mcpe\protocol\UpdateAttributesPacket;
@@ -150,6 +152,8 @@ final class OutboundTranslator{
 			$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_VELOCITY, $out->getBuffer());
 		}elseif($packet instanceof SetActorDataPacket){
 			self::sendEntityMetadata($session, $player, $packet->entityRuntimeId, $packet->metadata);
+		}elseif($packet instanceof SetActorLinkPacket){
+			self::emitVehicleLink($session, $packet->link);
 		}elseif($packet instanceof ActorEventPacket){
 			self::sendActorEvent($session, $player, $packet);
 		}elseif($packet instanceof AnimatePacket){
@@ -283,11 +287,17 @@ final class OutboundTranslator{
 
 	private static function sendLevelEvent(JavaSession $session, LevelEventPacket $packet) : void{
 		if($packet->evid === LevelEventPacket::EVENT_PARTICLE_DESTROY && $packet->position !== null){
+			$bx = $packet->position->getFloorX();
+			$by = $packet->position->getFloorY();
+			$bz = $packet->position->getFloorZ();
+			if($session->consumeBrokenBlock($bx, $by, $bz)){
+				return;
+			}
 			$blockId = $packet->data & 0xff;
 			$meta = ($packet->data >> 8) & 0x0f;
 			$out = new JavaBinaryStream();
 			$out->writeInt(2001);
-			$out->writePosition($packet->position->getFloorX(), $packet->position->getFloorY(), $packet->position->getFloorZ());
+			$out->writePosition($bx, $by, $bz);
 			$out->writeInt(Mappings1214::blockToJavaState($blockId, $meta));
 			$out->writeBool(false);
 			$session->sendPacket(Protocol1214::PLAY_S2C_WORLD_EVENT, $out->getBuffer());
@@ -436,6 +446,9 @@ final class OutboundTranslator{
 		);
 
 		self::sendEntityMetadata($session, $viewer, $packet->entityRuntimeId, $packet->metadata);
+		foreach($packet->links as $link){
+			self::emitVehicleLink($session, $link);
+		}
 	}
 
 	private static function sendAddItem(JavaSession $session, AddItemActorPacket $packet) : void{
@@ -911,8 +924,7 @@ final class OutboundTranslator{
 		for($i = 0; $i < 9; $i++){
 			$javaSlots[36 + $i] = $slots[$i] ?? $player->getInventory()->getItem($i);
 		}
-		$offhand = $player->getOffHandInventory();
-		$javaSlots[45] = $offhand->getItem(0);
+		$javaSlots[45] = null;
 
 		$out = new JavaBinaryStream();
 		$out->writeVarInt(0);
@@ -968,6 +980,7 @@ final class OutboundTranslator{
 		}elseif($windowId === ContainerIds::OFFHAND){
 			$targetWindow = 0;
 			$javaSlot = 45;
+			$item = null;
 		}elseif($windowId === ContainerIds::UI){
 			$cursorOut = new JavaBinaryStream();
 			self::writeItemSlot($cursorOut, $item);
@@ -1248,6 +1261,26 @@ final class OutboundTranslator{
 			EntityDamageEvent::CAUSE_ENTITY_EXPLOSION => 35,
 			default => 18
 		};
+	}
+
+	private static function emitVehicleLink(JavaSession $session, ?EntityLink $link) : void{
+		if($link === null){
+			return;
+		}
+		$vehicleEid = (int) $link->fromEntityUniqueId;
+		$passengerEid = (int) $link->toEntityUniqueId;
+		if($vehicleEid <= 0 || $passengerEid <= 0){
+			return;
+		}
+		$mount = $link->type !== EntityLink::TYPE_REMOVE;
+		$passengers = $session->updateVehiclePassenger($vehicleEid, $passengerEid, $mount);
+		$out = new JavaBinaryStream();
+		$out->writeVarInt($vehicleEid);
+		$out->writeVarInt(count($passengers));
+		foreach($passengers as $riderEid){
+			$out->writeVarInt($riderEid);
+		}
+		$session->sendPacket(Protocol1214::PLAY_S2C_SET_PASSENGERS, $out->getBuffer());
 	}
 
 	private static function sendGameStateChange(JavaSession $session, int $reason, float $value) : void{

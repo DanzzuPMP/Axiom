@@ -2,6 +2,37 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.7 (2026-11-28)
+
+Follow-up release addressing the bugs found during live cross-play testing of Java `1.21.4` alongside Bedrock `0.15.10`.
+
+### Fixed
+
+- Potion effects on Java `1.21.4` now match what you actually drank or threw instead of applying swapped effects (for example Strength, Jump Boost, and Night Vision).
+- Breaking blocks on Java `1.21.4` no longer plays a double break sound/particle echo back to the player who broke the block.
+- Instant-break blocks like tall grass now break cleanly on the first hit in Survival instead of snapping back into place.
+- Holding right-click to eat food (like Steak) or draw a bow on Java `1.21.4` no longer gets interrupted when your crosshair is aimed at the ground or nearby blocks.
+- Boat mounting, steering, movement, and Shift-dismounting now work for Java `1.21.4` players.
+- Normalized Java player yaw wrapping before firing arrows so projectile spawn orientation stays consistent.
+
+### Changed
+
+- Disabled the Java `1.21.4` offhand slot (main-hand only) so classic `0.15.10` gameplay balance and controls stay consistent across editions.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4 | Automated checks passed for potion IDs, offhand lock, block-break echo fix, Survival grass breaking, eating Steak while aiming at blocks, bow draw/fire, and boat riding/dismounting; final live cross-edition test pending |
+| Bedrock | 0.15.10 | Cross-play tested in prior session (`AV1.1.6-1`); waiting on `AV1.1.7` live re-check for arrow visibility and hit timing |
+| Bedrock | 26.62 | Cross-play tested alongside `AV1.1.4` |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+
+### Download
+
+- `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.7`)
+- SHA-256: `29efd922ef85cdcbf811670a6b9d1d5b05f520c18a042df2ba56735b828396ef`
+
 ## AV1.1.6-1 (2026-11-28)
 
 Fixes a Java Edition `1.21.4` client disconnect (`Invalid entity data item type for field 8`) caused by sending living-entity pose and item-use flags to non-living entities such as boats.
@@ -11,18 +42,6 @@ Fixes a Java Edition `1.21.4` client disconnect (`Invalid entity data item type 
 - Non-living entities (such as Oak Boats, minecarts, arrows, snowballs, and dropped items) no longer receive living-entity pose or hand-active metadata flags when spawning or updating near Java Edition `1.21.4` players.
 - Thrown splash potion item metadata now only applies to splash potion projectile entities.
 
-<details>
-<summary>Files changed (5)</summary>
-
-```
-[~] CHANGELOG.md                                        Added AV1.1.6-1 hotfix notes
-[~] README.md                                           Lines 24-76 (+2/-2): updated current release reference to AV1.1.6-1
-[~] src/Axiom/Java/Translator/OutboundTranslator.php    Lines 135-683 (+20/-14): restricted living pose/using-item metadata (fields 6 and 8) to Living entities and splash potion slot metadata to SplashPotion entities
-[~] src/Axiom/Security/integrity.dat                    Lines 2-29 (+3/-3): updated SHA-256 hashes and HMAC manifest signature for AV1.1.6-1
-[~] src/pocketmine/VersionInfo.php                      Lines 17-19 (+2/-2): bumped BASE_VERSION to 1.1.6-1 and BUILD_NUMBER to 9
-```
-
-</details>
 
 ### Download
 
@@ -56,26 +75,6 @@ Fixes delayed damage feedback and double knockback overwrites between Java Editi
 - Unmodded vanilla Java Edition `1.21.4` clients build their creative catalogue tabs locally, so modern item icons remain visible in the creative menu UI even though Axiom blocks equipping, placing, or dropping them and resets the slot and cursor cleanly.
 - Live external testing with real desktop/mobile Java `1.21.4` and Bedrock `0.15.10` clients is still recommended to confirm bow draw feel, snowball throws, potions, and knockback pacing in `AV1.1.6`.
 
-<details>
-<summary>Files changed (13)</summary>
-
-```
-[~] CHANGELOG.md                                        Added AV1.1.6 release notes
-[~] README.md                                           Lines 24-82 (+4/-4): updated compatibility, roadmap, and creative filtering notes for AV1.1.6
-[~] src/Axiom/Java/JavaInterface.php                    Lines 151-165 (+10/-0): added enableTcpNoDelay helper for shared-port Java connections
-[~] src/Axiom/Java/Network/JavaBinaryStream.php         Lines 286-409 (+20/-4): read and write 1.21.4 potion_contents item components cleanly
-[~] src/Axiom/Java/Network/JavaSocketThread.php         Line 153 (+1/-0): enabled TCP_NODELAY on dedicated-port accepted Java sockets
-[~] src/Axiom/Java/Protocol/Protocol1214.php            Lines 109, 147, 151 (+3/-0): added SET_CURSOR_ITEM (0x5a), PICK_ITEM_FROM_ENTITY (0x23), and PLAYER_INPUT (0x29)
-[~] src/Axiom/Java/Registry/Mappings1214.php            Lines 64-179 (+84/-2): added two-way 1.21.4 potion and tipped arrow mappings while rejecting post-0.15 effects
-[~] src/Axiom/Java/Translator/InboundTranslator.php     Lines 92-559 (+62/-19): synced aim yaw/pitch on item use, added player input sprint support, cleared cursor/slots and showed notices on blocked 0.15 items
-[~] src/Axiom/Java/Translator/OutboundTranslator.php    Lines 18-1244 (+95/-7): mapped real damage types and hurt tilt, splash world events/sounds, splash potion item metadata, player using-item flags, potion slot components, and cursor clearing
-[~] src/Axiom/Security/integrity.dat                    Lines 2-675 (+11/-11): updated SHA-256 hashes and HMAC manifest signature for AV1.1.6
-[~] src/pocketmine/Player.php                           Lines 1864-5527 (+29/-3): stopped duplicate tick-delayed knockback sends to self, flushed health immediately on hurt/heal, sent drink-finish status, and avoided stuck using-item state on throwables
-[~] src/pocketmine/VersionInfo.php                      Lines 17-19 (+2/-2): bumped BASE_VERSION to 1.1.6 and BUILD_NUMBER to 8
-[~] src/pocketmine/item/ItemFactory.php                 Lines 361-363 (+3/-3): excluded remaining post-0.15/unknown block IDs (122, 166, 250, 251) from 0.15 allowlist
-```
-
-</details>
 
 ### Download
 
@@ -106,22 +105,6 @@ Fixes the Java Edition `1.21.4` death and respawn screen leaving killed players 
 - Live logs from mobile Java launchers show client-side vertical movement steps and camera look oscillation happening on touch input even with zero server position corrections; switching touch/mouse modes or disabling launcher gyroscope sensors may be required on affected mobile launchers while desktop client testing remains pending.
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 
-<details>
-<summary>Files changed (9)</summary>
-
-```
-[~] CHANGELOG.md                                        Added AV1.1.5 release notes
-[~] README.md                                           Lines 24-77 (+2/-2): updated current release reference for AV1.1.5
-[~] src/Axiom/Java/JavaInterface.php                    Lines 21, 141-150 (+11/-0): added prepareJavaRespawn helper
-[~] src/Axiom/Java/Protocol/Protocol1214.php            Line 96 (+1/-0): added PLAY_S2C_DEATH_COMBAT_EVENT (0x3e) constant
-[~] src/Axiom/Java/Session/JavaSession.php              Lines 19-41, 597-745 (+99/-16): added beginRespawnSequence, sendRespawnPacket, shared writeSpawnInfo, and single initial teleport cleanup
-[~] src/Axiom/Java/Translator/OutboundTranslator.php    Lines 21-137, 181, 523-549, 944, 1033-1057 (+36/-25): switched dead-state handling to zero health plus death combat event instead of premature respawn, extracted sendHealthUpdate, and guarded actor moves against viewer ID
-[~] src/Axiom/Security/integrity.dat                    Lines 2-29 (+7/-7): updated SHA-256 hashes and HMAC manifest signature for AV1.1.5
-[~] src/pocketmine/Player.php                           Lines 346-347, 5294-5317, 5448-5451 (+25/-0): recorded cleaned last death message, reset chunk tracking on respawn, and triggered prepareJavaRespawn
-[~] src/pocketmine/VersionInfo.php                      Lines 17-19 (+2/-2): bumped BASE_VERSION to 1.1.5 and BUILD_NUMBER to 7
-```
-
-</details>
 
 ### Download
 
@@ -152,22 +135,6 @@ Delivers the player's starting chunk immediately on join, relaxes Java spawn-set
 - Live play on external hosting with ZalithLauncher (`1.21.4`) still needs re-testing with `AV1.1.4`; if unexpected lifting persists, the updated logs now record exact incoming client coordinates and server position syncs.
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 
-<details>
-<summary>Files changed (9)</summary>
-
-```
-[~] CHANGELOG.md                                        Added AV1.1.4 release notes
-[~] README.md                                           Lines 24-77 (+3/-3): updated current release reference for AV1.1.4
-[~] src/Axiom/Java/JavaInterface.php                    Lines 194-211 (+18/-0): added synchronous spawn-chunk delivery helper
-[~] src/Axiom/Java/Session/JavaSession.php              Lines 19-681 (+59/-1): delivered spawn chunk immediately on play entry and added rate-limited movement/position diagnostics
-[~] src/Axiom/Java/Translator/InboundTranslator.php     Lines 36-47 (+2/-0): traced incoming Java position and position-look updates
-[~] src/Axiom/Java/Translator/OutboundTranslator.php    Lines 501-506 (+2/-0): traced server-to-client position reset and teleport packets
-[~] src/Axiom/Security/integrity.dat                    Lines 2-1698 (+8/-8): updated integrity manifest hashes for protected PHP source files
-[~] src/pocketmine/Player.php                           Lines 642-3208 (+19/-3): spawned Java players on first chunk, ignored minor pre-spawn settle, and relaxed Java hitbox revert threshold
-[~] src/pocketmine/VersionInfo.php                      Lines 17-19 (+2/-2): bumped server version metadata to 1.1.4
-```
-
-</details>
 
 <details>
 <summary>Checksums (SHA-256)</summary>
@@ -205,21 +172,6 @@ Fixes abnormal upward floating and camera rubberbanding experienced by Java Edit
 - Live play on external hosting with a real Java Edition `1.21.4` desktop/mobile launcher (such as ZalithLauncher) and Bedrock `26.62` together still needs confirmation after updating the server archive.
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 
-<details>
-<summary>Files changed (8)</summary>
-
-```
-[~] CHANGELOG.md                                        Added AV1.1.3 release notes
-[~] README.md                                           Lines 24-77 (+3/-3): updated current release reference and Java checklist for AV1.1.3
-[~] src/Axiom/Java/Session/JavaSession.php              Lines 68-651 (+30/-7): sent chunk load start before initial spawn position and gated stale pre-confirm movement packets
-[~] src/Axiom/Java/Translator/InboundTranslator.php     Lines 35-185 (+21/-10): synced onGround flags, used exact eye-to-feet offset, and skipped pre-spawn look-only movement updates
-[~] src/Axiom/Java/Translator/OutboundTranslator.php    Lines 20-528 (+19/-7): fixed remote player spawn foot height, exact reset feet Y, and relative camera flags on position resets
-[~] src/Axiom/Security/integrity.dat                    Lines 13-1698 (+6/-6): updated integrity manifest hashes for protected PHP source files
-[~] src/pocketmine/Player.php                           Lines 381-1216 (+9/-2): deduplicated in-flight Java chunks and capped Java spawn chunk threshold
-[~] src/pocketmine/VersionInfo.php                      Lines 17-19 (+2/-2): bumped server version metadata to 1.1.3
-```
-
-</details>
 
 <details>
 <summary>Checksums (SHA-256)</summary>
@@ -255,24 +207,6 @@ Fixes missing Bedrock `26.62` and Java Edition configuration defaults when gener
 - Live play on external hosting with a Java Edition `1.21.4` client and Bedrock `26.62` client together still needs confirmation after updating the server archive.
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 
-<details>
-<summary>Files changed (11)</summary>
-
-```
-[+] src/Axiom/Java/data/tags_1214.json                              New: vanilla 1.21.4 tag definitions mapped to protocol registry entries
-[~] CHANGELOG.md                                                    Added AV1.1.2 release notes
-[~] README.md                                                       Updated current release reference and roadmap notes for AV1.1.2
-[~] src/Axiom/Java/JavaInterface.php                                Lines 94-95 (+2/-1): prioritized server.properties for transport mode
-[~] src/Axiom/Java/Registry/Registry1214.php                        Lines 71-105 (+35/-0): loaded and encoded full 1.21.4 registry tags payload
-[~] src/Axiom/Java/Session/JavaSession.php                          Line 494 (+1/-1): sent populated 1.21.4 registry tags during configuration
-[~] src/Axiom/Security/integrity.dat                                Regenerated integrity manifest hashes for all protected PHP source files
-[~] src/pocketmine/Server.php                                       Lines 1141-1397 (+10/-1): added complete NetherNet and Java defaults to server.properties and checked server.properties transport first
-[~] src/pocketmine/VersionInfo.php                                  Lines 17-19 (+2/-2): bumped server version metadata to 1.1.2
-[~] src/pocketmine/network/mcpe/RakLibInterface.php                 Lines 74-75 (+2/-1): prioritized server.properties for transport mode
-[~] src/pocketmine/network/mcpe/nethernet/NetherNetInterface.php    Lines 145-208 (+9/-5): read server-udp-ports, advertised-ip, transport, server-ip, and server-portv6 from server.properties first
-```
-
-</details>
 
 ### Download
 
@@ -310,26 +244,6 @@ Fixes Java Edition 1.21.4 server list ping and connection errors on single-port 
 - Live play on external hosting with a desktop or mobile Java Edition 1.21.4 client, live Bedrock cross-play, and live Mojang online-mode authentication still need confirmation after updating the server archive.
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 
-<details>
-<summary>Files changed (13)</summary>
-
-```
-[+] src/Axiom/Java/Network/JavaFrameCodec.php                  New (+193): shared Java framing, compression, handshake sniffing, and legacy ping codec
-[~] CHANGELOG.md                                               Added AV1.1.1 release notes
-[~] README.md                                                  Updated current release info and shared-port note for AV1.1.1
-[~] src/Axiom/Java/JavaInterface.php                           Lines 13-571 (+332/-40): added shared-port adoption, dual config lookup, legacy ping reply, and port fallback
-[~] src/Axiom/Java/Network/JavaBinaryStream.php                Lines 333-347 (+14/-3): added parsing support for additional item stack components
-[~] src/Axiom/Java/Network/JavaSocketThread.php                Lines 15-294 (+44/-135): reused shared Java framing codec and added shutdown status helper
-[~] src/Axiom/Java/Session/JavaSession.php                     Line 322 (+1/-1): added UTF-8 safe JSON flags for status ping replies
-[~] src/Axiom/Security/integrity.dat                           Regenerated integrity manifest hashes for all protected PHP source files
-[~] src/pocketmine/Server.php                                  Line 1395 (+1/-1): allowed toggling Java support from server.properties as well as pocketmine.yml
-[~] src/pocketmine/VersionInfo.php                             Lines 17-19 (+2/-2): bumped server version metadata to 1.1.1
-[~] src/pocketmine/nethernet/signaling/http/HttpConnection.php Lines 68-369 (+31/-1): detected Java handshakes early and detached sockets without closing them
-[~] src/pocketmine/nethernet/signaling/http/HttpSignaling.php  Line 91 (+13/-1): forwarded detached Java sockets to the built-in Java interface
-[~] src/pocketmine/resources/pocketmine.yml                    Line 194 (+6/-0): documented default Java listener configuration keys
-```
-
-</details>
 
 ### Download
 
@@ -375,35 +289,6 @@ Adds built-in Java Edition 1.21.4 support directly inside Axiom so Java and Bedr
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 - Intermediate Bedrock versions (`0.16.x` through `1.21.x`) remain partially tested.
 
-<details>
-<summary>Files changed (22)</summary>
-
-```
-[+] src/Axiom/Java/Auth/JavaAuthVerifyTask.php         New (+67): verifies Java online-mode sessions asynchronously against Mojang session servers
-[+] src/Axiom/Java/JavaInterface.php                   New (+291): integrates the built-in Java listener, chunk queue, and packet router into the server
-[+] src/Axiom/Java/Network/JavaBinaryStream.php        New (+390): encodes and decodes Java VarInts, positions, NBT components, and item slots
-[+] src/Axiom/Java/Network/JavaCipher.php              New (+154): provides AES stream cipher, RSA keypair generation, and Mojang auth hashing
-[+] src/Axiom/Java/Network/JavaSocketThread.php        New (+399): runs non-blocking Java TCP I/O with optional encryption and Zlib framing on a worker thread
-[+] src/Axiom/Java/Protocol/Protocol1214.php           New (+154): defines Java Edition 1.21.4 clientbound and serverbound packet identifiers
-[+] src/Axiom/Java/Registry/Mappings1214.php           New (+128): translates block states, items (enforcing 0.15.10 limits), entities, effects, biomes, and sounds
-[+] src/Axiom/Java/Registry/Registry1214.php           New (+178): builds configuration feature flags, known packs, tags, and dynamic world registries
-[+] src/Axiom/Java/Session/JavaSession.php             New (+666): manages connection state transitions, chunk batching, keep-alives, and entity/window tracking
-[+] src/Axiom/Java/Translator/InboundTranslator.php    New (+517): handles incoming Java movement, block digging, placement, combat, chat, commands, and clicks
-[+] src/Axiom/Java/Translator/OutboundTranslator.php   New (+1170): translates server gameplay, world, inventory, scoreboard, and entity updates to Java 1.21.4
-[+] src/Axiom/Java/World/JavaChunkEncoder.php          New (+299): converts Axiom chunks into paletted sections, heightmaps, biomes, and lighting arrays
-[+] src/Axiom/Java/World/JavaChunkTask.php             New (+43): encodes Java chunk payloads off the main tick thread
-[+] src/Axiom/Java/data/mappings_1214.json             New (+1): stores precomputed Java 1.21.4 block, item, entity, effect, biome, and sound lookup tables
-[+] src/Axiom/Java/data/registries_1214.json           New (+351): stores dynamic 1.21.4 registry keys required during login configuration
-[~] CHANGELOG.md                                       Added AV1.1.0 release notes
-[~] README.md                                          Updated supported versions, roadmap, and known limitations for AV1.1.0
-[~] src/Axiom/Security/integrity.dat                   Regenerated integrity manifest hashes for all protected PHP source files
-[~] src/pocketmine/Player.php                          Lines 344-5279 (+220/-4): wired Java login init, async chunk loading, consumables, block use, and entity actions
-[~] src/pocketmine/Server.php                          Lines 1395-1611 (+17/-1): registered the built-in Java interface and direct Java packet broadcast routing
-[~] src/pocketmine/VersionInfo.php                     Lines 17-19 (+2/-2): bumped server version metadata to 1.1.0
-[~] src/pocketmine/block/CraftingTable.php             Line 44 (+1/-1): enabled crafting table window open notifications for Java players
-```
-
-</details>
 
 ### Download
 
