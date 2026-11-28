@@ -71,10 +71,10 @@ class HelpCommand extends VanillaCommand{
 			if($pageNumber < 1){
 				$pageNumber = 1;
 			}
-			$sender->sendMessage(new TranslationContainer("commands.help.header", [$pageNumber, count($commands)]));
+			$sender->sendMessage(TextFormat::AQUA . "Axiom Help " . TextFormat::GRAY . "(Page " . $pageNumber . " of " . count($commands) . " - /help <page>)");
 			if(isset($commands[$pageNumber - 1])){
 				foreach($commands[$pageNumber - 1] as $command){
-					$sender->sendMessage(TextFormat::DARK_GREEN . "/" . $command->getName() . ": " . TextFormat::WHITE . $command->getDescription());
+					$sender->sendMessage(TextFormat::AQUA . "/" . $command->getName() . TextFormat::GRAY . " - " . TextFormat::WHITE . $command->getDescription());
 				}
 			}
 
@@ -82,15 +82,18 @@ class HelpCommand extends VanillaCommand{
 		}else{
 			if(($cmd = $sender->getServer()->getCommandMap()->getCommand(strtolower($command))) instanceof Command){
 				if($cmd->testPermissionSilent($sender)){
-					$message = TextFormat::YELLOW . "--------- " . TextFormat::WHITE . " Help: /" . $cmd->getName() . TextFormat::YELLOW . " ---------\n";
-					$message .= TextFormat::GOLD . "Description: " . TextFormat::WHITE . $cmd->getDescription() . "\n";
-					$message .= TextFormat::GOLD . "Usage: " . TextFormat::WHITE . implode("\n" . TextFormat::WHITE, explode("\n", $cmd->getUsage())) . "\n";
+					$message = TextFormat::AQUA . "Command: " . TextFormat::WHITE . "/" . $cmd->getName() . "\n";
+					$message .= TextFormat::GRAY . "Description: " . TextFormat::WHITE . $cmd->getDescription() . "\n";
+					$message .= TextFormat::GRAY . "Usage: " . TextFormat::WHITE . implode("\n" . TextFormat::WHITE, explode("\n", $cmd->getUsage()));
+					if(count($cmd->getAliases()) > 0){
+						$message .= "\n" . TextFormat::GRAY . "Aliases: " . TextFormat::WHITE . implode(", ", $cmd->getAliases());
+					}
 					$sender->sendMessage($message);
 
 					return true;
 				}
 			}
-			$sender->sendMessage(TextFormat::RED . "No help for " . strtolower($command));
+			$sender->sendMessage(TextFormat::RED . "No help available for /" . strtolower($command));
 
 			return true;
 		}

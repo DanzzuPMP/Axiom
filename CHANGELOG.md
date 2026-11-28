@@ -34,7 +34,7 @@ Cross-edition stability, sound, container, and visual synchronization update bas
 ### Download
 
 - `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.8`)
-- SHA-256: `2d469ee33bf014eee9d5676be3493bd6ebe7df685de23eda81afeb5bbed82f22`
+- SHA-256: `df009559f8fec0abcdbd38802541c41dfb59ae2fb1b49c9dc24dc2c79313d753`
 
 ## AV1.1.7 (2026-11-28)
 

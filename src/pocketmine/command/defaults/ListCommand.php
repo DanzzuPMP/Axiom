@@ -40,7 +40,9 @@ class ListCommand extends VanillaCommand{
 		}));
 
 		$sender->sendMessage(new TranslationContainer("commands.players.list", [count($playerNames), $sender->getServer()->getMaxPlayers()]));
-		$sender->sendMessage(implode(", ", $playerNames));
+		if(count($playerNames) > 0){
+			$sender->sendMessage(implode(", ", $playerNames));
+		}
 
 		return true;
 	}

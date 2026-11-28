@@ -31,8 +31,17 @@ class CreditsCommand extends VanillaCommand{
 		}
 
 		IntegrityGuard::verifyCheckpoint();
-		foreach(Credits::commandLines() as $line){
-			$sender->sendMessage(TextFormat::AQUA . $line);
+		$lines = Credits::commandLines();
+		foreach($lines as $idx => $line){
+			if($idx === 0){
+				$sender->sendMessage(TextFormat::AQUA . $line);
+			}elseif(strpos($line, "Open Tester Slot") !== false){
+				$sender->sendMessage(TextFormat::DARK_GRAY . $line);
+			}elseif(strpos($line, "[") !== false){
+				$sender->sendMessage(TextFormat::WHITE . $line);
+			}else{
+				$sender->sendMessage(TextFormat::GRAY . $line);
+			}
 		}
 
 		return true;

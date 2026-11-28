@@ -39,7 +39,7 @@ class StatusCommand extends VanillaCommand{
 		$mUsage = Utils::getMemoryUsage(true);
 
 		$server = $sender->getServer();
-		$sender->sendMessage(TextFormat::GREEN . "---- " . TextFormat::WHITE . "Server status" . TextFormat::GREEN . " ----");
+		$sender->sendMessage(TextFormat::AQUA . "Axiom Server Status");
 
 		$time = (int) (microtime(true) - START_TIME);
 
@@ -66,41 +66,41 @@ class StatusCommand extends VanillaCommand{
 					: "") . "$minutes minutes "
 			: "") . "$seconds seconds";
 
-		$sender->sendMessage(TextFormat::GOLD . "Uptime: " . TextFormat::RED . $uptime);
+		$sender->sendMessage(TextFormat::GRAY . "Uptime: " . TextFormat::WHITE . $uptime);
 
 		$tpsColor = TextFormat::GREEN;
-		if($server->getTicksPerSecond() < 17){
-			$tpsColor = TextFormat::GOLD;
-		}elseif($server->getTicksPerSecond() < 12){
+		if($server->getTicksPerSecond() < 12){
 			$tpsColor = TextFormat::RED;
+		}elseif($server->getTicksPerSecond() < 17){
+			$tpsColor = TextFormat::YELLOW;
 		}
 
-		$sender->sendMessage(TextFormat::GOLD . "Current TPS: {$tpsColor}{$server->getTicksPerSecond()} ({$server->getTickUsage()}%)");
-		$sender->sendMessage(TextFormat::GOLD . "Average TPS: {$tpsColor}{$server->getTicksPerSecondAverage()} ({$server->getTickUsageAverage()}%)");
-		$sender->sendMessage(TextFormat::GOLD . "Online: " . TextFormat::GREEN . count($server->getOnlinePlayers()) . "/" . $server->getMaxPlayers());
+		$sender->sendMessage(TextFormat::GRAY . "Current TPS: {$tpsColor}{$server->getTicksPerSecond()} ({$server->getTickUsage()}%)");
+		$sender->sendMessage(TextFormat::GRAY . "Average TPS: {$tpsColor}{$server->getTicksPerSecondAverage()} ({$server->getTickUsageAverage()}%)");
+		$sender->sendMessage(TextFormat::GRAY . "Online: " . TextFormat::GREEN . count($server->getOnlinePlayers()) . TextFormat::GRAY . "/" . TextFormat::WHITE . $server->getMaxPlayers());
 
-		$sender->sendMessage(TextFormat::GOLD . "Network upload: " . TextFormat::RED . round($server->getNetwork()->getUpload() / 1024, 2) . " kB/s");
-		$sender->sendMessage(TextFormat::GOLD . "Network download: " . TextFormat::RED . round($server->getNetwork()->getDownload() / 1024, 2) . " kB/s");
+		$sender->sendMessage(TextFormat::GRAY . "Network upload: " . TextFormat::WHITE . round($server->getNetwork()->getUpload() / 1024, 2) . " kB/s");
+		$sender->sendMessage(TextFormat::GRAY . "Network download: " . TextFormat::WHITE . round($server->getNetwork()->getDownload() / 1024, 2) . " kB/s");
 
-		$sender->sendMessage(TextFormat::GOLD . "Thread count: " . TextFormat::RED . Utils::getThreadCount());
+		$sender->sendMessage(TextFormat::GRAY . "Thread count: " . TextFormat::WHITE . Utils::getThreadCount());
 
-		$sender->sendMessage(TextFormat::GOLD . "Main thread memory: " . TextFormat::RED . number_format(round(($mUsage[0] / 1024) / 1024, 2), 2) . " MB.");
-		$sender->sendMessage(TextFormat::GOLD . "Total memory: " . TextFormat::RED . number_format(round(($mUsage[1] / 1024) / 1024, 2), 2) . " MB.");
-		$sender->sendMessage(TextFormat::GOLD . "Total virtual memory: " . TextFormat::RED . number_format(round(($mUsage[2] / 1024) / 1024, 2), 2) . " MB.");
-		$sender->sendMessage(TextFormat::GOLD . "Heap memory: " . TextFormat::RED . number_format(round(($rUsage[0] / 1024) / 1024, 2), 2) . " MB.");
-		$sender->sendMessage(TextFormat::GOLD . "Maximum memory (system): " . TextFormat::RED . number_format(round(($mUsage[2] / 1024) / 1024, 2), 2) . " MB.");
+		$sender->sendMessage(TextFormat::GRAY . "Main thread memory: " . TextFormat::WHITE . number_format(round(($mUsage[0] / 1024) / 1024, 2), 2) . " MB");
+		$sender->sendMessage(TextFormat::GRAY . "Total memory: " . TextFormat::WHITE . number_format(round(($mUsage[1] / 1024) / 1024, 2), 2) . " MB");
+		$sender->sendMessage(TextFormat::GRAY . "Total virtual memory: " . TextFormat::WHITE . number_format(round(($mUsage[2] / 1024) / 1024, 2), 2) . " MB");
+		$sender->sendMessage(TextFormat::GRAY . "Heap memory: " . TextFormat::WHITE . number_format(round(($rUsage[0] / 1024) / 1024, 2), 2) . " MB");
+		$sender->sendMessage(TextFormat::GRAY . "Maximum memory (system): " . TextFormat::WHITE . number_format(round(($mUsage[2] / 1024) / 1024, 2), 2) . " MB");
 
 		if($server->getProperty("memory.global-limit") > 0){
-			$sender->sendMessage(TextFormat::GOLD . "Maximum memory (manager): " . TextFormat::RED . number_format(round($server->getProperty("memory.global-limit"), 2), 2) . " MB.");
+			$sender->sendMessage(TextFormat::GRAY . "Maximum memory (manager): " . TextFormat::WHITE . number_format(round($server->getProperty("memory.global-limit"), 2), 2) . " MB");
 		}
 
 		foreach($server->getLevels() as $level){
 			$levelName = $level->getFolderName() !== $level->getName() ? " (" . $level->getName() . ")" : "";
-			$timeColor = $level->getTickRateTime() > 40 ? TextFormat::RED : TextFormat::YELLOW;
-			$sender->sendMessage(TextFormat::GOLD . "World \"{$level->getFolderName()}\"$levelName: " .
-				TextFormat::RED . number_format(count($level->getChunks())) . TextFormat::GREEN . " chunks, " .
-				TextFormat::RED . number_format(count($level->getEntities())) . TextFormat::GREEN . " entities. " .
-				"Time $timeColor" . round($level->getTickRateTime(), 2) . "ms"
+			$timeColor = $level->getTickRateTime() > 40 ? TextFormat::RED : TextFormat::GREEN;
+			$sender->sendMessage(TextFormat::GRAY . "World \"{$level->getFolderName()}\"$levelName: " .
+				TextFormat::WHITE . number_format(count($level->getChunks())) . TextFormat::GRAY . " chunks, " .
+				TextFormat::WHITE . number_format(count($level->getEntities())) . TextFormat::GRAY . " entities, " .
+				"tick {$timeColor}" . round($level->getTickRateTime(), 2) . " ms"
 			);
 		}
 

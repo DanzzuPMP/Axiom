@@ -1235,7 +1235,7 @@ class Server{
 
 			$debugProp = $this->getProperty("network-debug", null);
 			if($debugProp === null){
-				$debugProp = $this->getProperty("network.debug", true);
+				$debugProp = $this->getProperty("network.debug", false);
 			}
 			$debugEnabled = filter_var($debugProp, FILTER_VALIDATE_BOOLEAN);
 			\pocketmine\network\NetworkDebugger::init($this->dataPath, $debugEnabled);
@@ -1358,18 +1358,18 @@ class Server{
 
 			$this->craftingManager = new CraftingManager();
 
-			$this->logger->info("Loading PW10 resource packs...");
+			$this->logger->debug("Loading PW10 resource packs...");
 			$this->pw10ResourcePackManager = new ResourcePackManager($this->getDataPath() . "pw10_packs" . DIRECTORY_SEPARATOR, $this->logger);
 			$this->logger->debug("Successfully loaded " . count($this->pw10ResourcePackManager->getResourceStack()) . " resource packs");
 
-			$this->logger->info("Loading bedrock resource packs...");
+			$this->logger->debug("Loading bedrock resource packs...");
 			$this->bedrockResourcePackManager = new ResourcePackManager($this->getDataPath() . "bedrock_packs" . DIRECTORY_SEPARATOR, $this->logger);
 			$this->logger->debug("Successfully loaded " . count($this->bedrockResourcePackManager->getResourceStack()) . " resource packs");
 
 			$this->bedrockResourcePacksProtocol = (int) $this->getProperty("bedrock-resource-packs-protocol", ProtocolInfo::PROTOCOL_370);
 
 			if($this->autoKillThreadEnabled){
-				$this->logger->info("Loading AutoKillThread...");
+				$this->logger->debug("Loading AutoKillThread...");
 	        	$this->autoKillNotifier = new SleeperNotifier();
 	        	$this->tickSleeper->addNotifier($this->autoKillNotifier, function() : void{
 		        	$this->handleNotifications();

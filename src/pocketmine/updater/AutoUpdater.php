@@ -98,11 +98,10 @@ class AutoUpdater{
 		$logger = $this->server->getLogger();
 
 		$title = $this->server->getName() . ' Auto Updater';
-		$logger->log($logLevel, sprintf('----- %s -----', $title));
+		$logger->log($logLevel, '[' . $title . ']');
 		foreach($lines as $line){
 			$logger->log($logLevel, $line);
 		}
-		$logger->log($logLevel, sprintf('----- %s -----', str_repeat('-', strlen($title))));
 	}
 
 	public function getUpdateInfo(){

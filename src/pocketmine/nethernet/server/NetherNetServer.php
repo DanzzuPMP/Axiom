@@ -92,7 +92,7 @@ final class NetherNetServer implements ServerInterface, SignalingRegistry{
 					unset($this->signaling[$index]);
 					continue;
 				}
-				$this->logger->info("Started " . $signaling->describe());
+				$this->logger->debug("Started " . $signaling->describe());
 			}
 			if($hadSignaling && count($this->signaling) === 0){
 				throw new SignalingException("No signaling transport could be started");
