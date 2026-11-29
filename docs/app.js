@@ -13,12 +13,12 @@
     assets: [
       {
         name: "Axiom.phar",
-        size: 31617827,
+        size: 31619361,
         browser_download_url: `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest/download/Axiom.phar`
       },
       {
         name: "PocketMine-MP.phar",
-        size: 31617827,
+        size: 31619361,
         browser_download_url: `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/latest/download/PocketMine-MP.phar`
       }
     ],
@@ -51,6 +51,7 @@
 
   function renderRelease(rel) {
     const badge = document.getElementById("nav-version-badge");
+    const heroTag = document.getElementById("hero-tag");
     const title = document.getElementById("rel-title");
     const dateEl = document.getElementById("rel-date");
     const assetsEl = document.getElementById("rel-assets");
@@ -59,6 +60,7 @@
 
     const tag = rel.tag_name || "AV1.1.8-1";
     if (badge) badge.textContent = tag;
+    if (heroTag) heroTag.textContent = tag;
     if (title) title.textContent = tag;
     if (dateEl) {
       const d = rel.published_at ? new Date(rel.published_at).toLocaleDateString("en-US", {
@@ -69,14 +71,14 @@
 
     if (assetsEl && Array.isArray(rel.assets) && rel.assets.length > 0) {
       assetsEl.innerHTML = rel.assets.map((a, i) => {
-        const cls = i === 0 ? "btn btn-primary" : "btn btn-secondary";
+        const cls = i === 0 ? "swiss-btn swiss-btn-primary" : "swiss-btn swiss-btn-outline";
         const sz = formatSize(a.size);
         return `<a class="${cls}" href="${escapeHtml(a.browser_download_url)}" target="_blank" rel="noopener">${escapeHtml(a.name)}${sz ? ` (${sz})` : ""}</a>`;
       }).join("");
     }
 
     const sha = rel.sha256 || extractSha(rel.body || "");
-    if (shaEl) shaEl.textContent = sha || "Check release notes on GitHub";
+    if (shaEl) shaEl.textContent = sha || "See release notes";
     if (copyBtn) copyBtn.setAttribute("data-copy", sha);
   }
 
@@ -89,12 +91,12 @@
       const dateStr = rel.published_at ? rel.published_at.slice(0, 10) : "";
       const rawLines = (rel.body || "").split("\n")
         .map(l => l.trim())
-        .filter(l => l.startsWith("- "))
+        .filter(l => l.startsWith("- ") && !l.includes("SHA-256:"))
         .slice(0, 12);
       const listHtml = rawLines.length
         ? `<ul>${rawLines.map(l => `<li>${escapeHtml(l.slice(2).replace(/`/g, ""))}</li>`).join("")}</ul>`
-        : `<p class="muted">See full notes on <a href="${escapeHtml(rel.html_url)}" target="_blank" rel="noopener">GitHub Releases</a>.</p>`;
-      return `<details class="changelog-item"${idx === 0 ? " open" : ""}>
+        : `<p class="muted-copy">See full notes on <a href="${escapeHtml(rel.html_url)}" target="_blank" rel="noopener">GitHub Releases</a>.</p>`;
+      return `<details class="swiss-details"${idx === 0 ? " open" : ""}>
         <summary>${tag}${dateStr ? ` (${escapeHtml(dateStr)})` : ""}</summary>
         ${listHtml}
       </details>`;
@@ -110,9 +112,9 @@
     host.innerHTML = sections.map((sec, idx) => {
       const lines = sec.split("\n");
       const heading = escapeHtml(lines[0].replace(/^##\s*/, "").trim());
-      const bullets = lines.filter(l => l.trim().startsWith("- ") && !l.includes("SHA-256:"));
+      const bullets = lines.filter(l => l.trim().startsWith("- ") && !l.includes("SHA-256:") && !l.includes("Axiom.phar"));
       const items = bullets.slice(0, 12).map(b => `<li>${escapeHtml(b.trim().slice(2).replace(/`/g, ""))}</li>`).join("");
-      return `<details class="changelog-item"${idx === 0 ? " open" : ""}>
+      return `<details class="swiss-details"${idx === 0 ? " open" : ""}>
         <summary>${heading}</summary>
         ${items ? `<ul>${items}</ul>` : ""}
       </details>`;
@@ -124,11 +126,11 @@
     if (!grid || !data) return;
 
     const proj = data.project || { name: "Axiom", website: "axiommc.bond", discord: "danzupmp" };
-    const cards = [
-      `<div class="mini-card">
-        <div class="eyebrow">Core Project</div>
-        <h3>${escapeHtml(proj.name || "Axiom")}</h3>
-        <p>Website: <a href="https://${escapeHtml(proj.website || "axiommc.bond")}" target="_blank" rel="noopener">${escapeHtml(proj.website || "axiommc.bond")}</a><br>Discord: <code>${escapeHtml(proj.discord || "danzupmp")}</code></p>
+    const rows = [
+      `<div class="credit-row">
+        <div class="pillar-num">CORE</div>
+        <div class="pillar-title">${escapeHtml(proj.name || "Axiom")}</div>
+        <div class="pillar-desc"><a href="https://${escapeHtml(proj.website || "axiommc.bond")}" target="_blank" rel="noopener">${escapeHtml(proj.website || "axiommc.bond")}</a> &middot; Discord: <code>${escapeHtml(proj.discord || "danzupmp")}</code></div>
       </div>`
     ];
 
@@ -138,21 +140,15 @@
         const sub = t.url
           ? `<a href="${escapeHtml(t.url)}" target="_blank" rel="noopener">${escapeHtml(t.platform || "")}: ${escapeHtml(t.handle || t.name)}</a>`
           : `${escapeHtml(t.platform || "")} ${escapeHtml(t.handle || "")}`;
-        cards.push(`<div class="mini-card">
-          <div class="eyebrow">Tester Slot #${escapeHtml(t.slot)}</div>
-          <h3>${escapeHtml(t.name)}</h3>
-          <p>${sub}</p>
-        </div>`);
-      } else if (t) {
-        cards.push(`<div class="mini-card">
-          <div class="eyebrow">Tester Slot #${escapeHtml(t.slot)}</div>
-          <h3>Open Slot</h3>
-          <p class="muted">Reserved for community cross-play testers.</p>
+        rows.push(`<div class="credit-row">
+          <div class="pillar-num">T / 0${escapeHtml(t.slot)}</div>
+          <div class="pillar-title">${escapeHtml(t.name)}</div>
+          <div class="pillar-desc">${sub}</div>
         </div>`);
       }
     });
 
-    grid.innerHTML = cards.join("");
+    grid.innerHTML = rows.join("");
   }
 
   async function syncData() {
@@ -191,22 +187,10 @@
       } catch (_) {}
     }
 
-    setStatus(releaseLoaded ? "Synced with GitHub" : (creditsLoaded ? "Loaded repo snapshot" : "Offline snapshot"));
+    setStatus(releaseLoaded ? "Live GitHub API" : (creditsLoaded ? "Repo snapshot" : "Local fallback"));
   }
 
   function setupUi() {
-    const themeBtn = document.getElementById("theme-toggle");
-    const savedTheme = localStorage.getItem("axiom-docs-theme") || "dark";
-    document.documentElement.setAttribute("data-theme", savedTheme);
-
-    if (themeBtn) {
-      themeBtn.addEventListener("click", () => {
-        const cur = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
-        document.documentElement.setAttribute("data-theme", cur);
-        localStorage.setItem("axiom-docs-theme", cur);
-      });
-    }
-
     const menuBtn = document.getElementById("menu-toggle");
     const sidebar = document.getElementById("sidebar");
     if (menuBtn && sidebar) {
@@ -217,7 +201,7 @@
     }
 
     const searchInput = document.getElementById("doc-search");
-    const sections = Array.from(document.querySelectorAll(".doc-section"));
+    const sections = Array.from(document.querySelectorAll(".swiss-section"));
     if (searchInput) {
       searchInput.addEventListener("input", () => {
         const q = searchInput.value.trim().toLowerCase();

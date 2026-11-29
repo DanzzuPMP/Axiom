@@ -1,20 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 420" fill="none">
-  <defs>
-    <linearGradient id="ax-white" x1="120" y1="70" x2="290" y2="300" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#F8FAFC"/>
-      <stop offset="100%" stop-color="#D7DFE9"/>
-    </linearGradient>
-    <linearGradient id="ax-blue" x1="210" y1="205" x2="390" y2="280" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#6EA3F2"/>
-      <stop offset="100%" stop-color="#4A7ED4"/>
-    </linearGradient>
-  </defs>
-  <!-- Left & Apex slanted A structure -->
-  <path d="M236 58H294L340 144H274L265 126L182 266H118L236 58Z" fill="url(#ax-white)"/>
-  <!-- Lower right blue angular crossbar & foot -->
-  <path d="M242 184H360L402 266H332L313 230H216L242 184Z" fill="url(#ax-blue)"/>
+  <!-- Left & Apex slanted A structure (Swiss Charcoal) -->
+  <path d="M236 58H294L340 144H274L265 126L182 266H118L236 58Z" fill="#1A1A1A"/>
+  <!-- Lower right angular crossbar & foot (Axiom Swiss Blue) -->
+  <path d="M242 184H360L402 266H332L313 230H216L242 184Z" fill="#0033A0"/>
   <!-- Geometric AXIOM wordmark -->
-  <g fill="url(#ax-white)">
+  <g fill="#1A1A1A">
     <!-- A -->
     <path d="M88 358L114 308H129L155 358H141L135 346H108L102 358H88ZM113 336H130L121.5 319L113 336Z"/>
     <!-- X -->

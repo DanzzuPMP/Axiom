@@ -1,337 +1,419 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Axiom Docs - Cross-Edition Minecraft Server</title>
-  <meta name="description" content="Official documentation, setup guide, configuration reference, and downloads for Axiom cross-edition Minecraft server.">
+  <title>Axiom — Cross-Edition Server Documentation</title>
+  <meta name="description" content="Official technical documentation, installation guide, configuration reference, and verified builds for Axiom.">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand-group">
-        <button id="menu-toggle" class="icon-btn mobile-only" aria-label="Toggle navigation">&#9776;</button>
-        <a href="#overview" class="brand-link">
-          <img src="assets/axiom-logo.svg" alt="Axiom" class="brand-logo">
-          <span class="brand-meta">
-            <span class="brand-name">Axiom</span>
-            <span class="brand-sub">Docs</span>
-          </span>
+  <header class="masthead">
+    <div class="container masthead-grid">
+      <div class="masthead-brand">
+        <button id="menu-toggle" class="menu-btn" aria-label="Toggle index">Index</button>
+        <a href="#overview" class="logo-lockup">
+          <img src="assets/axiom-logo.svg" alt="Axiom" class="logo-svg">
         </a>
-        <span id="nav-version-badge" class="version-pill">AV1.1.8-1</span>
       </div>
 
-      <div class="topbar-actions">
-        <div class="search-wrap">
-          <input id="doc-search" type="search" placeholder="Filter docs..." aria-label="Filter documentation">
-        </div>
-        <button id="theme-toggle" class="icon-btn" title="Toggle light/dark theme" aria-label="Toggle theme">Theme</button>
-        <a href="https://github.com/DanzzuPMP/Axiom/releases" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Releases</a>
+      <nav class="masthead-nav" aria-label="Primary sections">
+        <a href="#overview">Overview</a>
+        <a href="#installation">Install</a>
+        <a href="#configuration">Config</a>
+        <a href="#commands">Commands</a>
+        <a href="#downloads">Downloads</a>
+        <a href="#credits">Credits</a>
+      </nav>
+
+      <div class="masthead-actions">
+        <input id="doc-search" type="search" class="swiss-input" placeholder="Filter index..." aria-label="Filter documentation">
+        <span id="nav-version-badge" class="spec-tag">AV1.1.8-1</span>
+        <a href="https://github.com/DanzzuPMP/Axiom/releases" target="_blank" rel="noopener" class="swiss-btn swiss-btn-primary">Releases</a>
       </div>
     </div>
   </header>
 
-  <div class="layout">
-    <aside id="sidebar" class="sidebar" aria-label="Documentation Navigation">
-      <nav class="nav-group">
-        <div class="nav-label">Getting Started</div>
-        <a href="#overview" class="nav-link active">Overview</a>
-        <a href="#editions" class="nav-link">Supported Editions</a>
-        <a href="#installation" class="nav-link">Installation &amp; Setup</a>
-      </nav>
-      <nav class="nav-group">
-        <div class="nav-label">Reference</div>
-        <a href="#configuration" class="nav-link">Configuration</a>
-        <a href="#commands" class="nav-link">Commands &amp; Permissions</a>
-        <a href="#limitations" class="nav-link">Compatibility Notes</a>
-      </nav>
-      <nav class="nav-group">
-        <div class="nav-label">Distribution</div>
-        <a href="#downloads" class="nav-link">Downloads &amp; Checksums</a>
-        <a href="#changelog" class="nav-link">Changelog</a>
-        <a href="#credits" class="nav-link">Credits &amp; Testers</a>
-      </nav>
+  <main class="container page-grid">
+    <!-- Left Index Rail (3 cols) -->
+    <aside id="sidebar" class="index-rail" aria-label="Documentation Index">
+      <div class="rail-sticky">
+        <div class="rail-title">Specification Index</div>
+        <ol class="rail-list">
+          <li><a href="#overview" class="nav-link active"><span>00</span> Overview</a></li>
+          <li><a href="#editions" class="nav-link"><span>01</span> Supported Editions</a></li>
+          <li><a href="#installation" class="nav-link"><span>02</span> Installation &amp; Setup</a></li>
+          <li><a href="#configuration" class="nav-link"><span>03</span> Configuration</a></li>
+          <li><a href="#commands" class="nav-link"><span>04</span> Commands</a></li>
+          <li><a href="#limitations" class="nav-link"><span>05</span> Compatibility Notes</a></li>
+          <li><a href="#downloads" class="nav-link"><span>06</span> Downloads &amp; Releases</a></li>
+          <li><a href="#changelog" class="nav-link"><span>07</span> Changelog</a></li>
+          <li><a href="#credits" class="nav-link"><span>08</span> Credits &amp; Testers</a></li>
+        </ol>
+        <div class="rail-foot">
+          <div class="meta-label">Repository Sync</div>
+          <div id="repo-sync-status" class="meta-value">Syncing GitHub...</div>
+        </div>
+      </div>
     </aside>
 
-    <main class="content">
-      <section id="overview" class="doc-section hero-card">
-        <div class="hero-grid">
-          <div>
-            <div class="eyebrow">Cross-Edition Server Engine</div>
-            <h1>One world for classic Bedrock, modern Bedrock, and Java Edition.</h1>
+    <!-- Main Swiss Content Column (9 cols) -->
+    <div class="main-col">
+      <!-- 00 Hero -->
+      <section id="overview" class="swiss-section hero-block">
+        <div class="hero-split">
+          <div class="hero-copy">
+            <div class="kicker">Cross-Edition Minecraft Server Core</div>
+            <h1>One world across classic Bedrock, modern Bedrock, and Java.</h1>
             <p class="lead">
-              Axiom lets players connect from classic Bedrock (`0.15.10`), modern Bedrock releases, and Minecraft: Java Edition directly to a single server process without external translation proxies.
+              Axiom runs RakNet, NetherNet WebRTC, and Java Edition inside a single PHP ZTS server archive—keeping combat rules, items, and world state consistent without external proxies.
             </p>
-            <div class="hero-buttons">
-              <a href="#downloads" class="btn btn-primary">Download Latest Build</a>
-              <a href="#installation" class="btn btn-secondary">Setup Guide</a>
-              <a href="https://github.com/DanzzuPMP/Axiom/issues" target="_blank" rel="noopener" class="btn btn-ghost">Report Issue</a>
+            <div class="action-row">
+              <a href="#downloads" class="swiss-btn swiss-btn-primary">Download Latest PHAR</a>
+              <a href="#installation" class="swiss-btn swiss-btn-outline">Setup Guide</a>
+              <a href="https://github.com/DanzzuPMP/Axiom/issues" target="_blank" rel="noopener" class="swiss-btn swiss-btn-ghost">Issue Tracker</a>
             </div>
           </div>
-          <div class="hero-logo-box">
-            <img src="assets/axiom-logo.svg" alt="Axiom Logo" class="hero-svg">
-          </div>
-        </div>
 
-        <div class="feature-grid">
-          <div class="mini-card">
-            <h3>No Proxy Required</h3>
-            <p>RakNet, NetherNet (WebRTC), and Java Edition run inside one server process on shared or dedicated ports.</p>
-          </div>
-          <div class="mini-card">
-            <h3>Consistent Gameplay Rules</h3>
-            <p>Combat knockback, consumables, projectiles, and item allowlists stay aligned to classic survival balance.</p>
-          </div>
-          <div class="mini-card">
-            <h3>Single-Archive Deploy</h3>
-            <p>Ship and run the server directly from <code>Axiom.phar</code> or <code>PocketMine-MP.phar</code>.</p>
-          </div>
-        </div>
-      </section>
-
-      <section id="editions" class="doc-section">
-        <h2>Supported Editions</h2>
-        <p>Support is structured so older and newer clients share compatible world state, entities, containers, and combat rules.</p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Edition</th>
-                <th>Range</th>
-                <th>Transport</th>
-                <th>Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>Bedrock (Classic)</td>
-                <td><code>0.15.10</code></td>
-                <td>RakNet (UDP)</td>
-                <td><span class="badge ok">Supported</span></td>
-              </tr>
-              <tr>
-                <td>Bedrock (Intermediate)</td>
-                <td><code>0.16.x</code> - <code>1.21.x</code></td>
-                <td>RakNet (UDP)</td>
-                <td><span class="badge warn">Expanding</span></td>
-              </tr>
-              <tr>
-                <td>Bedrock (Modern)</td>
-                <td><code>1.26.x+</code></td>
-                <td>NetherNet (WebRTC + HTTP Signaling)</td>
-                <td><span class="badge ok">Supported</span></td>
-              </tr>
-              <tr>
-                <td>Java Edition</td>
-                <td><code>1.21.4</code>+</td>
-                <td>TCP (Shared or Dedicated Port)</td>
-                <td><span class="badge info">Preview</span></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section id="installation" class="doc-section">
-        <h2>Installation &amp; Setup</h2>
-        <h3>Requirements</h3>
-        <ul class="clean-list">
-          <li><strong>PHP 8.2+</strong> (64-bit ZTS CLI build with standard server extensions).</li>
-          <li><strong>Linux / Windows / Hosting Panel</strong> with UDP port access for Bedrock and TCP port access for Java Edition &amp; NetherNet HTTP signaling.</li>
-        </ul>
-
-        <details class="accordion">
-          <summary>Required PHP extensions checklist</summary>
-          <p class="muted">
-            <code>chunkutils2</code>, <code>bcmath</code>, <code>curl</code>, <code>ctype</code>, <code>crypto</code>, <code>gmp</code>, <code>igbinary</code>, <code>json</code>, <code>leveldb</code>, <code>libdeflate</code>, <code>mbstring</code>, <code>morton</code>, <code>openssl</code>, <code>pmmpthread</code>, <code>sockets</code>, <code>sqlite3</code>, <code>xxhash</code>, <code>yaml</code>, <code>zip</code>, <code>zlib</code> (plus <code>ext-webrtc</code> for modern Bedrock NetherNet WebRTC sessions).
-          </p>
-        </details>
-
-        <h3>Quick Setup Steps</h3>
-        <ol class="steps-list">
-          <li>Download <code>Axiom.phar</code> (or <code>PocketMine-MP.phar</code>) from the <a href="#downloads">Downloads</a> section below.</li>
-          <li>Place the <code>.phar</code> file inside a clean server directory alongside your PHP ZTS runtime.</li>
-          <li>Launch the server and complete the initial setup wizard:</li>
-        </ol>
-
-        <div class="code-box">
-          <div class="code-head">
-            <span>bash</span>
-            <button class="copy-btn" data-copy="php Axiom.phar">Copy</button>
-          </div>
-          <pre><code>php Axiom.phar</code></pre>
-        </div>
-
-        <p class="muted">When newer Axiom releases are published, interactive server launches notify you on startup and let you confirm updating directly or continuing on your current build.</p>
-      </section>
-
-      <section id="configuration" class="doc-section">
-        <h2>Configuration</h2>
-        <p>Key cross-edition properties live in <code>server.properties</code> and <code>pocketmine.yml</code> generated on first boot.</p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Property</th>
-                <th>Default</th>
-                <th>Purpose</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>server-port</code></td>
-                <td><code>19132</code></td>
-                <td>Primary UDP port for Bedrock RakNet and shared TCP signaling/Java listener.</td>
-              </tr>
-              <tr>
-                <td><code>transport</code></td>
-                <td><code>both</code></td>
-                <td>Selects Bedrock transports: <code>both</code>, <code>raknet</code>, or <code>nethernet</code>.</td>
-              </tr>
-              <tr>
-                <td><code>enable-java</code> / <code>java-enabled</code></td>
-                <td><code>on</code></td>
-                <td>Enables built-in Java Edition support without an external proxy.</td>
-              </tr>
-              <tr>
-                <td><code>java-port</code></td>
-                <td><code>25565</code> / optional</td>
-                <td>Optional dedicated TCP port for Java Edition alongside shared-port detection.</td>
-              </tr>
-              <tr>
-                <td><code>java-online-mode</code></td>
-                <td><code>off</code></td>
-                <td>Enables or disables Mojang session verification for Java clients.</td>
-              </tr>
-              <tr>
-                <td><code>xbox-auth</code></td>
-                <td><code>on</code></td>
-                <td>Enforces Xbox Live verification for supported Bedrock clients.</td>
-              </tr>
-              <tr>
-                <td><code>network.debug</code></td>
-                <td><code>false</code></td>
-                <td>Writes packet trace logs to <code>logs/debug/</code> when troubleshooting (can also be toggled via <code>/netdebug</code>).</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section id="commands" class="doc-section">
-        <h2>Commands &amp; Permissions</h2>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Command</th>
-                <th>Permission</th>
-                <th>Description</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><code>/help [page|command]</code></td>
-                <td><code>pocketmine.command.help</code></td>
-                <td>Displays available commands or detailed usage and aliases for a specific command.</td>
-              </tr>
-              <tr>
-                <td><code>/version [plugin]</code></td>
-                <td><code>pocketmine.command.version</code></td>
-                <td>Displays engine version, supported editions, active protocol targets, and runtime info.</td>
-              </tr>
-              <tr>
-                <td><code>/credits</code></td>
-                <td><code>pocketmine.command.version</code></td>
-                <td>Displays project credits and active tester credits.</td>
-              </tr>
-              <tr>
-                <td><code>/status</code></td>
-                <td><code>pocketmine.command.status</code></td>
-                <td>Shows uptime, TPS, player count, network throughput, memory usage, and world tick times.</td>
-              </tr>
-              <tr>
-                <td><code>/list</code></td>
-                <td><code>pocketmine.command.list</code></td>
-                <td>Lists connected players across all editions.</td>
-              </tr>
-              <tr>
-                <td><code>/give &lt;player&gt; &lt;item&gt;</code></td>
-                <td><code>pocketmine.command.give</code></td>
-                <td>Grants classic-compatible items and enforces edition item rules.</td>
-              </tr>
-              <tr>
-                <td><code>/netdebug [on|off]</code></td>
-                <td><code>pocketmine.command.op</code></td>
-                <td>Toggles live network packet debug logging for diagnostics.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section id="limitations" class="doc-section">
-        <h2>Compatibility Notes</h2>
-        <ul class="clean-list">
-          <li>Java Edition clients render their own creative item tabs client-side, so newer icons still appear in the UI; picking, placing, or dropping unsupported items is blocked and cleared server-side.</li>
-          <li>Offhand usage is intentionally disabled for Java players to preserve combat and inventory balance with classic Bedrock.</li>
-          <li>Classic <code>0.15.10</code> clients cannot hear remote block placements by other players because that protocol lacks remote world sound events.</li>
-          <li>Intermediate Bedrock versions and Mojang online-mode authentication remain under active cross-play testing.</li>
-        </ul>
-      </section>
-
-      <section id="downloads" class="doc-section">
-        <div class="section-head">
-          <h2>Downloads &amp; Releases</h2>
-          <span id="repo-sync-status" class="sync-badge">Syncing repository...</span>
-        </div>
-        <p>Live release metadata and checksums are pulled directly from the <a href="https://github.com/DanzzuPMP/Axiom/releases" target="_blank" rel="noopener">DanzzuPMP/Axiom</a> repository.</p>
-
-        <div id="latest-release-box" class="release-card">
-          <div class="release-top">
-            <div>
-              <div class="eyebrow">Latest Release</div>
-              <h3 id="rel-title">AV1.1.8-1</h3>
-              <p id="rel-date" class="muted">Loading release metadata...</p>
+          <div class="hero-spec-panel">
+            <div class="spec-panel-head">
+              <img src="assets/axiom-logo.svg" alt="Axiom" class="panel-logo">
             </div>
-            <div class="release-actions" id="rel-assets">
-              <a href="https://github.com/DanzzuPMP/Axiom/releases/latest" target="_blank" rel="noopener" class="btn btn-primary">Download on GitHub</a>
+            <dl class="spec-dl">
+              <div><dt>Release</dt><dd id="hero-tag">AV1.1.8-1</dd></div>
+              <div><dt>Bedrock</dt><dd>0.15.10 – 1.26.x</dd></div>
+              <div><dt>Java</dt><dd>1.21.4 (Preview)</dd></div>
+              <div><dt>Runtime</dt><dd>PHP 8.2+ ZTS</dd></div>
+              <div><dt>License</dt><dd>LGPL-3.0</dd></div>
+            </dl>
+          </div>
+        </div>
+
+        <!-- Asymmetric Architectural Pillars (Zig-Zag / 4-8 Split, never 3 equal cards) -->
+        <div class="pillars-list">
+          <div class="pillar-row">
+            <div class="pillar-num">A / 01</div>
+            <div class="pillar-title">Direct Multi-Protocol Runtime</div>
+            <div class="pillar-desc">Accepts classic RakNet UDP, modern NetherNet HTTP/WebRTC signaling, and Java TCP connections directly inside one server process.</div>
+          </div>
+          <div class="pillar-row">
+            <div class="pillar-num">A / 02</div>
+            <div class="pillar-title">Unified Classic Ruleset</div>
+            <div class="pillar-desc">Knockback, consumables, projectiles, offhand locking, and creative item allowlists enforce consistent balance across client generations.</div>
+          </div>
+          <div class="pillar-row">
+            <div class="pillar-num">A / 03</div>
+            <div class="pillar-title">Single-File Deployment</div>
+            <div class="pillar-desc">Compiled into <code>Axiom.phar</code> or <code>PocketMine-MP.phar</code> with startup update verification and verifiable SHA-256 release digests.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 01 Supported Editions -->
+      <section id="editions" class="swiss-section">
+        <div class="section-grid">
+          <div class="section-meta">
+            <div class="section-num">01</div>
+            <h2>Supported Editions</h2>
+            <p class="section-note">Protocol support matrix across classic, intermediate, and modern clients.</p>
+          </div>
+          <div class="section-body">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Edition</th>
+                    <th>Versions</th>
+                    <th>Transport</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>Bedrock Classic</td>
+                    <td><code>0.15.10</code></td>
+                    <td>RakNet UDP</td>
+                    <td><span class="state state-ok">Supported</span></td>
+                  </tr>
+                  <tr>
+                    <td>Bedrock Intermediate</td>
+                    <td><code>0.16.x</code> – <code>1.21.x</code></td>
+                    <td>RakNet UDP</td>
+                    <td><span class="state state-warn">Partial</span></td>
+                  </tr>
+                  <tr>
+                    <td>Bedrock Modern</td>
+                    <td><code>1.26.x+</code></td>
+                    <td>NetherNet WebRTC + HTTP</td>
+                    <td><span class="state state-ok">Supported</span></td>
+                  </tr>
+                  <tr>
+                    <td>Java Edition</td>
+                    <td><code>1.21.4</code>+</td>
+                    <td>TCP (Shared / Dedicated)</td>
+                    <td><span class="state state-blue">Preview</span></td>
+                  </tr>
+                </tbody>
+              </table>
             </div>
           </div>
-          <div class="checksum-row">
-            <span class="muted">SHA-256:</span>
-            <code id="rel-sha256">Pending sync...</code>
-            <button id="copy-sha-btn" class="copy-btn" data-copy="">Copy</button>
+        </div>
+      </section>
+
+      <!-- 02 Installation & Setup -->
+      <section id="installation" class="swiss-section">
+        <div class="section-grid">
+          <div class="section-meta">
+            <div class="section-num">02</div>
+            <h2>Installation &amp; Setup</h2>
+            <p class="section-note">Deploy a clean server instance in three steps.</p>
+          </div>
+          <div class="section-body">
+            <h3>Runtime Requirements</h3>
+            <ul class="swiss-list">
+              <li><strong>PHP 8.2 or newer</strong> (64-bit ZTS CLI runtime).</li>
+              <li>UDP open on Bedrock game port plus TCP open on shared/Java &amp; signaling ports.</li>
+            </ul>
+
+            <details class="swiss-details">
+              <summary>Required PHP Extensions</summary>
+              <p class="mono-block">chunkutils2, bcmath, curl, ctype, crypto, gmp, igbinary, json, leveldb, libdeflate, mbstring, morton, openssl, pmmpthread, sockets, sqlite3, xxhash, yaml, zip, zlib (plus ext-webrtc for modern NetherNet sessions)</p>
+            </details>
+
+            <h3>Launch Sequence</h3>
+            <ol class="swiss-steps">
+              <li>Download <code>Axiom.phar</code> (or <code>PocketMine-MP.phar</code>) from <a href="#downloads">Section 06</a>.</li>
+              <li>Place the archive inside a dedicated server folder alongside your PHP ZTS binary.</li>
+              <li>Start the server and follow the initial console prompts:</li>
+            </ol>
+
+            <div class="code-frame">
+              <div class="code-bar">
+                <span>SHELL</span>
+                <button class="copy-btn" data-copy="php Axiom.phar">Copy</button>
+              </div>
+              <pre><code>php Axiom.phar</code></pre>
+            </div>
+
+            <p class="muted-copy">On interactive startups, Axiom checks once on launch for newer GitHub Releases and asks whether to update before booting the world.</p>
           </div>
         </div>
       </section>
 
-      <section id="changelog" class="doc-section">
-        <h2>Changelog</h2>
-        <p class="muted">Recent releases fetched from repository history and <code>CHANGELOG.md</code>.</p>
-        <div id="changelog-list" class="changelog-stack">
-          <div class="mini-card">Loading changelog...</div>
-        </div>
-      </section>
-
-      <section id="credits" class="doc-section">
-        <h2>Credits &amp; Testers</h2>
-        <div class="credits-grid" id="credits-grid">
-          <div class="mini-card">
-            <div class="eyebrow">Project</div>
-            <h3>Axiom</h3>
-            <p class="muted">Website: <a href="https://axiommc.bond" target="_blank" rel="noopener">axiommc.bond</a><br>Discord: <code>danzupmp</code></p>
+      <!-- 03 Configuration -->
+      <section id="configuration" class="swiss-section">
+        <div class="section-grid">
+          <div class="section-meta">
+            <div class="section-num">03</div>
+            <h2>Configuration</h2>
+            <p class="section-note">Core networking and cross-play keys in <code>server.properties</code> and <code>pocketmine.yml</code>.</p>
+          </div>
+          <div class="section-body">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Key</th>
+                    <th>Default</th>
+                    <th>Behavior</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>server-port</code></td>
+                    <td><code>19132</code></td>
+                    <td>UDP Bedrock port and shared TCP port for HTTP signaling and Java handoff.</td>
+                  </tr>
+                  <tr>
+                    <td><code>transport</code></td>
+                    <td><code>both</code></td>
+                    <td>Bedrock listener selection: <code>both</code>, <code>raknet</code>, or <code>nethernet</code>.</td>
+                  </tr>
+                  <tr>
+                    <td><code>enable-java</code></td>
+                    <td><code>on</code></td>
+                    <td>Enables native Java Edition connections without a proxy.</td>
+                  </tr>
+                  <tr>
+                    <td><code>java-port</code></td>
+                    <td><code>25565</code></td>
+                    <td>Optional dedicated TCP port for Java Edition alongside shared-port support.</td>
+                  </tr>
+                  <tr>
+                    <td><code>java-online-mode</code></td>
+                    <td><code>off</code></td>
+                    <td>Toggles Mojang session authentication for incoming Java clients.</td>
+                  </tr>
+                  <tr>
+                    <td><code>xbox-auth</code></td>
+                    <td><code>on</code></td>
+                    <td>Requires Xbox Live authentication on supported Bedrock clients.</td>
+                  </tr>
+                  <tr>
+                    <td><code>network.debug</code></td>
+                    <td><code>false</code></td>
+                    <td>Records diagnostic packet traces under <code>logs/debug/</code> (runtime toggle: <code>/netdebug</code>).</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </section>
 
-      <footer class="footer">
-        <p>Axiom Documentation &middot; <a href="https://axiommc.bond" target="_blank" rel="noopener">axiommc.bond</a> &middot; Core runtime derived from PocketMine-MP (LGPL-3.0)</p>
+      <!-- 04 Commands -->
+      <section id="commands" class="swiss-section">
+        <div class="section-grid">
+          <div class="section-meta">
+            <div class="section-num">04</div>
+            <h2>Commands</h2>
+            <p class="section-note">Built-in server and operator commands.</p>
+          </div>
+          <div class="section-body">
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Command</th>
+                    <th>Permission</th>
+                    <th>Summary</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td><code>/help [page|cmd]</code></td>
+                    <td><code>pocketmine.command.help</code></td>
+                    <td>Lists server commands or prints description, usage, and aliases.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/version [plugin]</code></td>
+                    <td><code>pocketmine.command.version</code></td>
+                    <td>Displays engine version, supported editions, protocol bounds, and PHP runtime.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/credits</code></td>
+                    <td><code>pocketmine.command.version</code></td>
+                    <td>Displays Axiom project links and synced tester credits.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/status</code></td>
+                    <td><code>pocketmine.command.status</code></td>
+                    <td>Reports uptime, TPS, player count, network rate, memory, and world tick cost.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/list</code></td>
+                    <td><code>pocketmine.command.list</code></td>
+                    <td>Shows online players across Bedrock and Java sessions.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/give &lt;player&gt; &lt;item&gt;</code></td>
+                    <td><code>pocketmine.command.give</code></td>
+                    <td>Grants allowed items while enforcing classic <code>0.15.10</code> compatibility checks.</td>
+                  </tr>
+                  <tr>
+                    <td><code>/netdebug [on|off]</code></td>
+                    <td><code>pocketmine.command.op</code></td>
+                    <td>Enables or disables live network packet logging.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 05 Compatibility Notes -->
+      <section id="limitations" class="swiss-section">
+        <div class="section-grid">
+          <div class="section-meta">
+            <div class="section-num">05</div>
+            <h2>Compatibility Notes</h2>
+            <p class="section-note">Known client and protocol boundaries.</p>
+          </div>
+          <div class="section-body">
+            <ul class="swiss-list">
+              <li>Java Edition draws its creative menu client-side, so modern item icons remain visible in the picker; selecting, placing, or dropping unsupported items is blocked and cleared by the server.</li>
+              <li>Java offhand slots are disabled server-side so combat and inventory parity match classic Bedrock <code>0.15.10</code>.</li>
+              <li>Classic <code>0.15.10</code> clients cannot hear remote block placements by other players because that protocol lacks remote world sound events.</li>
+              <li>Intermediate Bedrock builds (<code>0.16.x</code> – <code>1.21.x</code>) and Mojang Java online-mode auth remain under active cross-play validation.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- 06 Downloads & Releases -->
+      <section id="downloads" class="swiss-section">
+        <div class="section-grid">
+          <div class="section-meta">
+            <div class="section-num">06</div>
+            <h2>Downloads &amp; Releases</h2>
+            <p class="section-note">Direct release assets and SHA-256 verification pulled from GitHub.</p>
+          </div>
+          <div class="section-body">
+            <div class="release-box">
+              <div class="release-header">
+                <div>
+                  <div class="kicker">Latest Build</div>
+                  <h3 id="rel-title">AV1.1.8-1</h3>
+                  <div id="rel-date" class="muted-copy">Syncing release metadata...</div>
+                </div>
+                <div id="rel-assets" class="action-row">
+                  <a href="https://github.com/DanzzuPMP/Axiom/releases/latest" target="_blank" rel="noopener" class="swiss-btn swiss-btn-primary">Open GitHub Releases</a>
+                </div>
+              </div>
+              <div class="sha-bar">
+                <span class="meta-label">SHA-256</span>
+                <code id="rel-sha256">881bac447d9ca4e2b768120c4a9a6515f83fe55d2a88b39f20886c9f2a90af3d</code>
+                <button id="copy-sha-btn" class="copy-btn" data-copy="881bac447d9ca4e2b768120c4a9a6515f83fe55d2a88b39f20886c9f2a90af3d">Copy</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 07 Changelog -->
+      <section id="changelog" class="swiss-section">
+        <div class="section-grid">
+          <div class="section-meta">
+            <div class="section-num">07</div>
+            <h2>Changelog</h2>
+            <p class="section-note">Release history synced from repository tags and <code>CHANGELOG.md</code>.</p>
+          </div>
+          <div class="section-body">
+            <div id="changelog-list" class="changelog-stack">
+              <div class="swiss-details">Loading changelog...</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 08 Credits & Testers -->
+      <section id="credits" class="swiss-section">
+        <div class="section-grid">
+          <div class="section-meta">
+            <div class="section-num">08</div>
+            <h2>Credits &amp; Testers</h2>
+            <p class="section-note">Live contributor roster loaded from <code>docs/data/credits.json</code>.</p>
+          </div>
+          <div class="section-body">
+            <div id="credits-grid" class="credits-list">
+              <div class="credit-row">
+                <div class="pillar-num">PROJECT</div>
+                <div class="pillar-title">Axiom</div>
+                <div class="pillar-desc"><a href="https://axiommc.bond" target="_blank" rel="noopener">axiommc.bond</a> &middot; Discord: <code>danzupmp</code></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <footer class="swiss-footer">
+        <div>Axiom Documentation &middot; <a href="https://axiommc.bond" target="_blank" rel="noopener">axiommc.bond</a></div>
+        <div>Core runtime derived from PocketMine-MP (LGPL-3.0)</div>
       </footer>
-    </main>
-  </div>
+    </div>
+  </main>
 
   <script src="app.js"></script>
 </body>
