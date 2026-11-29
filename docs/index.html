@@ -6,112 +6,94 @@
   <title>Axiom — Cross-Edition Server Documentation</title>
   <meta name="description" content="Official technical documentation, installation guide, configuration reference, and verified builds for Axiom.">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <meta name="theme-color" content="#0d1117">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+  <script>(function(){var d=document.documentElement,t;d.classList.add("js");try{t=localStorage.getItem("axiom-theme")}catch(e){}d.dataset.theme=t||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")})()</script>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <header class="masthead">
-    <div class="container masthead-grid">
-      <div class="masthead-brand">
-        <button id="menu-toggle" class="menu-btn" aria-label="Toggle index">Index</button>
-        <a href="#overview" class="logo-lockup">
-          <img src="assets/axiom-logo.svg" alt="Axiom" class="logo-svg">
-        </a>
-      </div>
-
-      <nav class="masthead-nav" aria-label="Primary sections">
-        <a href="#overview">Overview</a>
-        <a href="#installation">Install</a>
-        <a href="#configuration">Config</a>
-        <a href="#commands">Commands</a>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="axiom-mark" viewBox="110 50 300 224"><path d="M236 58H294L340 144H274L265 126L182 266H118L236 58Z" fill="currentColor"/><path d="M242 184H360L402 266H332L313 230H216L242 184Z" style="fill:var(--accent)"/></symbol></svg>
+  <header class="navbar">
+    <div class="nav-inner">
+      <button id="menu-toggle" class="icon-btn menu-btn" aria-label="Toggle menu"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <a href="#overview" class="brand"><svg class="brand-mark" aria-hidden="true"><use href="#axiom-mark"/></svg>Axiom <em>Docs</em></a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#installation">Docs</a>
         <a href="#downloads">Downloads</a>
-        <a href="#credits">Credits</a>
+        <a href="#changelog">Changelog</a>
+        <a href="https://github.com/DanzzuPMP/Axiom" target="_blank" rel="noopener">GitHub</a>
       </nav>
-
-      <div class="masthead-actions">
-        <input id="doc-search" type="search" class="swiss-input" placeholder="Filter index..." aria-label="Filter documentation">
+      <div class="nav-right">
+        <button id="search-open" class="search-btn" aria-label="Search documentation"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search docs</span><kbd>Ctrl K</kbd></button>
         <span id="nav-version-badge" class="spec-tag">AV1.1.8-1</span>
-        <a href="https://github.com/DanzzuPMP/Axiom/releases" target="_blank" rel="noopener" class="swiss-btn swiss-btn-primary">Releases</a>
+        <button id="theme-toggle" class="icon-btn" aria-label="Toggle dark mode"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
       </div>
     </div>
   </header>
 
-  <main class="container page-grid">
-    <!-- Left Index Rail (3 cols) -->
-    <aside id="sidebar" class="index-rail" aria-label="Documentation Index">
-      <div class="rail-sticky">
-        <div class="rail-title">Specification Index</div>
-        <ol class="rail-list">
-          <li><a href="#overview" class="nav-link active"><span>00</span> Overview</a></li>
-          <li><a href="#editions" class="nav-link"><span>01</span> Supported Editions</a></li>
-          <li><a href="#installation" class="nav-link"><span>02</span> Installation &amp; Setup</a></li>
-          <li><a href="#configuration" class="nav-link"><span>03</span> Configuration</a></li>
-          <li><a href="#commands" class="nav-link"><span>04</span> Commands</a></li>
-          <li><a href="#limitations" class="nav-link"><span>05</span> Compatibility Notes</a></li>
-          <li><a href="#downloads" class="nav-link"><span>06</span> Downloads &amp; Releases</a></li>
-          <li><a href="#changelog" class="nav-link"><span>07</span> Changelog</a></li>
-          <li><a href="#credits" class="nav-link"><span>08</span> Credits &amp; Testers</a></li>
-        </ol>
-        <div class="rail-foot">
-          <div class="meta-label">Repository Sync</div>
-          <div id="repo-sync-status" class="meta-value">Syncing GitHub...</div>
-        </div>
+  <div id="search-modal" class="modal" hidden>
+    <div class="modal-box" role="dialog" aria-label="Search documentation">
+      <input id="doc-search" type="search" placeholder="Search documentation..." autocomplete="off">
+      <ul id="search-results"></ul>
+    </div>
+  </div>
+
+  <main class="layout">
+    <aside id="sidebar" class="sidebar" aria-label="Documentation index">
+      <div class="side-group"><div class="side-title">Getting Started</div>
+        <a href="#overview" class="nav-link active">Overview</a><a href="#editions" class="nav-link">Supported Editions</a><a href="#installation" class="nav-link">Installation &amp; Setup</a>
+      </div>
+      <div class="side-group"><div class="side-title">Reference</div>
+        <a href="#configuration" class="nav-link">Configuration</a><a href="#commands" class="nav-link">Commands</a><a href="#limitations" class="nav-link">Compatibility Notes</a>
+      </div>
+      <div class="side-group"><div class="side-title">Project</div>
+        <a href="#downloads" class="nav-link">Downloads &amp; Releases</a><a href="#changelog" class="nav-link">Changelog</a><a href="#credits" class="nav-link">Credits &amp; Testers</a>
+      </div>
+      <div class="rail-foot">
+        <div class="meta-label">Repository Sync</div>
+        <div id="repo-sync-status" class="meta-value">Syncing GitHub...</div>
       </div>
     </aside>
 
-    <!-- Main Swiss Content Column (9 cols) -->
-    <div class="main-col">
-      <!-- 00 Hero -->
-      <section id="overview" class="swiss-section hero-block">
-        <div class="hero-split">
-          <div class="hero-copy">
-            <div class="kicker">Cross-Edition Minecraft Server Core</div>
-            <h1>One world across classic Bedrock, modern Bedrock, and Java.</h1>
-            <p class="lead">
-              Axiom runs RakNet, NetherNet WebRTC, and Java Edition inside a single PHP ZTS server archive—keeping combat rules, items, and world state consistent without external proxies.
-            </p>
-            <div class="action-row">
-              <a href="#downloads" class="swiss-btn swiss-btn-primary">Download Latest PHAR</a>
-              <a href="#installation" class="swiss-btn swiss-btn-outline">Setup Guide</a>
-              <a href="https://github.com/DanzzuPMP/Axiom/issues" target="_blank" rel="noopener" class="swiss-btn swiss-btn-ghost">Issue Tracker</a>
-            </div>
+    <div class="content">
+            <!-- 00 Hero -->
+      <section id="overview" class="swiss-section doc-page hero-block">
+        <div class="hero">
+          <span class="eyebrow">Cross-Edition Minecraft Server</span>
+          <h1>One world across classic Bedrock, modern Bedrock, and Java.</h1>
+          <p class="lead">Axiom runs RakNet, NetherNet WebRTC, and Java Edition inside a single PHP ZTS server archive, keeping combat rules, items, and world state consistent without external proxies.</p>
+          <div class="action-row">
+            <a href="#installation" class="swiss-btn swiss-btn-primary">Get Started</a>
+            <a href="#downloads" class="swiss-btn swiss-btn-outline">Download PHAR</a>
+            <a href="https://github.com/DanzzuPMP/Axiom/issues" target="_blank" rel="noopener" class="swiss-btn swiss-btn-ghost">Report a Bug</a>
           </div>
-
-          <div class="hero-spec-panel">
-            <div class="spec-panel-head">
-              <img src="assets/axiom-logo.svg" alt="Axiom" class="panel-logo">
-            </div>
-            <dl class="spec-dl">
-              <div><dt>Release</dt><dd id="hero-tag">AV1.1.8-1</dd></div>
-              <div><dt>Bedrock</dt><dd>0.15.10 – 1.26.x</dd></div>
-              <div><dt>Java</dt><dd>1.21.4 (Preview)</dd></div>
-              <div><dt>Runtime</dt><dd>PHP 8.2+ ZTS</dd></div>
-              <div><dt>License</dt><dd>LGPL-3.0</dd></div>
-            </dl>
+          <div class="badges">
+            <span class="badge">Release <b id="hero-tag">AV1.1.8-1</b></span>
+            <span class="badge">Bedrock <b>0.15.10 – 1.26.x</b></span>
+            <span class="badge">Java <b>1.21.4</b> Preview</span>
+            <span class="badge"><b>PHP 8.2+</b> ZTS</span>
+            <span class="badge">LGPL-3.0</span>
           </div>
         </div>
 
-        <!-- Asymmetric Architectural Pillars (Zig-Zag / 4-8 Split, never 3 equal cards) -->
-        <div class="pillars-list">
-          <div class="pillar-row">
-            <div class="pillar-num">A / 01</div>
-            <div class="pillar-title">Direct Multi-Protocol Runtime</div>
-            <div class="pillar-desc">Accepts classic RakNet UDP, modern NetherNet HTTP/WebRTC signaling, and Java TCP connections directly inside one server process.</div>
-          </div>
-          <div class="pillar-row">
-            <div class="pillar-num">A / 02</div>
-            <div class="pillar-title">Unified Classic Ruleset</div>
-            <div class="pillar-desc">Knockback, consumables, projectiles, offhand locking, and creative item allowlists enforce consistent balance across client generations.</div>
-          </div>
-          <div class="pillar-row">
-            <div class="pillar-num">A / 03</div>
-            <div class="pillar-title">Single-File Deployment</div>
-            <div class="pillar-desc">Compiled into <code>Axiom.phar</code> or <code>PocketMine-MP.phar</code> with startup update verification and verifiable SHA-256 release digests.</div>
-          </div>
+        <div class="cards">
+          <div class="card"><span class="card-tag">01</span><h3>Direct Multi-Protocol Runtime</h3><p>Accepts classic RakNet UDP, modern NetherNet HTTP/WebRTC signaling, and Java TCP connections inside one server process.</p></div>
+          <div class="card"><span class="card-tag">02</span><h3>Unified Classic Ruleset</h3><p>Knockback, consumables, projectiles, offhand locking, and creative item allowlists keep balance consistent across client generations.</p></div>
+          <div class="card"><span class="card-tag">03</span><h3>Single-File Deployment</h3><p>Ships as <code>Axiom.phar</code> or <code>PocketMine-MP.phar</code> with startup update checks and SHA-256 release digests.</p></div>
+        </div>
+
+        <div class="cards-title">Where to start</div>
+        <div class="cards">
+          <a class="card" href="#installation"><span class="card-tag">→</span><h3>Installation &amp; Setup</h3><p>Requirements and launch sequence.</p></a>
+          <a class="card" href="#configuration"><span class="card-tag">→</span><h3>Configuration</h3><p>Ports, transports, and Java options.</p></a>
+          <a class="card" href="#editions"><span class="card-tag">→</span><h3>Supported Editions</h3><p>Which client versions can join.</p></a>
         </div>
       </section>
 
-      <!-- 01 Supported Editions -->
-      <section id="editions" class="swiss-section">
+            <!-- 01 Supported Editions -->
+      <section id="editions" class="swiss-section doc-page">
         <div class="section-grid">
           <div class="section-meta">
             <div class="section-num">01</div>
@@ -162,7 +144,7 @@
       </section>
 
       <!-- 02 Installation & Setup -->
-      <section id="installation" class="swiss-section">
+      <section id="installation" class="swiss-section doc-page">
         <div class="section-grid">
           <div class="section-meta">
             <div class="section-num">02</div>
@@ -176,6 +158,8 @@
               <li>UDP open on Bedrock game port plus TCP open on shared/Java &amp; signaling ports.</li>
             </ul>
 
+            <div class="callout warn"><strong>Firewall</strong><p>Remember to forward <b>UDP</b> for Bedrock and <b>TCP</b> for Java and signaling, otherwise players outside your network cannot connect.</p></div>
+
             <details class="swiss-details">
               <summary>Required PHP Extensions</summary>
               <p class="mono-block">chunkutils2, bcmath, curl, ctype, crypto, gmp, igbinary, json, leveldb, libdeflate, mbstring, morton, openssl, pmmpthread, sockets, sqlite3, xxhash, yaml, zip, zlib (plus ext-webrtc for modern NetherNet sessions)</p>
@@ -183,7 +167,7 @@
 
             <h3>Launch Sequence</h3>
             <ol class="swiss-steps">
-              <li>Download <code>Axiom.phar</code> (or <code>PocketMine-MP.phar</code>) from <a href="#downloads">Section 06</a>.</li>
+              <li>Download <code>Axiom.phar</code> (or <code>PocketMine-MP.phar</code>) from <a href="#downloads">Downloads</a>.</li>
               <li>Place the archive inside a dedicated server folder alongside your PHP ZTS binary.</li>
               <li>Start the server and follow the initial console prompts:</li>
             </ol>
@@ -196,13 +180,13 @@
               <pre><code>php Axiom.phar</code></pre>
             </div>
 
-            <p class="muted-copy">On interactive startups, Axiom checks once on launch for newer GitHub Releases and asks whether to update before booting the world.</p>
+            <div class="callout"><strong>Note</strong><p>On interactive startups, Axiom checks once on launch for newer GitHub Releases and asks whether to update before booting the world.</p></div>
           </div>
         </div>
       </section>
 
       <!-- 03 Configuration -->
-      <section id="configuration" class="swiss-section">
+      <section id="configuration" class="swiss-section doc-page">
         <div class="section-grid">
           <div class="section-meta">
             <div class="section-num">03</div>
@@ -263,7 +247,7 @@
       </section>
 
       <!-- 04 Commands -->
-      <section id="commands" class="swiss-section">
+      <section id="commands" class="swiss-section doc-page">
         <div class="section-grid">
           <div class="section-meta">
             <div class="section-num">04</div>
@@ -324,7 +308,7 @@
       </section>
 
       <!-- 05 Compatibility Notes -->
-      <section id="limitations" class="swiss-section">
+      <section id="limitations" class="swiss-section doc-page">
         <div class="section-grid">
           <div class="section-meta">
             <div class="section-num">05</div>
@@ -343,7 +327,7 @@
       </section>
 
       <!-- 06 Downloads & Releases -->
-      <section id="downloads" class="swiss-section">
+      <section id="downloads" class="swiss-section doc-page">
         <div class="section-grid">
           <div class="section-meta">
             <div class="section-num">06</div>
@@ -373,7 +357,7 @@
       </section>
 
       <!-- 07 Changelog -->
-      <section id="changelog" class="swiss-section">
+      <section id="changelog" class="swiss-section doc-page">
         <div class="section-grid">
           <div class="section-meta">
             <div class="section-num">07</div>
@@ -389,7 +373,7 @@
       </section>
 
       <!-- 08 Credits & Testers -->
-      <section id="credits" class="swiss-section">
+      <section id="credits" class="swiss-section doc-page">
         <div class="section-grid">
           <div class="section-meta">
             <div class="section-num">08</div>
@@ -397,22 +381,21 @@
             <p class="section-note">Live contributor roster loaded from <code>docs/data/credits.json</code>.</p>
           </div>
           <div class="section-body">
-            <div id="credits-grid" class="credits-list">
-              <div class="credit-row">
-                <div class="pillar-num">PROJECT</div>
-                <div class="pillar-title">Axiom</div>
-                <div class="pillar-desc"><a href="https://axiommc.bond" target="_blank" rel="noopener">axiommc.bond</a> &middot; Discord: <code>danzupmp</code></div>
-              </div>
+            <div id="credits-grid" class="credits-grid">
+              <div class="credit-card"><div class="avatar">A</div><div><strong>Axiom</strong><span><a href="https://axiommc.bond" target="_blank" rel="noopener">axiommc.bond</a> · Discord: <code>danzupmp</code></span></div></div>
             </div>
           </div>
         </div>
       </section>
 
-      <footer class="swiss-footer">
-        <div>Axiom Documentation &middot; <a href="https://axiommc.bond" target="_blank" rel="noopener">axiommc.bond</a></div>
+      <nav id="pager" class="pager" aria-label="Pagination"></nav>
+      <footer class="site-footer">
+        <div>Axiom Documentation · <a href="https://axiommc.bond" target="_blank" rel="noopener">axiommc.bond</a></div>
         <div>Core runtime derived from PocketMine-MP (LGPL-3.0)</div>
       </footer>
     </div>
+
+    <aside id="toc" class="toc" aria-label="On this page" hidden></aside>
   </main>
 
   <script src="app.js"></script>

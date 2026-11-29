@@ -126,28 +126,18 @@
     if (!grid || !data) return;
 
     const proj = data.project || { name: "Axiom", website: "axiommc.bond", discord: "danzupmp" };
-    const rows = [
-      `<div class="credit-row">
-        <div class="pillar-num">CORE</div>
-        <div class="pillar-title">${escapeHtml(proj.name || "Axiom")}</div>
-        <div class="pillar-desc"><a href="https://${escapeHtml(proj.website || "axiommc.bond")}" target="_blank" rel="noopener">${escapeHtml(proj.website || "axiommc.bond")}</a> &middot; Discord: <code>${escapeHtml(proj.discord || "danzupmp")}</code></div>
-      </div>`
-    ];
+    const card = (name, sub) => `<div class="credit-card">
+        <div class="avatar">${escapeHtml(String(name).charAt(0).toUpperCase())}</div>
+        <div><strong>${escapeHtml(name)}</strong><span>${sub}</span></div>
+      </div>`;
+    const web = escapeHtml(proj.website || "axiommc.bond");
+    const rows = [card(proj.name || "Axiom", `<a href="https://${web}" target="_blank" rel="noopener">${web}</a> &middot; Discord: <code>${escapeHtml(proj.discord || "danzupmp")}</code>`)];
 
-    const testers = Array.isArray(data.testers) ? data.testers : [];
-    testers.forEach((t) => {
-      if (t && t.name) {
-        const sub = t.url
-          ? `<a href="${escapeHtml(t.url)}" target="_blank" rel="noopener">${escapeHtml(t.platform || "")}: ${escapeHtml(t.handle || t.name)}</a>`
-          : `${escapeHtml(t.platform || "")} ${escapeHtml(t.handle || "")}`;
-        rows.push(`<div class="credit-row">
-          <div class="pillar-num">T / 0${escapeHtml(t.slot)}</div>
-          <div class="pillar-title">${escapeHtml(t.name)}</div>
-          <div class="pillar-desc">${sub}</div>
-        </div>`);
-      }
+    (Array.isArray(data.testers) ? data.testers : []).forEach((t) => {
+      if (!t || !t.name) return;
+      const label = `${escapeHtml(t.platform || "")}: ${escapeHtml(t.handle || t.name)}`;
+      rows.push(card(t.name, t.url ? `Tester &middot; <a href="${escapeHtml(t.url)}" target="_blank" rel="noopener">${label}</a>` : `Tester &middot; ${label}`));
     });
-
     grid.innerHTML = rows.join("");
   }
 
@@ -191,27 +181,123 @@
   }
 
   function setupUi() {
-    const menuBtn = document.getElementById("menu-toggle");
-    const sidebar = document.getElementById("sidebar");
-    if (menuBtn && sidebar) {
-      menuBtn.addEventListener("click", () => sidebar.classList.toggle("open"));
-      sidebar.querySelectorAll(".nav-link").forEach((a) => {
-        a.addEventListener("click", () => sidebar.classList.remove("open"));
-      });
+    const $ = (q) => document.querySelector(q);
+    const root = document.documentElement;
+    const sidebar = $("#sidebar");
+    const pages = Array.from(document.querySelectorAll(".doc-page"));
+    const navLinks = Array.from(document.querySelectorAll(".nav-link"));
+    const toc = $("#toc");
+    const pager = $("#pager");
+    const slug = (t) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const pageTitle = (p) => p.querySelector("h2") ? p.querySelector("h2").textContent : "Overview";
+    const NAME = "Axiom Docs";
+    let spy = null;
+
+    pages.forEach((p) => p.querySelectorAll(".section-body > h3").forEach((h) => { if (!h.id) h.id = `${p.id}-${slug(h.textContent)}`; }));
+
+    // Theme
+    $("#theme-toggle").addEventListener("click", () => {
+      const t = root.dataset.theme === "dark" ? "light" : "dark";
+      root.dataset.theme = t;
+      try { localStorage.setItem("axiom-theme", t); } catch (_) {}
+    });
+
+    // Mobile drawer
+    const setMenu = (open) => { sidebar.classList.toggle("open", open); document.body.classList.toggle("menu-open", open); };
+    $("#menu-toggle").addEventListener("click", () => setMenu(!sidebar.classList.contains("open")));
+    document.body.addEventListener("click", (e) => {
+      if (document.body.classList.contains("menu-open") && !sidebar.contains(e.target) && !e.target.closest("#menu-toggle")) setMenu(false);
+    });
+
+    // "On this page" + scroll spy
+    function buildToc(page) {
+      const heads = Array.from(page.querySelectorAll(".section-body > h3"));
+      if (spy) window.removeEventListener("scroll", spy);
+      toc.hidden = heads.length < 2;
+      if (toc.hidden) { toc.innerHTML = ""; return; }
+      toc.innerHTML = `<div class="toc-title">On this page</div>` + heads.map((h) => `<a href="#${h.id}">${escapeHtml(h.textContent)}</a>`).join("");
+      const links = Array.from(toc.querySelectorAll("a"));
+      spy = () => {
+        let cur = heads[0];
+        heads.forEach((h) => { if (h.getBoundingClientRect().top < 120) cur = h; });
+        links.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + cur.id));
+      };
+      window.addEventListener("scroll", spy, { passive: true });
+      spy();
     }
 
-    const searchInput = document.getElementById("doc-search");
-    const sections = Array.from(document.querySelectorAll(".swiss-section"));
-    if (searchInput) {
-      searchInput.addEventListener("input", () => {
-        const q = searchInput.value.trim().toLowerCase();
-        sections.forEach((sec) => {
-          const hit = !q || sec.textContent.toLowerCase().includes(q);
-          sec.classList.toggle("hidden-by-filter", !hit);
-        });
-      });
+    // Prev / next
+    function buildPager(page) {
+      const i = pages.indexOf(page);
+      const item = (p, cls, label) => p ? `<a class="${cls}" href="#${p.id}"><small>${label}</small>${escapeHtml(pageTitle(p))}</a>` : "";
+      pager.innerHTML = item(pages[i - 1], "prev", "← Previous") + item(pages[i + 1], "next", "Next →");
     }
 
+    // Page router (hash based, one "page" visible at a time)
+    function show() {
+      const id = decodeURIComponent(location.hash.slice(1)) || "overview";
+      const target = document.getElementById(id);
+      const page = (target && target.closest(".doc-page")) || pages[0];
+      pages.forEach((p) => p.classList.toggle("active", p === page));
+      navLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + page.id));
+      document.title = page.id === "overview" ? `${NAME} — Cross-Edition Server Documentation` : `${pageTitle(page)} · ${NAME}`;
+      buildToc(page);
+      buildPager(page);
+      setMenu(false);
+      if (target && target !== page) target.scrollIntoView(); else window.scrollTo(0, 0);
+    }
+    window.addEventListener("hashchange", show);
+    show();
+
+    // Search (Ctrl/Cmd+K or "/")
+    const modal = $("#search-modal");
+    const input = $("#doc-search");
+    const results = $("#search-results");
+    let index = [];
+    let sel = 0;
+
+    function buildIndex() {
+      index = [];
+      pages.forEach((p) => {
+        index.push({ id: p.id, title: pageTitle(p), group: "Page", raw: p.textContent.replace(/\s+/g, " "), text: p.textContent.toLowerCase().replace(/\s+/g, " ") });
+        p.querySelectorAll(".section-body > h3").forEach((h) => index.push({ id: h.id, title: h.textContent, group: pageTitle(p), text: h.textContent.toLowerCase() }));
+      });
+    }
+    function renderResults() {
+      const q = input.value.trim().toLowerCase();
+      if (!q) { results.innerHTML = ""; return; }
+      const hits = index.map((e) => {
+        const t = e.title.toLowerCase().includes(q);
+        const pos = e.text.indexOf(q);
+        return pos < 0 && !t ? null : { e, score: t ? 0 : 1, pos };
+      }).filter(Boolean).sort((a, b) => a.score - b.score).slice(0, 8);
+      sel = 0;
+      results.innerHTML = hits.length ? hits.map((h, i) => {
+        const snip = h.pos >= 0 && h.e.group === "Page" ? "…" + h.e.raw.slice(Math.max(0, h.pos - 30), h.pos + 70) + "…" : h.e.group;
+        return `<li><a href="#${h.e.id}" class="${i === 0 ? "sel" : ""}">${escapeHtml(h.e.title)}<small>${escapeHtml(snip)}</small></a></li>`;
+      }).join("") : `<li class="no-results">No results for “${escapeHtml(q)}”</li>`;
+    }
+    function openSearch() { buildIndex(); modal.hidden = false; input.value = ""; results.innerHTML = ""; input.focus(); }
+    function closeSearch() { modal.hidden = true; }
+    $("#search-open").addEventListener("click", openSearch);
+    modal.addEventListener("click", (e) => { if (e.target === modal || e.target.closest("a")) closeSearch(); });
+    input.addEventListener("input", renderResults);
+    input.addEventListener("keydown", (e) => {
+      const items = Array.from(results.querySelectorAll("a"));
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!items.length) return;
+        sel = (sel + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+        items.forEach((a, i) => a.classList.toggle("sel", i === sel));
+      } else if (e.key === "Enter" && items[sel]) { items[sel].click(); }
+    });
+    document.addEventListener("keydown", (e) => {
+      const typing = /input|textarea/i.test(document.activeElement.tagName);
+      if ((e.key === "k" && (e.ctrlKey || e.metaKey)) || (e.key === "/" && !typing)) { e.preventDefault(); openSearch(); }
+      else if (e.key === "Escape") { closeSearch(); setMenu(false); }
+    });
+
+    // Copy buttons
     document.addEventListener("click", async (ev) => {
       const btn = ev.target.closest(".copy-btn");
       if (!btn) return;
@@ -224,19 +310,6 @@
         setTimeout(() => { btn.textContent = old; }, 1200);
       } catch (_) {}
     });
-
-    const navLinks = Array.from(document.querySelectorAll(".nav-link"));
-    const obs = new IntersectionObserver((entries) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          const id = "#" + entry.target.id;
-          navLinks.forEach((link) => {
-            link.classList.toggle("active", link.getAttribute("href") === id);
-          });
-        }
-      });
-    }, { rootMargin: "-25% 0px -65% 0px" });
-    sections.forEach((s) => obs.observe(s));
   }
 
   setupUi();
