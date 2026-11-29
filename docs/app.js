@@ -91,7 +91,7 @@
       const dateStr = rel.published_at ? rel.published_at.slice(0, 10) : "";
       const rawLines = (rel.body || "").split("\n")
         .map(l => l.trim())
-        .filter(l => l.startsWith("- ") && !l.includes("SHA-256:"))
+        .filter(l => l.startsWith("- ") && !l.includes("SHA-256:") && !l.includes("Axiom.phar"))
         .slice(0, 12);
       const listHtml = rawLines.length
         ? `<ul>${rawLines.map(l => `<li>${escapeHtml(l.slice(2).replace(/`/g, ""))}</li>`).join("")}</ul>`

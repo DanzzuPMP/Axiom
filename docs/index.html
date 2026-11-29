@@ -155,14 +155,14 @@
             <h3>Runtime Requirements</h3>
             <ul class="swiss-list">
               <li><strong>PHP 8.2 or newer</strong> (64-bit ZTS CLI runtime).</li>
-              <li>UDP open on Bedrock game port plus TCP open on shared/Java &amp; signaling ports.</li>
+              <li>UDP open on Bedrock game port and WebRTC DataChannel port (default <code>server-port + 1</code> or <code>server-udp-ports</code>), plus TCP open on shared/Java &amp; HTTP signaling ports.</li>
             </ul>
 
-            <div class="callout warn"><strong>Firewall</strong><p>Remember to forward <b>UDP</b> for Bedrock and <b>TCP</b> for Java and signaling, otherwise players outside your network cannot connect.</p></div>
+            <div class="callout warn"><strong>Firewall</strong><p>Remember to forward <b>UDP</b> for Bedrock (RakNet &amp; WebRTC) and <b>TCP</b> for Java and HTTP signaling, otherwise players outside your network cannot connect.</p></div>
 
             <details class="swiss-details">
               <summary>Required PHP Extensions</summary>
-              <p class="mono-block">chunkutils2, bcmath, curl, ctype, crypto, gmp, igbinary, json, leveldb, libdeflate, mbstring, morton, openssl, pmmpthread, sockets, sqlite3, xxhash, yaml, zip, zlib (plus ext-webrtc for modern NetherNet sessions)</p>
+              <p class="mono-block">bcmath, chunkutils2 (^0.3.0), ctype, curl, date, gmp, hash, igbinary, json, mbstring, openssl, pcre, phar, pmmpthread (^6.0.4), reflection, sockets, spl, yaml, zip, zlib (optional: leveldb >= 0.2.1, ext-webrtc for modern NetherNet sessions)</p>
             </details>
 
             <h3>Launch Sequence</h3>
@@ -207,7 +207,7 @@
                   <tr>
                     <td><code>server-port</code></td>
                     <td><code>19132</code></td>
-                    <td>UDP Bedrock port and shared TCP port for HTTP signaling and Java handoff.</td>
+                    <td>UDP Bedrock port (WebRTC defaults to <code>server-port + 1</code>) and shared TCP port for HTTP signaling and Java handoff.</td>
                   </tr>
                   <tr>
                     <td><code>transport</code></td>
