@@ -10,8 +10,8 @@
 
 <p align="center">
   <a href="https://axiommc.bond">Website &amp; Docs</a> |
-  <a href="https://github.com/DanzzuPMP/Axiom/releases">Downloads</a> |
-  <a href="CHANGELOG.md">Changelog</a> |
+  <a href="https://axiommc.bond/#downloads">Downloads</a> |
+  <a href="https://axiommc.bond/#changelog">Changelog</a> |
   <a href="https://github.com/DanzzuPMP/Axiom/issues">Report a Bug</a>
 </p>
 
@@ -36,7 +36,7 @@ Axiom continuously expands protocol coverage across client generations rather th
 | **Bedrock Modern** | Current NetherNet Bedrock releases | NetherNet WebRTC + HTTP | Supported |
 | **Java Edition** | Native PC client connections | TCP (Shared / Dedicated) | Preview (active development) |
 
-Check the live compatibility matrix on **[axiommc.bond](https://axiommc.bond/#editions)** or **[Releases](https://github.com/DanzzuPMP/Axiom/releases)** for exact tested client versions in each build.
+Check the live compatibility matrix and release notes on **[axiommc.bond](https://axiommc.bond/#editions)** and **[axiommc.bond/#changelog](https://axiommc.bond/#changelog)** for exact tested client versions in each build.
 
 ## Features
 
@@ -62,7 +62,7 @@ Check the live compatibility matrix on **[axiommc.bond](https://axiommc.bond/#ed
 
 ### Option 1: Run from Release PHAR
 
-1. Download `Axiom.phar` (or `PocketMine-MP.phar`) from **[Releases](https://github.com/DanzzuPMP/Axiom/releases)** or **[axiommc.bond/#downloads](https://axiommc.bond/#downloads)**.
+1. Download `Axiom.phar` (or `PocketMine-MP.phar`) from **[axiommc.bond](https://axiommc.bond/#downloads)**.
 2. Verify the download against the published **SHA-256** checksum.
 3. Place the `.phar` inside an empty folder alongside your PHP ZTS binary and start the server:
 

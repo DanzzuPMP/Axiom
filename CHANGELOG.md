@@ -2,7 +2,7 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
-## AV1.1.8-1 (2026-11-29)
+## AV1.1.8-1
 
 Maintenance and presentation update refining console formatting, built-in commands, and repository documentation.
 
@@ -22,12 +22,7 @@ Maintenance and presentation update refining console formatting, built-in comman
 | Bedrock | 0.16.x - 1.21.x | Partial |
 | Bedrock | 26.62 | Supported |
 
-### Download
-
-- `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.8-1`)
-- SHA-256: `881bac447d9ca4e2b768120c4a9a6515f83fe55d2a88b39f20886c9f2a90af3d`
-
-## AV1.1.8 (2026-11-28)
+## AV1.1.8
 
 Cross-edition stability, sound, container, and visual synchronization update based on multi-version live testing across Bedrock `0.15.10`, `0.16.x`, `1.1.x`, `1.2.10`, and Java `1.21.4`.
 
@@ -56,12 +51,7 @@ Cross-edition stability, sound, container, and visual synchronization update bas
 | Bedrock | 0.16.x - 1.21.x | Live cross-play tested on `0.16.x`, `1.1.x`, `1.2.10`, and `1.17`; pending `AV1.1.8` live re-check |
 | Bedrock | 26.62 | Cross-play tested in prior sessions (`AV1.1.4`) |
 
-### Download
-
-- `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.8`)
-- SHA-256: `df009559f8fec0abcdbd38802541c41dfb59ae2fb1b49c9dc24dc2c79313d753`
-
-## AV1.1.7 (2026-11-28)
+## AV1.1.7
 
 Follow-up release addressing the bugs found during live cross-play testing of Java `1.21.4` alongside Bedrock `0.15.10`.
 
@@ -87,12 +77,7 @@ Follow-up release addressing the bugs found during live cross-play testing of Ja
 | Bedrock | 26.62 | Cross-play tested alongside `AV1.1.4` |
 | Bedrock | 0.16.x - 1.21.x | Partial |
 
-### Download
-
-- `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.7`)
-- SHA-256: `29efd922ef85cdcbf811670a6b9d1d5b05f520c18a042df2ba56735b828396ef`
-
-## AV1.1.6-1 (2026-11-28)
+## AV1.1.6-1
 
 Fixes a Java Edition `1.21.4` client disconnect (`Invalid entity data item type for field 8`) caused by sending living-entity pose and item-use flags to non-living entities such as boats.
 
@@ -101,13 +86,7 @@ Fixes a Java Edition `1.21.4` client disconnect (`Invalid entity data item type 
 - Non-living entities (such as Oak Boats, minecarts, arrows, snowballs, and dropped items) no longer receive living-entity pose or hand-active metadata flags when spawning or updating near Java Edition `1.21.4` players.
 - Thrown splash potion item metadata now only applies to splash potion projectile entities.
 
-
-### Download
-
-- `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.6-1`)
-- SHA-256: `7370a68e249a2b59f6a09cf1c8d5a8be7e2d3b760991dea220a2722c7d167b22`
-
-## AV1.1.6 (2026-11-28)
+## AV1.1.6
 
 Fixes delayed damage feedback and double knockback overwrites between Java Edition `1.21.4` and Bedrock Edition, completes two-way potion, splash potion, bow, and snowball parity, and tightens `0.15.10` creative inventory item filtering.
 
@@ -134,13 +113,7 @@ Fixes delayed damage feedback and double knockback overwrites between Java Editi
 - Unmodded vanilla Java Edition `1.21.4` clients build their creative catalogue tabs locally, so modern item icons remain visible in the creative menu UI even though Axiom blocks equipping, placing, or dropping them and resets the slot and cursor cleanly.
 - Live external testing with real desktop/mobile Java `1.21.4` and Bedrock `0.15.10` clients is still recommended to confirm bow draw feel, snowball throws, potions, and knockback pacing in `AV1.1.6`.
 
-
-### Download
-
-- `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.6`)
-- SHA-256: `317a8ad2ddb80a72340ce304f770ccfcbb2604fe8fc9d45f37b28b53bbfae848`
-
-## AV1.1.5 (2026-11-27)
+## AV1.1.5
 
 Fixes the Java Edition `1.21.4` death and respawn screen leaving killed players stuck on a loading screen instead of showing the Respawn button, and removes duplicate initial position syncs and self-target entity move updates.
 
@@ -164,13 +137,7 @@ Fixes the Java Edition `1.21.4` death and respawn screen leaving killed players 
 - Live logs from mobile Java launchers show client-side vertical movement steps and camera look oscillation happening on touch input even with zero server position corrections; switching touch/mouse modes or disabling launcher gyroscope sensors may be required on affected mobile launchers while desktop client testing remains pending.
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 
-
-### Download
-
-- `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.5`)
-- SHA-256: `0ee4c5d91231d24170a310892d3e68cb3a97254e7497ca2f59c95dd453b417f4`
-
-## AV1.1.4 (2026-11-27)
+## AV1.1.4
 
 Delivers the player's starting chunk immediately on join, relaxes Java spawn-settle and collision reset thresholds so clients are not snapped back while terrain loads, and adds concise Java movement trace logging.
 
@@ -194,18 +161,7 @@ Delivers the player's starting chunk immediately on join, relaxes Java spawn-set
 - Live play on external hosting with ZalithLauncher (`1.21.4`) still needs re-testing with `AV1.1.4`; if unexpected lifting persists, the updated logs now record exact incoming client coordinates and server position syncs.
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 
-
-<details>
-<summary>Checksums (SHA-256)</summary>
-
-```
-PocketMine-MP.phar   20d66100029e8a33e934ae7783861f8097bb0d9a9a8efdb7094a22732f24bb8d
-Axiom.phar           20d66100029e8a33e934ae7783861f8097bb0d9a9a8efdb7094a22732f24bb8d
-```
-
-</details>
-
-## AV1.1.3 (2026-11-27)
+## AV1.1.3
 
 Fixes abnormal upward floating and camera rubberbanding experienced by Java Edition `1.21.4` players right after entering the world, and aligns remote player spawn heights.
 
@@ -231,18 +187,7 @@ Fixes abnormal upward floating and camera rubberbanding experienced by Java Edit
 - Live play on external hosting with a real Java Edition `1.21.4` desktop/mobile launcher (such as ZalithLauncher) and Bedrock `26.62` together still needs confirmation after updating the server archive.
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 
-
-<details>
-<summary>Checksums (SHA-256)</summary>
-
-```
-PocketMine-MP.phar   e85bdfb60ef855bb0d6a4900a08c56127f5c4f30b2a3f141087c430bf8ea549d
-Axiom.phar           e85bdfb60ef855bb0d6a4900a08c56127f5c4f30b2a3f141087c430bf8ea549d
-```
-
-</details>
-
-## AV1.1.2 (2026-11-27)
+## AV1.1.2
 
 Fixes missing Bedrock `26.62` and Java Edition configuration defaults when generating `server.properties`, and resolves a Java Edition `1.21.4` registry loading crash during world join.
 
@@ -266,14 +211,7 @@ Fixes missing Bedrock `26.62` and Java Edition configuration defaults when gener
 - Live play on external hosting with a Java Edition `1.21.4` client and Bedrock `26.62` client together still needs confirmation after updating the server archive.
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 
-
-### Download
-
-`PocketMine-MP.phar` and `Axiom.phar` are attached on the [AV1.1.2 release page](https://github.com/DanzzuPMP/Axiom/releases/tag/AV1.1.2).
-
-SHA-256 (`PocketMine-MP.phar` and `Axiom.phar`): `a8d8822c42c1972d826837dcfecebc74d4b92a1fe4fd72a1e3ef130acdbfe63b`
-
-## AV1.1.1 (2026-11-27)
+## AV1.1.1
 
 Fixes Java Edition 1.21.4 server list ping and connection errors on single-port hosting setups by allowing Java players to connect directly on the main server port as well as a dedicated Java port.
 
@@ -303,14 +241,7 @@ Fixes Java Edition 1.21.4 server list ping and connection errors on single-port 
 - Live play on external hosting with a desktop or mobile Java Edition 1.21.4 client, live Bedrock cross-play, and live Mojang online-mode authentication still need confirmation after updating the server archive.
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 
-
-### Download
-
-`PocketMine-MP.phar` and `Axiom.phar` are attached on the [AV1.1.1 release page](https://github.com/DanzzuPMP/Axiom/releases/tag/AV1.1.1).
-
-SHA-256 (`PocketMine-MP.phar` and `Axiom.phar`): `140249d2ef57c0f8afd920ac3e949be2120f3bef9692f23fe5d5a9632d342fa1`
-
-## AV1.1.0 (2026-11-27)
+## AV1.1.0
 
 Adds built-in Java Edition 1.21.4 support directly inside Axiom so Java and Bedrock players can connect to the same world with no external proxy required.
 
@@ -348,14 +279,7 @@ Adds built-in Java Edition 1.21.4 support directly inside Axiom so Java and Bedr
 - Crafting recipes and specialized secondary containers (such as furnaces and enchantment tables) on Java Edition need additional live client verification.
 - Intermediate Bedrock versions (`0.16.x` through `1.21.x`) remain partially tested.
 
-
-### Download
-
-`PocketMine-MP.phar` and `Axiom.phar` are attached on the [AV1.1.0 release page](https://github.com/DanzzuPMP/Axiom/releases/tag/AV1.1.0).
-
-SHA-256 (`PocketMine-MP.phar` and `Axiom.phar`): `e62d328b3b61c8355ce1c4507d7e1f11e89696a9bc4f6e52b43cf1c5ada2a432`
-
-## AV1.0.0 (2026-11-26)
+## AV1.0.0
 
 First baseline release of Axiom, bringing classic Bedrock 0.15.10 and modern Bedrock 26.62 players together into a single shared server.
 
@@ -412,9 +336,3 @@ First baseline release of Axiom, bringing classic Bedrock 0.15.10 and modern Bed
 ```
 
 </details>
-
-### Download
-
-`PocketMine-MP.phar` and `Axiom.phar` are attached on the [AV1.0.0 release page](https://github.com/DanzzuPMP/Axiom/releases/tag/AV1.0.0).
-
-SHA-256 (`PocketMine-MP.phar` and `Axiom.phar`): `6fa43bec49815c787a318637019fc131bc7e4beac7831435350ab5cf9058b4f8`
