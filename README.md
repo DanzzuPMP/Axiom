@@ -89,4 +89,4 @@ php Axiom.phar
 
 ### Tester
 
-- **1:** YouTube [`@KijangXD`](https://youtube.com/@KijangXD)
+- YouTube [`@KijangXD`](https://youtube.com/@KijangXD)
