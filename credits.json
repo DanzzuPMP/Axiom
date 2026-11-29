@@ -7,38 +7,10 @@
   "testers": [
     {
       "slot": 1,
-      "name": "KijangXD",
+      "name": "KijangZ",
       "platform": "YouTube",
       "handle": "@KijangXD",
       "url": "https://youtube.com/@KijangXD"
-    },
-    {
-      "slot": 2,
-      "name": null,
-      "platform": null,
-      "handle": null,
-      "url": null
-    },
-    {
-      "slot": 3,
-      "name": null,
-      "platform": null,
-      "handle": null,
-      "url": null
-    },
-    {
-      "slot": 4,
-      "name": null,
-      "platform": null,
-      "handle": null,
-      "url": null
-    },
-    {
-      "slot": 5,
-      "name": null,
-      "platform": null,
-      "handle": null,
-      "url": null
     }
   ]
 }
