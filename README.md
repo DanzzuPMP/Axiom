@@ -89,8 +89,4 @@ php Axiom.phar
 
 ### Tester credits
 
-- **Slot 1:** YouTube [`@KijangXD`](https://youtube.com/@KijangXD)
-- **Slot 2:** Open tester slot
-- **Slot 3:** Open tester slot
-- **Slot 4:** Open tester slot
-- **Slot 5:** Open tester slot
+- **1:** YouTube [`@KijangXD`](https://youtube.com/@KijangXD)
