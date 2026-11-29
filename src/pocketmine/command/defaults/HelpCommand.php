@@ -71,10 +71,10 @@ class HelpCommand extends VanillaCommand{
 			if($pageNumber < 1){
 				$pageNumber = 1;
 			}
-			$sender->sendMessage(TextFormat::AQUA . "Axiom Help " . TextFormat::GRAY . "(Page " . $pageNumber . " of " . count($commands) . " - /help <page>)");
+			$sender->sendMessage(TextFormat::AQUA . "Command Guide " . TextFormat::DARK_GRAY . "| " . TextFormat::GRAY . "Page " . TextFormat::WHITE . $pageNumber . TextFormat::GRAY . "/" . TextFormat::WHITE . count($commands) . TextFormat::DARK_GRAY . " (/help <page|cmd>)");
 			if(isset($commands[$pageNumber - 1])){
 				foreach($commands[$pageNumber - 1] as $command){
-					$sender->sendMessage(TextFormat::AQUA . "/" . $command->getName() . TextFormat::GRAY . " - " . TextFormat::WHITE . $command->getDescription());
+					$sender->sendMessage(" " . TextFormat::AQUA . "/" . $command->getName() . TextFormat::DARK_GRAY . " > " . TextFormat::WHITE . $command->getDescription());
 				}
 			}
 
@@ -82,11 +82,11 @@ class HelpCommand extends VanillaCommand{
 		}else{
 			if(($cmd = $sender->getServer()->getCommandMap()->getCommand(strtolower($command))) instanceof Command){
 				if($cmd->testPermissionSilent($sender)){
-					$message = TextFormat::AQUA . "Command: " . TextFormat::WHITE . "/" . $cmd->getName() . "\n";
-					$message .= TextFormat::GRAY . "Description: " . TextFormat::WHITE . $cmd->getDescription() . "\n";
-					$message .= TextFormat::GRAY . "Usage: " . TextFormat::WHITE . implode("\n" . TextFormat::WHITE, explode("\n", $cmd->getUsage()));
+					$message = TextFormat::AQUA . "/" . $cmd->getName() . "\n";
+					$message .= " " . TextFormat::GRAY . "Description " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . $cmd->getDescription() . "\n";
+					$message .= " " . TextFormat::GRAY . "Usage       " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . implode("\n" . TextFormat::WHITE, explode("\n", $cmd->getUsage()));
 					if(count($cmd->getAliases()) > 0){
-						$message .= "\n" . TextFormat::GRAY . "Aliases: " . TextFormat::WHITE . implode(", ", $cmd->getAliases());
+						$message .= "\n " . TextFormat::GRAY . "Aliases     " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . implode(", ", $cmd->getAliases());
 					}
 					$sender->sendMessage($message);
 

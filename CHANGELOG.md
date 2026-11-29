@@ -2,6 +2,31 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.8-1 (2026-11-29)
+
+Maintenance and presentation update refining console formatting, built-in commands, and repository documentation.
+
+### Changed
+
+- Redesigned server console log formatting for cleaner readability without repetitive thread brackets or excessive branding.
+- Updated `/help`, `/status`, and `/version` layouts with structured server-neutral headers and detailed multi-edition engine metadata.
+- Added the GitHub Pages documentation site under `docs/` with SVG branding, setup guides, configuration reference, and live release/credit views.
+- Moved `credits.json` out of the repository root into `docs/data/credits.json` to keep the root directory tidy.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4 | Automated unit and end-to-end checks passed (`AV1.1.8-1`) |
+| Bedrock | 0.15.10 | Supported |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+| Bedrock | 26.62 | Supported |
+
+### Download
+
+- `Axiom.phar` / `PocketMine-MP.phar` (`AV1.1.8-1`)
+- SHA-256: `881bac447d9ca4e2b768120c4a9a6515f83fe55d2a88b39f20886c9f2a90af3d`
+
 ## AV1.1.8 (2026-11-28)
 
 Cross-edition stability, sound, container, and visual synchronization update based on multi-version live testing across Bedrock `0.15.10`, `0.16.x`, `1.1.x`, `1.2.10`, and Java `1.21.4`.

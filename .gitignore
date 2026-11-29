@@ -13,7 +13,6 @@ server.properties.example
 /start.sh
 /axiom.yml
 /pocketmine.yml
-/docs/
 
 # Runtime binaries and built artifacts
 /bin/

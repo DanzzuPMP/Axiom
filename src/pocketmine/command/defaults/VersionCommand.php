@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace pocketmine\command\defaults;
 
+use Axiom\Brand;
 use Axiom\Security\IntegrityGuard;
 use pocketmine\command\CommandSender;
 use pocketmine\lang\TranslationContainer;
@@ -17,8 +18,10 @@ use pocketmine\plugin\Plugin;
 use pocketmine\utils\TextFormat;
 use function count;
 use function implode;
+use function phpversion;
 use function stripos;
 use function strtolower;
+use const PHP_INT_SIZE;
 
 class VersionCommand extends VanillaCommand{
 
@@ -39,12 +42,13 @@ class VersionCommand extends VanillaCommand{
 
 		if(count($args) === 0){
 			IntegrityGuard::verifyCheckpoint();
-			$sender->sendMessage(new TranslationContainer("pocketmine.server.info.extended", [
-				$sender->getServer()->getName(),
-				$sender->getServer()->getPocketMineVersion(),
-				$sender->getServer()->getVersion(),
-				ProtocolInfo::CURRENT_PROTOCOL
-			]));
+			$server = $sender->getServer();
+			$arch = (PHP_INT_SIZE * 8) . "-bit";
+			$sender->sendMessage(TextFormat::AQUA . $server->getName() . " " . TextFormat::WHITE . $server->getPocketMineVersion() . TextFormat::DARK_GRAY . " (LGPL-3.0)");
+			$sender->sendMessage(" " . TextFormat::GRAY . "Engine   " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Cross-Edition Core (" . Brand::WEBSITE . ")");
+			$sender->sendMessage(" " . TextFormat::GRAY . "Editions " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Bedrock " . $server->getVersion() . TextFormat::DARK_GRAY . " | " . TextFormat::WHITE . "Java " . Brand::EDITION_TARGET_JAVA);
+			$sender->sendMessage(" " . TextFormat::GRAY . "Protocol " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Bedrock v" . ProtocolInfo::CURRENT_PROTOCOL . " (max v" . ProtocolInfo::PROTOCOL_2225 . ")" . TextFormat::DARK_GRAY . " | " . TextFormat::WHITE . "Java v" . Brand::PROTOCOL_TARGET_JAVA);
+			$sender->sendMessage(" " . TextFormat::GRAY . "Runtime  " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "PHP " . phpversion() . " (" . $arch . ")");
 		}else{
 			$pluginName = implode(" ", $args);
 			$exactPlugin = $sender->getServer()->getPluginManager()->getPlugin($pluginName);

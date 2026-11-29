@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 420" fill="none">
+  <defs>
+    <linearGradient id="ax-white" x1="120" y1="70" x2="290" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F8FAFC"/>
+      <stop offset="100%" stop-color="#D7DFE9"/>
+    </linearGradient>
+    <linearGradient id="ax-blue" x1="210" y1="205" x2="390" y2="280" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#6EA3F2"/>
+      <stop offset="100%" stop-color="#4A7ED4"/>
+    </linearGradient>
+  </defs>
+  <!-- Left & Apex slanted A structure -->
+  <path d="M236 58H294L340 144H274L265 126L182 266H118L236 58Z" fill="url(#ax-white)"/>
+  <!-- Lower right blue angular crossbar & foot -->
+  <path d="M242 184H360L402 266H332L313 230H216L242 184Z" fill="url(#ax-blue)"/>
+  <!-- Geometric AXIOM wordmark -->
+  <g fill="url(#ax-white)">
+    <!-- A -->
+    <path d="M88 358L114 308H129L155 358H141L135 346H108L102 358H88ZM113 336H130L121.5 319L113 336Z"/>
+    <!-- X -->
+    <path d="M174 308H189L206 326L223 308H238L214 333L239 358H224L206 340L188 358H173L198 333L174 308Z"/>
+    <!-- I -->
+    <path d="M261 308H274V358H261V308Z"/>
+    <!-- O -->
+    <path d="M300 315C300 311 303 308 307 308H345C349 308 352 311 352 315V351C352 355 349 358 345 358H307C303 358 300 355 300 351V315ZM313 319V347H339V319H313Z"/>
+    <!-- M -->
+    <path d="M377 358V308H392L410 336L428 308H443V358H430V326L414 350H406L390 326V358H377Z"/>
+  </g>
+</svg>

@@ -23,7 +23,7 @@ use pocketmine\utils\Utils;
 
 class MainLogger extends AttachableThreadSafeLogger{
 
-    private $format = TextFormat::AQUA . "[%s] " . TextFormat::RESET . "%s[%s/%s]: %s" . TextFormat::RESET;
+    private $format = TextFormat::GRAY . "%s " . TextFormat::DARK_GRAY . "| " . "%s%-5s " . TextFormat::DARK_GRAY . "| " . TextFormat::DARK_AQUA . "%s " . TextFormat::DARK_GRAY . "> " . TextFormat::RESET . "%s" . TextFormat::RESET;
 	protected $shutdown;
 	protected $logDebug;
 	protected $logToFile = true;
@@ -155,14 +155,22 @@ class MainLogger extends AttachableThreadSafeLogger{
 
 		$thread = NativeThread::getCurrentThread();
 		if($thread === null){
-			$threadName = "Server thread";
+			$threadName = "Server";
 		}elseif($thread instanceof Thread or $thread instanceof Worker){
-			$threadName = $thread->getThreadName() . " thread";
+			$threadName = $thread->getThreadName();
 		}else{
-			$threadName = (new \ReflectionClass($thread))->getShortName() . " thread";
+			$threadName = (new \ReflectionClass($thread))->getShortName();
 		}
 
-		$formattedMessage = sprintf($this->format, $time->format("H:i:s.v"), $color, $threadName, $prefix, TextFormat::addBase($color, TextFormat::clean($message, false)));
+		$shortPrefix = match($prefix){
+			"WARNING" => "WARN",
+			"NOTICE" => "NOTE",
+			"CRITICAL" => "CRIT",
+			"EMERGENCY" => "EMERG",
+			default => $prefix
+		};
+
+		$formattedMessage = sprintf($this->format, $time->format("H:i:s"), $color, $shortPrefix, $threadName, TextFormat::addBase($color, TextFormat::clean($message, false)));
 		$cleanFormatted = TextFormat::clean($formattedMessage);
 		$isImportant = $this->isImportantMessage($cleanFormatted, $level);
 
