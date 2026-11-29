@@ -87,6 +87,6 @@ php Axiom.phar
 - Axiom is developed and maintained privately by **Axiom** ([axiommc.bond](https://axiommc.bond)); public releases are provided as compiled server archives.
 - Core runtime components derive from **PocketMine-MP** (`LGPL-3.0`).
 
-### Tester credits
+### Tester
 
 - **1:** YouTube [`@KijangXD`](https://youtube.com/@KijangXD)
