@@ -308,7 +308,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	private const DEFAULT_FX_INTERVAL_TICKS = 5;
 
-	public static function isValidUserName(?string $name) : bool{
+	public static function isValidRawUserName(?string $name) : bool{
 		if($name === null){
 			return false;
 		}
@@ -316,6 +316,25 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$lname = strtolower($name);
 		$len = strlen($name);
 		return $lname !== "rcon" and $lname !== "console" and $len >= 1 and $len <= 16 and preg_match("/[^A-Za-z0-9_ ]/", $name) === 0 and trim($lname) !== "" and trim($lname) === $lname;
+	}
+
+	public static function isValidUserName(?string $name) : bool{
+		if(self::isValidRawUserName($name)){
+			return true;
+		}
+		if($name === null || strlen($name) > 16){
+			return false;
+		}
+		$prefix = ".";
+		try{
+			$prefix = Server::getInstance()->getJavaUsernamePrefix();
+		}catch(\Throwable $e){
+		}
+		if($prefix !== "" && substr($name, 0, strlen($prefix)) === $prefix){
+			$rest = substr($name, strlen($prefix));
+			return $rest !== "" && self::isValidRawUserName($rest);
+		}
+		return false;
 	}
 
 	protected $interface;
@@ -345,6 +364,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	private $haveAllPacks = false;
 
 	private bool $javaClient = false;
+	private string $rawUsername = "";
 
 	private string $lastJavaDeathMessage = "You died";
 
@@ -791,6 +811,18 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	public function isJavaClient() : bool{
 		return $this->javaClient;
+	}
+
+	public function isBedrockClient() : bool{
+		return !$this->javaClient;
+	}
+
+	public function getClientEdition() : string{
+		return $this->javaClient ? "java" : "bedrock";
+	}
+
+	public function getRawUsername() : string{
+		return ($this->javaClient && $this->rawUsername !== "") ? $this->rawUsername : $this->username;
 	}
 
 	public function isConnected() : bool{
@@ -2250,7 +2282,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			return true;
 		}
 
-		if(!self::isValidUserName($packet->username)){
+		if(!self::isValidRawUserName($packet->username)){
 			$this->close("", "disconnectionScreen.invalidName");
 
 			return true;
@@ -2524,13 +2556,14 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		return $this->cipher;
 	}
 
-	public function initializeJavaSession(string $username, UUID $uuid) : bool{
+	public function initializeJavaSession(string $username, UUID $uuid, string $rawUsername = "") : bool{
 		if(!self::isValidUserName($username)){
 			$this->close("", "Invalid username");
 			return false;
 		}
 
 		$this->javaClient = true;
+		$this->rawUsername = $rawUsername !== "" ? $rawUsername : $username;
 		$this->protocol = ProtocolInfo::PROTOCOL_81;
 		$this->originalProtocol = \Axiom\Java\Protocol\Protocol1214::PROTOCOL_VERSION;
 		$this->chunkProtocol = ProtocolInfo::PROTOCOL_81;

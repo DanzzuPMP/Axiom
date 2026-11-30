@@ -80,7 +80,7 @@ cd Axiom
 php src/pocketmine/PocketMine.php
 ```
 
-> See **[axiommc.bond/#configuration](https://axiommc.bond/#configuration)** for `server.properties` and `pocketmine.yml` keys (`server-port`, `transport`, `enable-java`, `java-port`, `java-online-mode`, `xbox-auth`, `network.debug`).
+> See **[axiommc.bond/#configuration](https://axiommc.bond/#configuration)** for `server.properties` and `pocketmine.yml` keys (`server-port`, `transport`, `enable-java`, `java-port`, `java-online-mode`, `java-username-prefix`, `xbox-auth`, `network.debug`) and plugin edition-detection methods (`$player->isJavaClient()`, `$player->isBedrockClient()`, `$player->getClientEdition()`).
 
 ## Roadmap
 

@@ -50,6 +50,7 @@ final class JavaSession{
 	private int $state = Protocol1214::STATE_HANDSHAKING;
 	private int $protocolVersion = 0;
 	private string $username = "";
+	private string $rawUsername = "";
 	private string $rawUuid = "";
 	/** @var array<int, array{name: string, value: string, signature: ?string}> */
 	private array $properties = [];
@@ -470,13 +471,14 @@ final class JavaSession{
 
 	private function handleLogin(int $packetId, JavaBinaryStream $stream) : void{
 		if($packetId === Protocol1214::LOGIN_C2S_START){
-			$username = $stream->readString(16);
+			$rawUsername = $stream->readString(16);
 			$stream->readUuidBinary();
-			if(!Player::isValidUserName($username)){
+			if(!Player::isValidRawUserName($rawUsername)){
 				$this->disconnect("Invalid username");
 				return;
 			}
-			$this->username = $username;
+			$this->rawUsername = $rawUsername;
+			$this->username = $this->interface->formatJavaUsername($rawUsername);
 
 			if($this->interface->isOnlineMode()){
 				$this->verifyToken = random_bytes(4);
@@ -493,7 +495,7 @@ final class JavaSession{
 				return;
 			}
 
-			$this->rawUuid = self::offlineUuidBinary($this->username);
+			$this->rawUuid = self::offlineUuidBinary($this->rawUsername);
 			$this->finishLoginSuccess();
 			return;
 		}
@@ -518,7 +520,7 @@ final class JavaSession{
 			$serverHash = JavaCipher::computeServerIdHash("", $sharedSecret, $this->interface->getRsaPublicDer());
 			$task = new JavaAuthVerifyTask(
 				$this->sessionId,
-				$this->username,
+				$this->rawUsername,
 				$serverHash,
 				function(int $sessionId, array $result) : void{
 					$this->onAuthVerified($result);
@@ -550,7 +552,8 @@ final class JavaSession{
 			return;
 		}
 		$this->rawUuid = $bin;
-		$this->username = (string) $result["name"];
+		$this->rawUsername = (string) $result["name"];
+		$this->username = $this->interface->formatJavaUsername($this->rawUsername);
 		$this->properties = [];
 		foreach($result["properties"] ?? [] as $prop){
 			if(is_array($prop) && isset($prop["name"], $prop["value"])){
@@ -639,7 +642,7 @@ final class JavaSession{
 	}
 
 	private function enterPlayState() : void{
-		$player = $this->interface->spawnJavaPlayer($this, $this->username, UUID::fromBinary($this->rawUuid));
+		$player = $this->interface->spawnJavaPlayer($this, $this->username, UUID::fromBinary($this->rawUuid), $this->rawUsername);
 		if($player === null){
 			$this->disconnect("Failed to initialize player session");
 			return;

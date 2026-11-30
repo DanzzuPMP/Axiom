@@ -33,6 +33,7 @@ use function feof;
 use function fread;
 use function fwrite;
 use function is_resource;
+use function max;
 use function microtime;
 use function ord;
 use function spl_object_hash;
@@ -53,6 +54,7 @@ final class JavaInterface implements SourceInterface{
 	private string $bindIp;
 	private bool $onlineMode;
 	private int $compressionThreshold;
+	private string $usernamePrefix = ".";
 	private bool $sharedPortEnabled = false;
 	private bool $dedicatedRunning = false;
 	private bool $dedicatedStartFailed = false;
@@ -91,6 +93,7 @@ final class JavaInterface implements SourceInterface{
 
 		$this->onlineMode = $server->getConfigBool("java-online-mode", (bool) $server->getProperty("java-online-mode", false));
 		$this->compressionThreshold = $server->getConfigInt("java-compression-threshold", (int) $server->getProperty("java-compression-threshold", 256));
+		$this->usernamePrefix = $server->getJavaUsernamePrefix();
 
 		$cfgTransport = trim($server->getConfigString("transport", ""));
 		$transport = strtolower($cfgTransport !== "" ? $cfgTransport : (string) $server->getProperty("transport", "both"));
@@ -240,6 +243,18 @@ final class JavaInterface implements SourceInterface{
 
 	public function getCompressionThreshold() : int{
 		return $this->compressionThreshold;
+	}
+
+	public function getUsernamePrefix() : string{
+		return $this->usernamePrefix;
+	}
+
+	public function formatJavaUsername(string $rawUsername) : string{
+		if($this->usernamePrefix === ""){
+			return $rawUsername;
+		}
+		$maxRawLen = max(1, 16 - strlen($this->usernamePrefix));
+		return $this->usernamePrefix . substr($rawUsername, 0, $maxRawLen);
 	}
 
 	public function getRsaPrivatePem() : string{
@@ -468,7 +483,7 @@ final class JavaInterface implements SourceInterface{
 		}
 	}
 
-	public function spawnJavaPlayer(JavaSession $session, string $username, UUID $uuid) : ?Player{
+	public function spawnJavaPlayer(JavaSession $session, string $username, UUID $uuid, string $rawUsername = "") : ?Player{
 		$ev = new PlayerCreationEvent($this, Player::class, Player::class, $session->getIp(), $session->getPort());
 		$ev->call();
 		$class = $ev->getPlayerClass();
@@ -478,7 +493,7 @@ final class JavaInterface implements SourceInterface{
 		$this->playerToSession[spl_object_hash($player)] = $session;
 		$this->server->addPlayer($player);
 
-		if(!$player->initializeJavaSession($username, $uuid) || $player->isClosed()){
+		if(!$player->initializeJavaSession($username, $uuid, $rawUsername) || $player->isClosed()){
 			unset($this->playerToSession[spl_object_hash($player)]);
 			return null;
 		}

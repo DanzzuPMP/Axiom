@@ -604,21 +604,29 @@ class Server{
 		return file_exists($this->getDataPath() . "players/$name.dat");
 	}
 
+	private function getPlayerDataPath(string $name) : string{
+		$safe = strtolower($name);
+		if(PHP_OS_FAMILY === "Windows"){
+			$safe = str_replace(["*", ":", "?", "\"", "<", ">", "|"], ["_star_", "_", "_", "_", "_", "_", "_"], $safe);
+		}
+		return $this->getDataPath() . "players/" . $safe . ".dat";
+	}
+
 	public function getOfflinePlayerData(string $name) : CompoundTag{
 		$name = strtolower($name);
-		$path = $this->getDataPath() . "players/";
+		$filePath = $this->getPlayerDataPath($name);
 		if($this->shouldSavePlayerData()){
-			if(file_exists($path . "$name.dat")){
+			if(file_exists($filePath)){
 				try{
 					$nbt = new BigEndianNBTStream();
-					$compound = $nbt->readCompressed(file_get_contents($path . "$name.dat"));
+					$compound = $nbt->readCompressed(file_get_contents($filePath));
 					if(!($compound instanceof CompoundTag)){
 						throw new \RuntimeException("Invalid data found in \"$name.dat\", expected " . CompoundTag::class . ", got " . (is_object($compound) ? get_class($compound) : gettype($compound)));
 					}
 
 					return $compound;
 				}catch(\Throwable $e){ 
-					rename($path . "$name.dat", $path . "$name.dat.bak");
+					rename($filePath, $filePath . ".bak");
 					$this->logger->notice($this->getLanguage()->translateString("pocketmine.data.playerCorrupted", [$name]));
 				}
 			}else{
@@ -676,7 +684,7 @@ class Server{
 		if(!$ev->isCancelled()){
 			$nbt = new BigEndianNBTStream();
 			try{
-				file_put_contents($this->getDataPath() . "players/" . strtolower($name) . ".dat", $nbt->writeCompressed($ev->getSaveData()));
+				file_put_contents($this->getPlayerDataPath($name), $nbt->writeCompressed($ev->getSaveData()));
 			}catch(\Throwable $e){
 				$this->logger->critical($this->getLanguage()->translateString("pocketmine.data.saveError", [$name, $e->getMessage()]));
 				$this->logger->logException($e);
@@ -959,6 +967,17 @@ class Server{
 		return $this->properties->exists($variable) ? (string) $this->properties->get($variable) : $defaultValue;
 	}
 
+	public function getJavaUsernamePrefix() : string{
+		$fallback = (string) $this->getProperty("java-username-prefix", ".");
+		$raw = $this->getConfigString("java-username-prefix", $fallback);
+		$raw = str_replace(["\r", "\n", "\0", "/", "\\", " "], "", trim($raw));
+		$low = strtolower($raw);
+		if($raw === "" || $low === "none" || $low === "off" || $low === "false"){
+			return "";
+		}
+		return substr($raw, 0, 6);
+	}
+
 	public function setConfigString(string $variable, string $value){
 		$this->properties->set($variable, $value);
 	}
@@ -1147,6 +1166,7 @@ class Server{
 				"java-port" => 25565,
 				"java-online-mode" => false,
 				"java-compression-threshold" => 256,
+				"java-username-prefix" => ".",
 				"white-list" => false,
 				"announce-player-achievements" => true,
 				"spawn-protection" => 16,
