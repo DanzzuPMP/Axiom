@@ -2,6 +2,32 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.9-1
+
+Auto-updater reliability fix, legacy PocketMine `1.0.0 – 3.x` plugin API compatibility, cross-edition modern-vs-legacy UI/BossBar capabilities (`0.15.10` through `26.62` and Java `1.21.4 / 26.1 – 26.3`), and asynchronous Supabase live server/player telemetry.
+
+### Added
+
+- Official `version.json` endpoint on `axiommc.bond` alongside reliable boot update detection in `StartupUpdater` (supports `--no-wizard` startup scripts cleanly and logs clear upgrade banners without blocking headless terminals).
+- Cross-edition `Player` capability & adaptive UI APIs for single-plugin compatibility across `0.15.10`, Bedrock `0.16 – 26.62`, and Java `1.21.4 – 26.3`:
+  - `supportsBossBar()`, `supportsTitle()`, `supportsActionBar()`, `supportsScoreboard()`, `isLegacyBedrockClient()`, `getClientProtocolVersion()`, `getClientVersionName()`
+  - `sendBossBar()`, `updateBossBar()`, `removeBossBar()`, `sendTitleSmart()`, `sendActionBarSmart()` (with native Java `ClientboundBossEventPacket` translation in `OutboundTranslator` and safe automatic fallbacks on `0.15.10`).
+- Lightweight asynchronous anonymous server telemetry (`Axiom\Telemetry\TelemetryManager` & `TelemetryTask`) with PostgreSQL/Supabase schema (`supabase/schema.sql`) and realtime frontend client API (`window.AxiomStats` on `axiommc.bond`).
+
+### Fixed
+
+- Updated `PluginManager::isCompatibleApi()` so plugins declaring PocketMine `1.0.0 – 3.x` APIs (such as `PlayerVersionTag`) load cleanly on Axiom while still guarding against incompatible `4.0.0+` APIs.
+- Prevented `addActionBarMessage()`, `addTitle()`, `removeTitles()`, `resetTitles()`, and `setTitleDuration()` from dispatching unsupported `SetTitlePacket` frames to legacy `0.15.10` / `0.16` clients, routing ActionBar calls to `sendTip()` automatically on legacy clients.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4, 26.1 - 26.3 | Automated protocol, BossBar translation, telemetry, and PHAR boot checks passed (`AV1.1.9-1`) |
+| Bedrock | 0.15.10 | Supported (legacy capability guards + smart popup/tip fallback) |
+| Bedrock | 0.16.x - 1.21.x | Supported |
+| Bedrock | 26.62 | Supported (BossBar, Title, ActionBar, Scoreboard) |
+
 ## AV1.1.9
 
 Multi-version Java Edition expansion adding native `26.1 – 26.3` client support alongside `1.21.4`, configurable Java username prefixing, plugin edition-detection APIs, and documentation portal refinements.

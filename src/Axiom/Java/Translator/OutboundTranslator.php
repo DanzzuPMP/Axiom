@@ -33,6 +33,7 @@ use pocketmine\network\mcpe\protocol\AddPlayerPacket;
 use pocketmine\network\mcpe\protocol\AdventureSettingsPacket;
 use pocketmine\network\mcpe\protocol\AnimatePacket;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
+use pocketmine\network\mcpe\protocol\BossEventPacket;
 use pocketmine\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use pocketmine\network\mcpe\protocol\ContainerClosePacket;
 use pocketmine\network\mcpe\protocol\ContainerOpenPacket;
@@ -254,6 +255,8 @@ final class OutboundTranslator{
 			$out = new JavaBinaryStream();
 			$out->writeVarInt($packet->radius);
 			$session->sendPlayPacket("set_chunk_cache_radius", $out->getBuffer());
+		}elseif($packet instanceof BossEventPacket){
+			self::sendBossBarPacket($session, $packet);
 		}
 	}
 
@@ -1510,6 +1513,53 @@ final class OutboundTranslator{
 			substr($hex, 16, 4),
 			substr($hex, 20, 12)
 		]);
+	}
+
+	private static function sendBossBarPacket(JavaSession $session, BossEventPacket $packet) : void{
+		$bossId = (int) ($packet->bossEid ?? 0);
+		if($bossId === 0){
+			return;
+		}
+		$uuid = JavaSession::entityUuidBinary($bossId);
+		$title = (string) ($packet->title ?? "");
+		$health = max(0.0, min(1.0, (float) ($packet->healthPercent ?? 1.0)));
+		$color = max(0, min(6, (int) ($packet->color ?? 5)));
+		$overlay = max(0, min(4, (int) ($packet->overlay ?? 0)));
+
+		$out = new JavaBinaryStream();
+		$out->writeUuidBinary($uuid);
+
+		switch((int) $packet->eventType){
+			case BossEventPacket::TYPE_SHOW:
+				$out->writeVarInt(0);
+				$out->writeTextComponentNbt($title);
+				$out->writeFloat($health);
+				$out->writeVarInt($color);
+				$out->writeVarInt($overlay);
+				$out->writeByte(0);
+				$session->sendPlayPacket("boss_event", $out->getBuffer());
+				break;
+			case BossEventPacket::TYPE_HIDE:
+				$out->writeVarInt(1);
+				$session->sendPlayPacket("boss_event", $out->getBuffer());
+				break;
+			case BossEventPacket::TYPE_HEALTH_PERCENT:
+				$out->writeVarInt(2);
+				$out->writeFloat($health);
+				$session->sendPlayPacket("boss_event", $out->getBuffer());
+				break;
+			case BossEventPacket::TYPE_TITLE:
+				$out->writeVarInt(3);
+				$out->writeTextComponentNbt($title);
+				$session->sendPlayPacket("boss_event", $out->getBuffer());
+				break;
+			case BossEventPacket::TYPE_TEXTURE:
+				$out->writeVarInt(4);
+				$out->writeVarInt($color);
+				$out->writeVarInt($overlay);
+				$session->sendPlayPacket("boss_event", $out->getBuffer());
+				break;
+		}
 	}
 
 	private static function sendGameStateChange(JavaSession $session, int $reason, float $value) : void{

@@ -1414,6 +1414,7 @@ class Server{
 
             $this->updater = new AutoUpdater($this, $this->getProperty("auto-updater.host", "axiommc.bond"));
             $this->getAsyncPool()->submitTask(new \Axiom\CreditsSyncTask(\Axiom\Credits::remoteSources()));
+            \Axiom\Telemetry\TelemetryManager::start($this);
 
 			$this->enablePlugins(PluginLoadOrder::STARTUP);
 
@@ -2274,6 +2275,7 @@ class Server{
 			$this->sendUsageTicker = 6000;
 			$this->sendUsage(SendUsageTask::TYPE_STATUS);
 		}
+		\Axiom\Telemetry\TelemetryManager::tick($this, $this->tickCounter);
 
 		if(($this->tickCounter % 100) === 0){
 			foreach($this->levels as $level){

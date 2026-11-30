@@ -151,6 +151,13 @@ final class JavaInterface implements SourceInterface{
 		}
 	}
 
+	public static function getSessionForPlayer(Player $player) : ?JavaSession{
+		if(self::$instance === null){
+			return null;
+		}
+		return self::$instance->playerToSession[spl_object_hash($player)] ?? null;
+	}
+
 	public static function enableTcpNoDelay(mixed $stream) : void{
 		if(is_resource($stream) && function_exists("socket_import_stream") && defined("SOL_TCP") && defined("TCP_NODELAY")){
 			$sock = @socket_import_stream($stream);

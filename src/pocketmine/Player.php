@@ -22,6 +22,7 @@ use pocketmine\command\CommandSender;
 use pocketmine\entity\Effect;
 use pocketmine\entity\EffectInstance;
 use pocketmine\entity\Entity;
+use pocketmine\entity\EntityIds;
 use pocketmine\entity\Human;
 use pocketmine\entity\Living;
 use pocketmine\entity\object\ItemEntity;
@@ -120,6 +121,7 @@ use pocketmine\network\mcpe\multiversion\ProtocolConvertor;
 use pocketmine\network\mcpe\PacketRateLimiter;
 use pocketmine\network\mcpe\PlayerNetworkSessionAdapter;
 use pocketmine\network\mcpe\protocol\ActorEventPacket;
+use pocketmine\network\mcpe\protocol\AddActorPacket;
 use pocketmine\network\mcpe\protocol\AdventureSettingsPacket;
 use pocketmine\network\mcpe\protocol\AnimatePacket;
 use pocketmine\network\mcpe\protocol\AnvilDamagePacket;
@@ -129,6 +131,7 @@ use pocketmine\network\mcpe\protocol\BatchPacket;
 use pocketmine\network\mcpe\protocol\BlockActorDataPacket;
 use pocketmine\network\mcpe\protocol\BlockPickRequestPacket;
 use pocketmine\network\mcpe\protocol\BookEditPacket;
+use pocketmine\network\mcpe\protocol\BossEventPacket;
 use pocketmine\network\mcpe\protocol\ChangeDimensionPacket;
 use pocketmine\network\mcpe\protocol\ChunkRadiusUpdatedPacket;
 use pocketmine\network\mcpe\protocol\CommandStepPacket;
@@ -162,6 +165,7 @@ use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
 use pocketmine\network\mcpe\protocol\PlayStatusPacket;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
+use pocketmine\network\mcpe\protocol\RemoveActorPacket;
 use pocketmine\network\mcpe\protocol\RequestAbilityPacket;
 use pocketmine\network\mcpe\protocol\RequestNetworkSettingsPacket;
 use pocketmine\network\mcpe\protocol\ResourcePackChunkDataPacket;
@@ -183,6 +187,7 @@ use pocketmine\network\mcpe\protocol\VoxelShapesPacket;
 use pocketmine\network\mcpe\protocol\types\AbilitiesData;
 use pocketmine\network\mcpe\protocol\types\AbilitiesLayer;
 use pocketmine\network\mcpe\protocol\types\CommandData;
+use pocketmine\network\mcpe\protocol\types\entity\PropertySyncData;
 use pocketmine\network\mcpe\protocol\types\CommandEnum;
 use pocketmine\network\mcpe\protocol\types\CommandOverload;
 use pocketmine\network\mcpe\protocol\types\CommandParameter;
@@ -367,6 +372,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	private string $rawUsername = "";
 
 	private string $lastJavaDeathMessage = "You died";
+	private ?int $axiomBossEid = null;
 
 	public $spawned = false;
 
@@ -823,6 +829,40 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	public function getRawUsername() : string{
 		return ($this->javaClient && $this->rawUsername !== "") ? $this->rawUsername : $this->username;
+	}
+
+	public function isLegacyBedrockClient() : bool{
+		return !$this->javaClient && $this->protocol < ProtocolInfo::PROTOCOL_91;
+	}
+
+	public function getClientProtocolVersion() : int{
+		return $this->originalProtocol;
+	}
+
+	public function getClientVersionName() : string{
+		if($this->vanillaVersion !== ""){
+			return $this->vanillaVersion;
+		}
+		if($this->javaClient){
+			return \Axiom\Java\Protocol\JavaProtocol::versionName($this->originalProtocol);
+		}
+		return "Bedrock #" . $this->originalProtocol;
+	}
+
+	public function supportsBossBar() : bool{
+		return $this->javaClient || $this->protocol >= ProtocolInfo::PROTOCOL_91;
+	}
+
+	public function supportsTitle() : bool{
+		return $this->javaClient || $this->protocol >= ProtocolInfo::PROTOCOL_105;
+	}
+
+	public function supportsActionBar() : bool{
+		return $this->javaClient || $this->protocol >= ProtocolInfo::PROTOCOL_105;
+	}
+
+	public function supportsScoreboard() : bool{
+		return $this->javaClient || $this->protocol >= ProtocolInfo::PROTOCOL_280;
 	}
 
 	public function isConnected() : bool{
@@ -5075,22 +5115,142 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	public function addActionBarMessage(string $message){
+		if(!$this->supportsActionBar()){
+			$this->sendTip($message);
+			return;
+		}
 		$this->sendTitleText($message, SetTitlePacket::TYPE_SET_ACTIONBAR_MESSAGE);
 	}
 
+	public function sendTitleSmart(string $title, string $subtitle = "", int $fadeIn = -1, int $stay = -1, int $fadeOut = -1, ?string $legacyFallback = null) : void{
+		if($this->supportsTitle()){
+			$this->addTitle($title, $subtitle, $fadeIn, $stay, $fadeOut);
+			return;
+		}
+		$text = $legacyFallback ?? ($title . ($subtitle !== "" ? "\n" . $subtitle : ""));
+		if($text !== ""){
+			$this->sendPopup($text);
+		}
+	}
+
+	public function sendActionBarSmart(string $message) : void{
+		$this->addActionBarMessage($message);
+	}
+
+	public function sendBossBar(string $title, float $healthPercent = 1.0, int $color = 5, int $overlay = 0, ?string $legacyFallback = null) : bool{
+		if(!$this->supportsBossBar()){
+			if($legacyFallback !== null && $legacyFallback !== ""){
+				$this->sendPopup($legacyFallback);
+			}
+			return false;
+		}
+		$healthPercent = max(0.0, min(1.0, $healthPercent));
+		$needSpawn = ($this->axiomBossEid === null);
+		if($needSpawn){
+			$this->axiomBossEid = Entity::$entityCount++;
+			if(!$this->javaClient){
+				$add = new AddActorPacket();
+				$add->entityUniqueId = $this->axiomBossEid;
+				$add->entityRuntimeId = $this->axiomBossEid;
+				$add->type = AddActorPacket::LEGACY_ID_MAP_BC[EntityIds::PIG] ?? "minecraft:pig";
+				$add->position = new Vector3((float) $this->x, max(-60.0, (float) $this->y - 10.0), (float) $this->z);
+				$add->motion = new Vector3(0.0, 0.0, 0.0);
+				$flags = (1 << Entity::DATA_FLAG_INVISIBLE) | (1 << Entity::DATA_FLAG_IMMOBILE);
+				$add->metadata = [
+					Entity::DATA_FLAGS => [Entity::DATA_TYPE_LONG, $flags],
+					Entity::DATA_NAMETAG => [Entity::DATA_TYPE_STRING, $title],
+					Entity::DATA_SCALE => [Entity::DATA_TYPE_FLOAT, 0.0],
+					Entity::DATA_BOUNDING_BOX_WIDTH => [Entity::DATA_TYPE_FLOAT, 0.0],
+					Entity::DATA_BOUNDING_BOX_HEIGHT => [Entity::DATA_TYPE_FLOAT, 0.0],
+				];
+				$add->syncedProperties = new PropertySyncData([], []);
+				$this->dataPacket($add);
+			}
+		}
+
+		$pk = new BossEventPacket();
+		$pk->bossEid = $this->axiomBossEid;
+		$pk->playerEid = $this->getId();
+		$pk->eventType = BossEventPacket::TYPE_SHOW;
+		$pk->title = $title;
+		$pk->healthPercent = $healthPercent;
+		$pk->unknownShort = 0;
+		$pk->color = max(0, min(6, $color));
+		$pk->overlay = max(0, min(4, $overlay));
+		$this->dataPacket($pk);
+		return true;
+	}
+
+	public function updateBossBar(?string $title = null, ?float $healthPercent = null, ?int $color = null, ?int $overlay = null) : bool{
+		if(!$this->supportsBossBar() || $this->axiomBossEid === null){
+			return false;
+		}
+		if($title !== null){
+			$pk = new BossEventPacket();
+			$pk->bossEid = $this->axiomBossEid;
+			$pk->eventType = BossEventPacket::TYPE_TITLE;
+			$pk->title = $title;
+			$this->dataPacket($pk);
+		}
+		if($healthPercent !== null){
+			$pk = new BossEventPacket();
+			$pk->bossEid = $this->axiomBossEid;
+			$pk->eventType = BossEventPacket::TYPE_HEALTH_PERCENT;
+			$pk->healthPercent = max(0.0, min(1.0, $healthPercent));
+			$this->dataPacket($pk);
+		}
+		if($color !== null || $overlay !== null){
+			$pk = new BossEventPacket();
+			$pk->bossEid = $this->axiomBossEid;
+			$pk->eventType = BossEventPacket::TYPE_TEXTURE;
+			$pk->color = max(0, min(6, $color ?? 5));
+			$pk->overlay = max(0, min(4, $overlay ?? 0));
+			$this->dataPacket($pk);
+		}
+		return true;
+	}
+
+	public function removeBossBar() : void{
+		if($this->axiomBossEid === null){
+			return;
+		}
+		$eid = $this->axiomBossEid;
+		$this->axiomBossEid = null;
+
+		$pk = new BossEventPacket();
+		$pk->bossEid = $eid;
+		$pk->eventType = BossEventPacket::TYPE_HIDE;
+		$this->dataPacket($pk);
+
+		if(!$this->javaClient && $this->supportsBossBar()){
+			$rm = new RemoveActorPacket();
+			$rm->entityUniqueId = $eid;
+			$this->dataPacket($rm);
+		}
+	}
+
 	public function removeTitles(){
+		if(!$this->supportsTitle()){
+			return;
+		}
 		$pk = new SetTitlePacket();
 		$pk->type = SetTitlePacket::TYPE_CLEAR_TITLE;
 		$this->dataPacket($pk);
 	}
 
 	public function resetTitles(){
+		if(!$this->supportsTitle()){
+			return;
+		}
 		$pk = new SetTitlePacket();
 		$pk->type = SetTitlePacket::TYPE_RESET_TITLE;
 		$this->dataPacket($pk);
 	}
 
 	public function setTitleDuration(int $fadeIn, int $stay, int $fadeOut){
+		if(!$this->supportsTitle()){
+			return;
+		}
 		if($fadeIn >= 0 and $stay >= 0 and $fadeOut >= 0){
 			$pk = new SetTitlePacket();
 			$pk->type = SetTitlePacket::TYPE_SET_ANIMATION_TIMES;
@@ -5102,6 +5262,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	protected function sendTitleText(string $title, int $type){
+		if(!$this->supportsTitle()){
+			return;
+		}
 		$pk = new SetTitlePacket();
 		$pk->type = $type;
 		$pk->text = $title;
@@ -5223,6 +5386,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			}
 			$this->interface->close($this, $notify ? $reason : "");
 			$this->sessionAdapter = null;
+			$this->axiomBossEid = null;
 
 			PermissionManager::getInstance()->unsubscribeFromPermission(Server::BROADCAST_CHANNEL_USERS, $this);
 			PermissionManager::getInstance()->unsubscribeFromPermission(Server::BROADCAST_CHANNEL_ADMINISTRATIVE, $this);

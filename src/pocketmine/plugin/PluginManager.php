@@ -317,35 +317,33 @@ class PluginManager{
 
 	public function isCompatibleApi(string ...$versions) : bool{
 		$serverString = $this->server->getApiVersion();
-		$serverApi = array_pad(explode("-", $serverString, 2), 2, "");
-		$serverNumbers = array_map("\intval", explode(".", $serverApi[0]));
+		$serverClean = ltrim(trim($serverString), "aAvV");
+		$serverApi = array_pad(explode("-", $serverClean, 2), 2, "");
+		$serverNumbers = array_map("\intval", array_pad(explode(".", $serverApi[0]), 3, "0"));
 
 		foreach($versions as $version){
-			
-			
-			if($version !== $serverString){
-				$pluginApi = array_pad(explode("-", $version, 2), 2, ""); 
-
-				if(strtoupper($pluginApi[1]) !== strtoupper($serverApi[1])){ 
-					continue;
-				}
-
-				$pluginNumbers = array_map("\intval", array_pad(explode(".", $pluginApi[0]), 3, "0")); 
-
-				if($pluginNumbers[0] !== $serverNumbers[0]){ 
-					continue;
-				}
-
-				if($pluginNumbers[1] > $serverNumbers[1]){ 
-					continue;
-				}
-
-				if($pluginNumbers[1] === $serverNumbers[1] and $pluginNumbers[2] > $serverNumbers[2]){ 
-					continue;
-				}
+			$trimmed = trim($version);
+			if($trimmed === ""){
+				continue;
+			}
+			if($trimmed === $serverString || $trimmed === $serverClean){
+				return true;
 			}
 
-			return true;
+			$clean = ltrim($trimmed, "aAvV");
+			$pluginApi = array_pad(explode("-", $clean, 2), 2, "");
+			$pluginNumbers = array_map("\intval", array_pad(explode(".", $pluginApi[0]), 3, "0"));
+
+			// Allow Axiom (1.x) alongside classic PocketMine/Genisys APIs (1.0.0 - 3.x) for cross-version plugin compatibility.
+			if($pluginNumbers[0] >= 1 && $pluginNumbers[0] <= 3){
+				if($pluginNumbers[0] !== $serverNumbers[0]){
+					return true;
+				}
+				if($pluginNumbers[1] === $serverNumbers[1] && $pluginNumbers[2] > $serverNumbers[2] && $pluginApi[1] === "" && $serverApi[1] === ""){
+					continue;
+				}
+				return true;
+			}
 		}
 
 		return false;
