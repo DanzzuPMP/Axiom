@@ -10,14 +10,14 @@ Auto-updater reliability fix, legacy PocketMine `1.0.0 – 3.x` plugin API compa
 
 - Official `version.json` endpoint on `axiommc.bond` alongside reliable boot update detection in `StartupUpdater` (supports `--no-wizard` startup scripts cleanly and logs clear upgrade banners without blocking headless terminals).
 - Cross-edition `Player` capability & adaptive UI APIs for single-plugin compatibility across `0.15.10`, Bedrock `0.16 – 26.62`, and Java `1.21.4 – 26.3`:
-  - `supportsBossBar()`, `supportsTitle()`, `supportsActionBar()`, `supportsScoreboard()`, `isLegacyBedrockClient()`, `getClientProtocolVersion()`, `getClientVersionName()`
-  - `sendBossBar()`, `updateBossBar()`, `removeBossBar()`, `sendTitleSmart()`, `sendActionBarSmart()` (with native Java `ClientboundBossEventPacket` translation in `OutboundTranslator` and safe automatic fallbacks on `0.15.10`).
+  - `isLegacyBedrockClient()`, `isModernClient()`, `supportsForm()`, `supportsBossBar()`, `supportsTitle()`, `supportsActionBar()`, `supportsScoreboard()`, `getClientProtocolVersion()`, `getClientVersionName()`
+  - `sendBossBar()`, `updateBossBar()`, `removeBossBar()` (with native Java `ClientboundBossEventPacket` translation in `OutboundTranslator`).
 - Lightweight asynchronous anonymous server telemetry (`Axiom\Telemetry\TelemetryManager` & `TelemetryTask`) with PostgreSQL/Supabase schema (`supabase/schema.sql`) and realtime frontend client API (`window.AxiomStats` on `axiommc.bond`).
 
 ### Fixed
 
 - Updated `PluginManager::isCompatibleApi()` so plugins declaring PocketMine `1.0.0 – 3.x` APIs (such as `PlayerVersionTag`) load cleanly on Axiom while still guarding against incompatible `4.0.0+` APIs.
-- Prevented `addActionBarMessage()`, `addTitle()`, `removeTitles()`, `resetTitles()`, and `setTitleDuration()` from dispatching unsupported `SetTitlePacket` frames to legacy `0.15.10` / `0.16` clients, routing ActionBar calls to `sendTip()` automatically on legacy clients.
+- Guarded `addActionBarMessage()`, `addTitle()`, `removeTitles()`, `resetTitles()`, `setTitleDuration()`, `sendBossBar()`, and `sendForm()` on legacy `0.15.10` clients so modern-only UI calls safely do nothing instead of emulating or sending unsupported packets, keeping `0.15.10` behavior authentic while plugins split `Modern` vs `0.15.10` handlers cleanly.
 
 ### Compatibility
 

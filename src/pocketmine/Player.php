@@ -835,6 +835,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		return !$this->javaClient && $this->protocol < ProtocolInfo::PROTOCOL_91;
 	}
 
+	public function isModernClient() : bool{
+		return $this->javaClient || $this->protocol >= ProtocolInfo::PROTOCOL_130;
+	}
+
 	public function getClientProtocolVersion() : int{
 		return $this->originalProtocol;
 	}
@@ -847,6 +851,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			return \Axiom\Java\Protocol\JavaProtocol::versionName($this->originalProtocol);
 		}
 		return "Bedrock #" . $this->originalProtocol;
+	}
+
+	public function supportsForm() : bool{
+		return !$this->javaClient && $this->protocol >= ProtocolInfo::PROTOCOL_130;
 	}
 
 	public function supportsBossBar() : bool{
@@ -5116,32 +5124,13 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	public function addActionBarMessage(string $message){
 		if(!$this->supportsActionBar()){
-			$this->sendTip($message);
 			return;
 		}
 		$this->sendTitleText($message, SetTitlePacket::TYPE_SET_ACTIONBAR_MESSAGE);
 	}
 
-	public function sendTitleSmart(string $title, string $subtitle = "", int $fadeIn = -1, int $stay = -1, int $fadeOut = -1, ?string $legacyFallback = null) : void{
-		if($this->supportsTitle()){
-			$this->addTitle($title, $subtitle, $fadeIn, $stay, $fadeOut);
-			return;
-		}
-		$text = $legacyFallback ?? ($title . ($subtitle !== "" ? "\n" . $subtitle : ""));
-		if($text !== ""){
-			$this->sendPopup($text);
-		}
-	}
-
-	public function sendActionBarSmart(string $message) : void{
-		$this->addActionBarMessage($message);
-	}
-
-	public function sendBossBar(string $title, float $healthPercent = 1.0, int $color = 5, int $overlay = 0, ?string $legacyFallback = null) : bool{
+	public function sendBossBar(string $title, float $healthPercent = 1.0, int $color = 5, int $overlay = 0) : bool{
 		if(!$this->supportsBossBar()){
-			if($legacyFallback !== null && $legacyFallback !== ""){
-				$this->sendPopup($legacyFallback);
-			}
 			return false;
 		}
 		$healthPercent = max(0.0, min(1.0, $healthPercent));
@@ -5332,6 +5321,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	public function sendForm(Form $form) : void{
+		if(!$this->supportsForm()){
+			return;
+		}
 		$id = $this->formIdCounter++;
 		$pk = new ModalFormRequestPacket();
 		$pk->formId = $id;

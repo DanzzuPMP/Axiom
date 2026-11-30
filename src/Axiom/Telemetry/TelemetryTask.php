@@ -70,16 +70,19 @@ final class TelemetryTask extends AsyncTask{
 		}
 
 		$endpoint = $url . "/rest/v1/rpc/upsert_axiom_heartbeat";
+		$headers = [
+			"apikey: " . $key,
+			"Content-Type: application/json",
+			"Prefer: return=minimal"
+		];
+		if(str_starts_with($key, "eyJ")){
+			$headers[] = "Authorization: Bearer " . $key;
+		}
 		try{
 			Internet::simpleCurl(
 				$endpoint,
 				4,
-				[
-					"apikey: " . $key,
-					"Authorization: Bearer " . $key,
-					"Content-Type: application/json",
-					"Prefer: return=minimal"
-				],
+				$headers,
 				[
 					CURLOPT_POST => 1,
 					CURLOPT_POSTFIELDS => $this->payloadJson,
