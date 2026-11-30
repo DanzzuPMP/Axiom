@@ -2,6 +2,31 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.9
+
+Multi-version Java Edition expansion adding native `26.1 – 26.3` client support alongside `1.21.4`, configurable Java username prefixing, plugin edition-detection APIs, and documentation portal refinements.
+
+### Added
+
+- Native multi-version Java Edition protocol support for `26.1 – 26.1.2` (`775`), `26.2` (`776`), and `26.3` (`777`) simultaneously alongside `1.21.4` (`769`) via `JavaProtocol`, `JavaMappings`, `JavaRegistry`, and per-version mappings/registries/tags data.
+- Support for 26.x wire codecs including `LpVec3`, `LengthPrefixedSlot`, `HashedSlot`, `VarLong`, `OptionalVarInt`, 26.x chunk sections (`fluidCount`, `MOTION_BLOCKING` heightmap array, 16-bit global palette on `26.3`), `world_clock` time sync, `26.3` `swing_animation`, `attack`/`interact`/`punch`, and `player_input` shift sync.
+- Configurable `java-username-prefix` option in `pocketmine.yml` (default `.`, customizable such as `*` or `off`) to distinguish Java Edition players from Bedrock players.
+- Public `Player` plugin API methods: `isJavaClient()`, `isBedrockClient()`, `getClientEdition()`, and `getRawUsername()`.
+
+### Changed
+
+- Updated `/version` and Java listener startup logs to report supported Java versions (`1.21.4, 26.1 - 26.3`) and protocol range (`v769-v777`).
+- Updated the Axiom documentation site with `Copyright © 2026 Axiom`, fixed mobile drawer bottom scroll lock, and updated supported edition listings.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4, 26.1 - 26.3 | Automated protocol, chunk, registry, and PHAR boot checks passed (`AV1.1.9`) |
+| Bedrock | 0.15.10 | Supported |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+| Bedrock | 26.62 | Supported |
+
 ## AV1.1.8-1
 
 Maintenance and presentation update refining console formatting, built-in commands, and repository documentation.
