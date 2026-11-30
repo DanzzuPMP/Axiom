@@ -2565,7 +2565,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$this->javaClient = true;
 		$this->rawUsername = $rawUsername !== "" ? $rawUsername : $username;
 		$this->protocol = ProtocolInfo::PROTOCOL_81;
-		$this->originalProtocol = \Axiom\Java\Protocol\Protocol1214::PROTOCOL_VERSION;
+		$javaProto = \Axiom\Java\Protocol\JavaProtocol::isSupported($this->raknetProtocol)
+			? $this->raknetProtocol
+			: \Axiom\Java\Protocol\JavaProtocol::PROTOCOL_1_21_4;
+		$this->originalProtocol = $javaProto;
 		$this->chunkProtocol = ProtocolInfo::PROTOCOL_81;
 		$this->craftingProtocol = ProtocolInfo::PROTOCOL_81;
 
@@ -2574,7 +2577,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$this->iusername = strtolower($this->username);
 		$this->deviceOS = 7;
 		$this->deviceModel = "Java Edition";
-		$this->vanillaVersion = \Axiom\Java\Protocol\Protocol1214::MINECRAFT_VERSION;
+		$this->vanillaVersion = \Axiom\Java\Protocol\JavaProtocol::versionName($javaProto);
 		$this->randomClientId = 0;
 		$this->uuid = $uuid;
 		$this->rawUUID = $uuid->toBinary();

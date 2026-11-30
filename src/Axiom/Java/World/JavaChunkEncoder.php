@@ -10,7 +10,8 @@ declare(strict_types=1);
 namespace Axiom\Java\World;
 
 use Axiom\Java\Network\JavaBinaryStream;
-use Axiom\Java\Registry\Mappings1214;
+use Axiom\Java\Protocol\JavaProtocol;
+use Axiom\Java\Registry\JavaMappings;
 use pocketmine\level\format\Chunk;
 use function ceil;
 use function chr;
@@ -81,14 +82,15 @@ final class JavaChunkEncoder{
 	}
 
 	/**
-	 * Encodes a captured chunk snapshot into a Java 1.21.4 map_chunk (0x28) payload.
+	 * Encodes a captured chunk snapshot into a Java map_chunk payload for the target protocol.
 	 *
 	 * @param array<string, mixed> $snapshot
 	 */
-	public static function encodeMapChunkPayload(array $snapshot) : string{
+	public static function encodeMapChunkPayload(array $snapshot, int $protocol = JavaProtocol::PROTOCOL_1_21_4) : string{
 		$x = (int) $snapshot["x"];
 		$z = (int) $snapshot["z"];
-		$javaBiomeId = Mappings1214::biomeToJavaId((int) $snapshot["biomeId"]);
+		$javaBiomeId = JavaMappings::biomeToJavaId($protocol, (int) $snapshot["biomeId"]);
+		$is26 = $protocol >= JavaProtocol::PROTOCOL_26_1;
 
 		$sectionStream = new JavaBinaryStream();
 		$skyLightMask = 0;
@@ -106,17 +108,24 @@ final class JavaChunkEncoder{
 			$sec = $snapshot["sections"][$sy];
 			if($sec["empty"]){
 				$sectionStream->writeShort(0);
+				if($is26){
+					$sectionStream->writeShort(0);
+				}
 				$sectionStream->writeByte(0);
 				$sectionStream->writeVarInt(0);
-				$sectionStream->writeVarInt(0);
+				if(!$is26){
+					$sectionStream->writeVarInt(0);
+				}
 			}else{
-				self::writeBlockSection($sectionStream, $sec["blocks"]);
+				self::writeBlockSection($sectionStream, $sec["blocks"], $protocol);
 			}
 
-			// Single-valued biome container (bitsPerEntry=0, globalBiomeId, dataArrayLen=0 in 1.21.4).
+			// Single-valued biome container (1.21.4 appends dataArrayLen=0; 26.x omits length on single-value palettes).
 			$sectionStream->writeByte(0);
 			$sectionStream->writeVarInt($javaBiomeId);
-			$sectionStream->writeVarInt(0);
+			if(!$is26){
+				$sectionStream->writeVarInt(0);
+			}
 
 			$bitIndex = $sy + 1;
 			$rawSky = (string) $sec["skyLight"];
@@ -142,7 +151,17 @@ final class JavaChunkEncoder{
 		$out->writeInt($z);
 
 		$heightLongs = self::packHeightmapLongs($snapshot["heights"]);
-		$out->writeSingleLongArrayCompoundNbt("MOTION_BLOCKING", $heightLongs);
+		if($is26){
+			// Length-prefixed Heightmap array: [MOTION_BLOCKING (id=4) => packed 9-bit longs]
+			$out->writeVarInt(1);
+			$out->writeVarInt(4);
+			$out->writeVarInt(count($heightLongs));
+			foreach($heightLongs as $hl){
+				$out->writeLong($hl);
+			}
+		}else{
+			$out->writeSingleLongArrayCompoundNbt("MOTION_BLOCKING", $heightLongs);
+		}
 
 		$chunkBytes = $sectionStream->getBuffer();
 		$out->writeVarInt(strlen($chunkBytes));
@@ -173,8 +192,10 @@ final class JavaChunkEncoder{
 	/**
 	 * @param int[] $legacyFullBlocks 4096 blocks ordered YZX
 	 */
-	private static function writeBlockSection(JavaBinaryStream $stream, array $legacyFullBlocks) : void{
+	private static function writeBlockSection(JavaBinaryStream $stream, array $legacyFullBlocks, int $protocol) : void{
+		$is26 = $protocol >= JavaProtocol::PROTOCOL_26_1;
 		$nonAirCount = 0;
+		$fluidCount = 0;
 		$states = [];
 		$paletteIndex = [];
 		$palette = [];
@@ -182,9 +203,12 @@ final class JavaChunkEncoder{
 		foreach($legacyFullBlocks as $full){
 			$lid = $full >> 4;
 			$meta = $full & 0x0f;
-			$jState = $lid === 0 ? 0 : Mappings1214::blockToJavaState($lid, $meta);
+			$jState = $lid === 0 ? 0 : JavaMappings::blockToJavaState($protocol, $lid, $meta);
 			if($jState !== 0){
 				$nonAirCount++;
+				if($is26 && JavaMappings::isFluidState($protocol, $jState)){
+					$fluidCount++;
+				}
 			}
 			$states[] = $jState;
 			if(!isset($paletteIndex[$jState])){
@@ -194,22 +218,29 @@ final class JavaChunkEncoder{
 		}
 
 		$stream->writeShort($nonAirCount);
+		if($is26){
+			$stream->writeShort($fluidCount);
+		}
 		$unique = count($palette);
 
 		if($unique === 1){
 			$stream->writeByte(0);
 			$stream->writeVarInt($palette[0]);
-			$stream->writeVarInt(0);
+			if(!$is26){
+				$stream->writeVarInt(0);
+			}
 			return;
 		}
 
 		$bits = max(4, (int) ceil(log($unique, 2)));
 		if($bits > 8){
-			// Direct global palette uses 15 bits per entry in 1.21.4.
-			$bits = 15;
+			// Direct global palette uses 15 bits (1.21.4..26.2) or 16 bits (26.3+, > 32768 block states).
+			$bits = $protocol >= JavaProtocol::PROTOCOL_26_3 ? 16 : 15;
 			$stream->writeByte($bits);
 			$longs = self::packFixedBits($states, $bits);
-			$stream->writeVarInt(count($longs));
+			if(!$is26){
+				$stream->writeVarInt(count($longs));
+			}
 			foreach($longs as $l){
 				$stream->writeLong($l);
 			}
@@ -227,7 +258,9 @@ final class JavaChunkEncoder{
 			$indices[] = $paletteIndex[$jState];
 		}
 		$longs = self::packFixedBits($indices, $bits);
-		$stream->writeVarInt(count($longs));
+		if(!$is26){
+			$stream->writeVarInt(count($longs));
+		}
 		foreach($longs as $l){
 			$stream->writeLong($l);
 		}

@@ -12,7 +12,7 @@ namespace Axiom\Java;
 use Axiom\Java\Network\JavaCipher;
 use Axiom\Java\Network\JavaFrameCodec;
 use Axiom\Java\Network\JavaSocketThread;
-use Axiom\Java\Protocol\Protocol1214;
+use Axiom\Java\Protocol\JavaProtocol;
 use Axiom\Java\Session\JavaSession;
 use Axiom\Java\Translator\OutboundTranslator;
 use Axiom\Java\World\JavaChunkEncoder;
@@ -210,7 +210,8 @@ final class JavaInterface implements SourceInterface{
 				if($player->onJavaChunkEncoded($cx, $cz)){
 					$session->sendEncodedChunk($payload);
 				}
-			}
+			},
+			$session->getProtocolVersion()
 		);
 		$this->server->getAsyncPool()->submitTask($task);
 	}
@@ -227,7 +228,7 @@ final class JavaInterface implements SourceInterface{
 		if($chunk === null){
 			return false;
 		}
-		$payload = JavaChunkEncoder::encodeMapChunkPayload(JavaChunkEncoder::snapshotChunk($chunk));
+		$payload = JavaChunkEncoder::encodeMapChunkPayload(JavaChunkEncoder::snapshotChunk($chunk), $session->getProtocolVersion());
 		$player->markJavaSpawnChunkSent($chunkX, $chunkZ);
 		$session->sendEncodedChunk($payload);
 		return true;
@@ -279,11 +280,11 @@ final class JavaInterface implements SourceInterface{
 			});
 			$this->socketThread->start(NativeThread::INHERIT_CONSTANTS);
 			$this->dedicatedRunning = true;
-			$this->server->getLogger()->info("[Java] Listening on TCP {$this->bindIp}:{$this->port} (Java Edition " . Protocol1214::MINECRAFT_VERSION . ", $modeLabel)");
+			$this->server->getLogger()->info("[Java] Listening on TCP {$this->bindIp}:{$this->port} (Java Edition " . JavaProtocol::VERSION_RANGE_LABEL . ", $modeLabel)");
 		}
 		if($this->sharedPortEnabled){
 			$sharedPort = $this->server->getPort();
-			$this->server->getLogger()->info("[Java] Also accepting Java Edition " . Protocol1214::MINECRAFT_VERSION . " connections on shared server port TCP {$this->bindIp}:{$sharedPort} ($modeLabel)");
+			$this->server->getLogger()->info("[Java] Also accepting Java Edition " . JavaProtocol::VERSION_RANGE_LABEL . " connections on shared server port TCP {$this->bindIp}:{$sharedPort} ($modeLabel)");
 		}
 	}
 
@@ -466,8 +467,8 @@ final class JavaInterface implements SourceInterface{
 			$this->server->getMotd(),
 			count($this->server->getOnlinePlayers()),
 			$this->server->getMaxPlayers(),
-			Protocol1214::PROTOCOL_VERSION,
-			Protocol1214::MINECRAFT_VERSION
+			JavaProtocol::LATEST_PROTOCOL,
+			JavaProtocol::versionName(JavaProtocol::LATEST_PROTOCOL)
 		);
 		if($sessionId < 0){
 			if(isset($this->sharedClients[$sessionId])){
@@ -489,7 +490,7 @@ final class JavaInterface implements SourceInterface{
 		$class = $ev->getPlayerClass();
 
 		/** @var Player $player */
-		$player = new $class($this, $ev->getAddress(), $ev->getPort(), Protocol1214::PROTOCOL_VERSION);
+		$player = new $class($this, $ev->getAddress(), $ev->getPort(), $session->getProtocolVersion());
 		$this->playerToSession[spl_object_hash($player)] = $session;
 		$this->server->addPlayer($player);
 

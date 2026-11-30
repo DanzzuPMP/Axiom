@@ -10,8 +10,9 @@ declare(strict_types=1);
 namespace Axiom\Java\Translator;
 
 use Axiom\Java\Network\JavaBinaryStream;
+use Axiom\Java\Protocol\JavaProtocol;
 use Axiom\Java\Protocol\Protocol1214;
-use Axiom\Java\Registry\Mappings1214;
+use Axiom\Java\Registry\JavaMappings;
 use Axiom\Java\Session\JavaSession;
 use pocketmine\entity\Attribute;
 use pocketmine\entity\Entity;
@@ -105,6 +106,7 @@ final class OutboundTranslator{
 		if($session->getState() !== Protocol1214::STATE_PLAY){
 			return;
 		}
+		$protocol = $session->getProtocolVersion();
 
 		if($packet instanceof TextPacket){
 			self::sendText($session, $packet);
@@ -112,25 +114,41 @@ final class OutboundTranslator{
 			self::sendTitle($session, $packet);
 		}elseif($packet instanceof SetTimePacket){
 			$out = new JavaBinaryStream();
-			$out->writeLong($player->getLevelNonNull()->getTime());
-			$out->writeLong($packet->time);
-			$out->writeBool(true);
-			$session->sendPacket(Protocol1214::PLAY_S2C_UPDATE_TIME, $out->getBuffer());
+			if($protocol >= JavaProtocol::PROTOCOL_26_1){
+				$out->writeLong($player->getLevelNonNull()->getTime());
+				$out->writeVarInt(1);
+				$out->writeVarInt(JavaMappings::worldClockId($protocol, "minecraft:overworld"));
+				$out->writeVarLong($packet->time);
+				$out->writeFloat(0.0);
+				$out->writeFloat(1.0);
+			}else{
+				$out->writeLong($player->getLevelNonNull()->getTime());
+				$out->writeLong($packet->time);
+				$out->writeBool(true);
+			}
+			$session->sendPlayPacket("set_time", $out->getBuffer());
 		}elseif($packet instanceof SetDifficultyPacket){
 			$out = new JavaBinaryStream();
 			$out->writeByte($packet->difficulty & 0x03);
 			$out->writeBool(false);
-			$session->sendPacket(Protocol1214::PLAY_S2C_DIFFICULTY, $out->getBuffer());
+			$session->sendPlayPacket("change_difficulty", $out->getBuffer());
 		}elseif($packet instanceof SetSpawnPositionPacket){
 			$out = new JavaBinaryStream();
-			$out->writePosition($packet->x, $packet->y, $packet->z);
-			$out->writeFloat(0.0);
-			$session->sendPacket(Protocol1214::PLAY_S2C_SPAWN_POSITION, $out->getBuffer());
+			if($protocol >= JavaProtocol::PROTOCOL_26_1){
+				$out->writeString($session->dimensionNameForLevel($player->getLevelNonNull()));
+				$out->writePosition($packet->x, $packet->y, $packet->z);
+				$out->writeFloat(0.0);
+				$out->writeFloat(0.0);
+			}else{
+				$out->writePosition($packet->x, $packet->y, $packet->z);
+				$out->writeFloat(0.0);
+			}
+			$session->sendPlayPacket("set_default_spawn_position", $out->getBuffer());
 		}elseif($packet instanceof UpdateBlockPacket){
 			$out = new JavaBinaryStream();
 			$out->writePosition($packet->x, $packet->y, $packet->z);
-			$out->writeVarInt(Mappings1214::blockToJavaState($packet->blockId, $packet->blockMeta));
-			$session->sendPacket(Protocol1214::PLAY_S2C_BLOCK_CHANGE, $out->getBuffer());
+			$out->writeVarInt(JavaMappings::blockToJavaState($protocol, $packet->blockId, $packet->blockMeta));
+			$session->sendPlayPacket("block_update", $out->getBuffer());
 		}elseif($packet instanceof LevelEventPacket){
 			self::sendLevelEvent($session, $packet);
 		}elseif($packet instanceof LevelSoundEventPacket){
@@ -154,8 +172,12 @@ final class OutboundTranslator{
 		}elseif($packet instanceof SetActorMotionPacket){
 			$out = new JavaBinaryStream();
 			$out->writeVarInt($packet->entityRuntimeId);
-			$out->writeVec3i16((float) $packet->motion->x, (float) $packet->motion->y, (float) $packet->motion->z);
-			$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_VELOCITY, $out->getBuffer());
+			if($protocol >= JavaProtocol::PROTOCOL_26_1){
+				$out->writeLpVec3((float) $packet->motion->x, (float) $packet->motion->y, (float) $packet->motion->z);
+			}else{
+				$out->writeVec3i16((float) $packet->motion->x, (float) $packet->motion->y, (float) $packet->motion->z);
+			}
+			$session->sendPlayPacket("set_entity_motion", $out->getBuffer());
 		}elseif($packet instanceof SetActorDataPacket){
 			self::sendEntityMetadata($session, $player, $packet->entityRuntimeId, $packet->metadata);
 		}elseif($packet instanceof SetActorLinkPacket){
@@ -169,7 +191,7 @@ final class OutboundTranslator{
 			$out->writeVarInt($packet->target);
 			$out->writeVarInt($packet->eid);
 			$out->writeVarInt(1);
-			$session->sendPacket(Protocol1214::PLAY_S2C_COLLECT, $out->getBuffer());
+			$session->sendPlayPacket("take_item_entity", $out->getBuffer());
 		}elseif($packet instanceof MobEquipmentPacket){
 			self::sendMobEquipment($session, $player, $packet);
 		}elseif($packet instanceof MobArmorEquipmentPacket){
@@ -180,7 +202,7 @@ final class OutboundTranslator{
 			$session->forgetOpenWindow($packet->windowId);
 			$out = new JavaBinaryStream();
 			$out->writeVarInt($packet->windowId);
-			$session->sendPacket(Protocol1214::PLAY_S2C_CLOSE_WINDOW, $out->getBuffer());
+			$session->sendPlayPacket("container_close", $out->getBuffer());
 		}elseif($packet instanceof ContainerSetContentPacket){
 			self::sendLegacyWindowContent($session, $player, $packet->windowid, $packet->slots);
 		}elseif($packet instanceof InventoryContentPacket){
@@ -194,7 +216,7 @@ final class OutboundTranslator{
 			$out->writeVarInt($packet->windowId);
 			$out->writeShort($packet->property);
 			$out->writeShort($packet->value);
-			$session->sendPacket(Protocol1214::PLAY_S2C_CRAFT_PROGRESS_BAR, $out->getBuffer());
+			$session->sendPlayPacket("container_set_data", $out->getBuffer());
 		}elseif($packet instanceof SetHealthPacket){
 			self::sendHealthUpdate($session, (float) $packet->health, (int) $player->getFood(), (float) $player->getSaturation());
 		}elseif($packet instanceof UpdateAttributesPacket){
@@ -209,7 +231,7 @@ final class OutboundTranslator{
 			$out = new JavaBinaryStream();
 			$out->writeByte(3);
 			$out->writeFloat((float) ($packet->gamemode & 0x03));
-			$session->sendPacket(Protocol1214::PLAY_S2C_GAME_STATE_CHANGE, $out->getBuffer());
+			$session->sendPlayPacket("game_event", $out->getBuffer());
 		}elseif($packet instanceof RespawnPacket){
 			self::sendRespawn($session, $player, $packet);
 		}elseif($packet instanceof AvailableCommandsPacket){
@@ -222,16 +244,16 @@ final class OutboundTranslator{
 			$out = new JavaBinaryStream();
 			$out->writeString($packet->objectiveName);
 			$out->writeByte(1);
-			$session->sendPacket(Protocol1214::PLAY_S2C_SCOREBOARD_OBJECTIVE, $out->getBuffer());
+			$session->sendPlayPacket("set_objective", $out->getBuffer());
 		}elseif($packet instanceof NetworkChunkPublisherUpdatePacket){
 			$out = new JavaBinaryStream();
 			$out->writeVarInt($packet->x >> 4);
 			$out->writeVarInt($packet->z >> 4);
-			$session->sendPacket(Protocol1214::PLAY_S2C_UPDATE_VIEW_POSITION, $out->getBuffer());
+			$session->sendPlayPacket("set_chunk_cache_center", $out->getBuffer());
 		}elseif($packet instanceof ChunkRadiusUpdatedPacket){
 			$out = new JavaBinaryStream();
 			$out->writeVarInt($packet->radius);
-			$session->sendPacket(Protocol1214::PLAY_S2C_UPDATE_VIEW_DISTANCE, $out->getBuffer());
+			$session->sendPlayPacket("set_chunk_cache_radius", $out->getBuffer());
 		}
 	}
 
@@ -252,10 +274,10 @@ final class OutboundTranslator{
 		$out = new JavaBinaryStream();
 		$out->writeTextComponentNbt($msg);
 		if($isActionBar){
-			$session->sendPacket(Protocol1214::PLAY_S2C_ACTION_BAR, $out->getBuffer());
+			$session->sendPlayPacket("set_action_bar_text", $out->getBuffer());
 		}else{
 			$out->writeBool(false);
-			$session->sendPacket(Protocol1214::PLAY_S2C_SYSTEM_CHAT, $out->getBuffer());
+			$session->sendPlayPacket("system_chat", $out->getBuffer());
 		}
 	}
 
@@ -264,29 +286,29 @@ final class OutboundTranslator{
 		switch($packet->type){
 			case SetTitlePacket::TYPE_CLEAR_TITLE:
 				$out->writeBool(false);
-				$session->sendPacket(Protocol1214::PLAY_S2C_CLEAR_TITLES, $out->getBuffer());
+				$session->sendPlayPacket("clear_titles", $out->getBuffer());
 				break;
 			case SetTitlePacket::TYPE_RESET_TITLE:
 				$out->writeBool(true);
-				$session->sendPacket(Protocol1214::PLAY_S2C_CLEAR_TITLES, $out->getBuffer());
+				$session->sendPlayPacket("clear_titles", $out->getBuffer());
 				break;
 			case SetTitlePacket::TYPE_SET_TITLE:
 				$out->writeTextComponentNbt($packet->text);
-				$session->sendPacket(Protocol1214::PLAY_S2C_SET_TITLE_TEXT, $out->getBuffer());
+				$session->sendPlayPacket("set_title_text", $out->getBuffer());
 				break;
 			case SetTitlePacket::TYPE_SET_SUBTITLE:
 				$out->writeTextComponentNbt($packet->text);
-				$session->sendPacket(Protocol1214::PLAY_S2C_SET_TITLE_SUBTITLE, $out->getBuffer());
+				$session->sendPlayPacket("set_subtitle_text", $out->getBuffer());
 				break;
 			case SetTitlePacket::TYPE_SET_ACTIONBAR_MESSAGE:
 				$out->writeTextComponentNbt($packet->text);
-				$session->sendPacket(Protocol1214::PLAY_S2C_ACTION_BAR, $out->getBuffer());
+				$session->sendPlayPacket("set_action_bar_text", $out->getBuffer());
 				break;
 			case SetTitlePacket::TYPE_SET_ANIMATION_TIMES:
 				$out->writeInt($packet->fadeInTime);
 				$out->writeInt($packet->stayTime);
 				$out->writeInt($packet->fadeOutTime);
-				$session->sendPacket(Protocol1214::PLAY_S2C_SET_TITLE_TIME, $out->getBuffer());
+				$session->sendPlayPacket("set_titles_animation", $out->getBuffer());
 				break;
 		}
 	}
@@ -304,9 +326,9 @@ final class OutboundTranslator{
 			$out = new JavaBinaryStream();
 			$out->writeInt(2001);
 			$out->writePosition($bx, $by, $bz);
-			$out->writeInt(Mappings1214::blockToJavaState($blockId, $meta));
+			$out->writeInt(JavaMappings::blockToJavaState($session->getProtocolVersion(), $blockId, $meta));
 			$out->writeBool(false);
-			$session->sendPacket(Protocol1214::PLAY_S2C_WORLD_EVENT, $out->getBuffer());
+			$session->sendPlayPacket("level_event", $out->getBuffer());
 			return;
 		}
 		if($packet->evid === LevelEventPacket::EVENT_PARTICLE_SPLASH && $packet->position !== null){
@@ -315,7 +337,7 @@ final class OutboundTranslator{
 			$out->writePosition($packet->position->getFloorX(), $packet->position->getFloorY(), $packet->position->getFloorZ());
 			$out->writeInt($packet->data & 0x00ffffff);
 			$out->writeBool(false);
-			$session->sendPacket(Protocol1214::PLAY_S2C_WORLD_EVENT, $out->getBuffer());
+			$session->sendPlayPacket("level_event", $out->getBuffer());
 			return;
 		}
 
@@ -409,7 +431,7 @@ final class OutboundTranslator{
 	}
 
 	private static function emitSoundAt(JavaSession $session, string $soundName, float $x, float $y, float $z, float $volume = 1.0, float $pitch = 1.0) : void{
-		$soundId = Mappings1214::soundToJavaId($soundName);
+		$soundId = JavaMappings::soundToJavaId($session->getProtocolVersion(), $soundName);
 		if($soundId === null || $soundId <= 0){
 			return;
 		}
@@ -422,13 +444,54 @@ final class OutboundTranslator{
 		$out->writeFloat($volume);
 		$out->writeFloat($pitch);
 		$out->writeLong(0);
-		$session->sendPacket(Protocol1214::PLAY_S2C_SOUND_EFFECT, $out->getBuffer());
+		$session->sendPlayPacket("sound", $out->getBuffer());
+	}
+
+	private static function emitSpawnEntityPacket(
+		JavaSession $session,
+		int $eid,
+		string $uuidBin,
+		int $javaType,
+		float $x,
+		float $y,
+		float $z,
+		float $pitch,
+		float $yaw,
+		float $headYaw,
+		int $data,
+		float $mx,
+		float $my,
+		float $mz
+	) : void{
+		$protocol = $session->getProtocolVersion();
+		$spawn = new JavaBinaryStream();
+		$spawn->writeVarInt($eid);
+		$spawn->writeUuidBinary($uuidBin);
+		$spawn->writeVarInt($javaType);
+		$spawn->writeDouble($x);
+		$spawn->writeDouble($y);
+		$spawn->writeDouble($z);
+		if($protocol >= JavaProtocol::PROTOCOL_26_1){
+			$spawn->writeLpVec3($mx, $my, $mz);
+			$spawn->writeByte(self::toJavaAngle($pitch));
+			$spawn->writeByte(self::toJavaAngle($yaw));
+			$spawn->writeByte(self::toJavaAngle($headYaw));
+			$spawn->writeVarInt($data);
+		}else{
+			$spawn->writeByte(self::toJavaAngle($pitch));
+			$spawn->writeByte(self::toJavaAngle($yaw));
+			$spawn->writeByte(self::toJavaAngle($headYaw));
+			$spawn->writeVarInt($data);
+			$spawn->writeVec3i16($mx, $my, $mz);
+		}
+		$session->sendPlayPacket("add_entity", $spawn->getBuffer());
 	}
 
 	private static function sendAddPlayer(JavaSession $session, Player $viewer, AddPlayerPacket $packet) : void{
 		if($packet->entityRuntimeId === $viewer->getId()){
 			return;
 		}
+		$protocol = $session->getProtocolVersion();
 		$uuidBin = $packet->uuid->toBinary();
 		$info = new JavaBinaryStream();
 		$info->writeByte(0x0d);
@@ -438,25 +501,28 @@ final class OutboundTranslator{
 		$info->writeVarInt(0);
 		$info->writeVarInt($packet->gameMode & 0x03);
 		$info->writeVarInt(1);
-		$session->sendPacket(Protocol1214::PLAY_S2C_PLAYER_INFO, $info->getBuffer());
+		$session->sendPlayPacket("player_info_update", $info->getBuffer());
 
 		$feetY = (float) $packet->position->y;
-		$spawn = new JavaBinaryStream();
-		$spawn->writeVarInt($packet->entityRuntimeId);
-		$spawn->writeUuidBinary($uuidBin);
-		$spawn->writeVarInt(147);
-		$spawn->writeDouble((float) $packet->position->x);
-		$spawn->writeDouble($feetY);
-		$spawn->writeDouble((float) $packet->position->z);
-		$spawn->writeByte(self::toJavaAngle((float) $packet->pitch));
-		$spawn->writeByte(self::toJavaAngle((float) $packet->yaw));
-		$spawn->writeByte(self::toJavaAngle((float) $packet->headYaw));
-		$spawn->writeVarInt(0);
 		$mx = $packet->motion !== null ? (float) $packet->motion->x : 0.0;
 		$my = $packet->motion !== null ? (float) $packet->motion->y : 0.0;
 		$mz = $packet->motion !== null ? (float) $packet->motion->z : 0.0;
-		$spawn->writeVec3i16($mx, $my, $mz);
-		$session->sendPacket(Protocol1214::PLAY_S2C_SPAWN_ENTITY, $spawn->getBuffer());
+		self::emitSpawnEntityPacket(
+			$session,
+			$packet->entityRuntimeId,
+			$uuidBin,
+			JavaMappings::playerEntityJavaType($protocol),
+			(float) $packet->position->x,
+			$feetY,
+			(float) $packet->position->z,
+			(float) $packet->pitch,
+			(float) $packet->yaw,
+			(float) $packet->headYaw,
+			0,
+			$mx,
+			$my,
+			$mz
+		);
 
 		$session->trackEntity(
 			$packet->entityRuntimeId,
@@ -476,28 +542,32 @@ final class OutboundTranslator{
 	}
 
 	private static function sendAddActor(JavaSession $session, Player $viewer, AddActorPacket $packet) : void{
+		$protocol = $session->getProtocolVersion();
 		$legacyId = is_int($packet->type) ? $packet->type : self::stringTypeToLegacyId((string) $packet->type);
-		$javaType = Mappings1214::entityToJavaType($legacyId);
+		$javaType = JavaMappings::entityToJavaType($protocol, $legacyId);
 		if($javaType === null){
 			return;
 		}
 		$uuid = JavaSession::entityUuidBinary($packet->entityRuntimeId);
-		$spawn = new JavaBinaryStream();
-		$spawn->writeVarInt($packet->entityRuntimeId);
-		$spawn->writeUuidBinary($uuid);
-		$spawn->writeVarInt($javaType);
-		$spawn->writeDouble((float) $packet->position->x);
-		$spawn->writeDouble((float) $packet->position->y);
-		$spawn->writeDouble((float) $packet->position->z);
-		$spawn->writeByte(self::toJavaAngle((float) $packet->pitch));
-		$spawn->writeByte(self::toJavaAngle((float) $packet->yaw));
-		$spawn->writeByte(self::toJavaAngle((float) $packet->headYaw));
-		$spawn->writeVarInt(0);
 		$mx = $packet->motion !== null ? (float) $packet->motion->x : 0.0;
 		$my = $packet->motion !== null ? (float) $packet->motion->y : 0.0;
 		$mz = $packet->motion !== null ? (float) $packet->motion->z : 0.0;
-		$spawn->writeVec3i16($mx, $my, $mz);
-		$session->sendPacket(Protocol1214::PLAY_S2C_SPAWN_ENTITY, $spawn->getBuffer());
+		self::emitSpawnEntityPacket(
+			$session,
+			$packet->entityRuntimeId,
+			$uuid,
+			$javaType,
+			(float) $packet->position->x,
+			(float) $packet->position->y,
+			(float) $packet->position->z,
+			(float) $packet->pitch,
+			(float) $packet->yaw,
+			(float) $packet->headYaw,
+			0,
+			$mx,
+			$my,
+			$mz
+		);
 
 		$session->trackEntity(
 			$packet->entityRuntimeId,
@@ -518,23 +588,27 @@ final class OutboundTranslator{
 	}
 
 	private static function sendAddItem(JavaSession $session, AddItemActorPacket $packet) : void{
+		$protocol = $session->getProtocolVersion();
 		$uuid = JavaSession::entityUuidBinary($packet->entityRuntimeId);
-		$spawn = new JavaBinaryStream();
-		$spawn->writeVarInt($packet->entityRuntimeId);
-		$spawn->writeUuidBinary($uuid);
-		$spawn->writeVarInt(68);
-		$spawn->writeDouble((float) $packet->position->x);
-		$spawn->writeDouble((float) $packet->position->y);
-		$spawn->writeDouble((float) $packet->position->z);
-		$spawn->writeByte(0);
-		$spawn->writeByte(0);
-		$spawn->writeByte(0);
-		$spawn->writeVarInt(0);
 		$mx = $packet->motion !== null ? (float) $packet->motion->x : 0.0;
 		$my = $packet->motion !== null ? (float) $packet->motion->y : 0.0;
 		$mz = $packet->motion !== null ? (float) $packet->motion->z : 0.0;
-		$spawn->writeVec3i16($mx, $my, $mz);
-		$session->sendPacket(Protocol1214::PLAY_S2C_SPAWN_ENTITY, $spawn->getBuffer());
+		self::emitSpawnEntityPacket(
+			$session,
+			$packet->entityRuntimeId,
+			$uuid,
+			JavaMappings::itemEntityJavaType($protocol),
+			(float) $packet->position->x,
+			(float) $packet->position->y,
+			(float) $packet->position->z,
+			0.0,
+			0.0,
+			0.0,
+			0,
+			$mx,
+			$my,
+			$mz
+		);
 
 		$session->trackEntity(
 			$packet->entityRuntimeId,
@@ -551,9 +625,9 @@ final class OutboundTranslator{
 		$meta->writeVarInt($packet->entityRuntimeId);
 		$meta->writeByte(8);
 		$meta->writeVarInt(7);
-		self::writeItemSlot($meta, $packet->item);
+		self::writeItemSlot($meta, $packet->item, $protocol);
 		$meta->writeByte(0xff);
-		$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_METADATA, $meta->getBuffer());
+		$session->sendPlayPacket("set_entity_data", $meta->getBuffer());
 	}
 
 	private static function sendRemoveActor(JavaSession $session, int $eid) : void{
@@ -561,13 +635,13 @@ final class OutboundTranslator{
 		$destroy = new JavaBinaryStream();
 		$destroy->writeVarInt(1);
 		$destroy->writeVarInt($eid);
-		$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_DESTROY, $destroy->getBuffer());
+		$session->sendPlayPacket("remove_entities", $destroy->getBuffer());
 
 		if($tracked !== null && $tracked["isPlayer"]){
 			$rm = new JavaBinaryStream();
 			$rm->writeVarInt(1);
 			$rm->writeUuidBinary($tracked["uuid"]);
-			$session->sendPacket(Protocol1214::PLAY_S2C_PLAYER_REMOVE, $rm->getBuffer());
+			$session->sendPlayPacket("player_info_remove", $rm->getBuffer());
 		}
 	}
 
@@ -599,7 +673,7 @@ final class OutboundTranslator{
 					$pos->writeInt(0);
 					$session->traceServerPosition($tid, "TELEPORT", (float) $packet->position->x, $feetY, (float) $packet->position->z, (float) $packet->yaw, (float) $packet->pitch, 0);
 				}
-				$session->sendPacket(Protocol1214::PLAY_S2C_POSITION, $pos->getBuffer());
+				$session->sendPlayPacket("player_position", $pos->getBuffer());
 			}
 			return;
 		}
@@ -658,6 +732,7 @@ final class OutboundTranslator{
 	}
 
 	private static function emitEntityPosition(JavaSession $session, int $eid, float $x, float $y, float $z, float $yaw, float $pitch, float $headYaw, bool $onGround, bool $forceTeleport) : void{
+		$protocol = $session->getProtocolVersion();
 		$prev = $session->getTrackedEntity($eid);
 		if($prev !== null && !$forceTeleport){
 			$dx = (int) round(($x - $prev["x"]) * 4096.0);
@@ -666,18 +741,28 @@ final class OutboundTranslator{
 			if(abs($dx) <= 32767 && abs($dy) <= 32767 && abs($dz) <= 32767){
 				$move = new JavaBinaryStream();
 				$move->writeVarInt($eid);
-				$move->writeShort($dx);
-				$move->writeShort($dy);
-				$move->writeShort($dz);
-				$move->writeByte(self::toJavaAngle($yaw));
-				$move->writeByte(self::toJavaAngle($pitch));
-				$move->writeBool($onGround);
-				$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_MOVE_LOOK, $move->getBuffer());
+				if($protocol >= JavaProtocol::PROTOCOL_26_3){
+					// 26.3 VecDelta$Linear (stepCount = 0) packs (onGround | 0) as leading VarInt before short deltas.
+					$move->writeVarInt($onGround ? 1 : 0);
+					$move->writeShort($dx);
+					$move->writeShort($dy);
+					$move->writeShort($dz);
+					$move->writeByte(self::toJavaAngle($yaw));
+					$move->writeByte(self::toJavaAngle($pitch));
+				}else{
+					$move->writeShort($dx);
+					$move->writeShort($dy);
+					$move->writeShort($dz);
+					$move->writeByte(self::toJavaAngle($yaw));
+					$move->writeByte(self::toJavaAngle($pitch));
+					$move->writeBool($onGround);
+				}
+				$session->sendPlayPacket("move_entity_pos_rot", $move->getBuffer());
 
 				$head = new JavaBinaryStream();
 				$head->writeVarInt($eid);
 				$head->writeByte(self::toJavaAngle($headYaw));
-				$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_HEAD_ROTATION, $head->getBuffer());
+				$session->sendPlayPacket("rotate_head", $head->getBuffer());
 
 				$session->updateTrackedEntityPos($eid, $x, $y, $z, $yaw, $pitch);
 				return;
@@ -696,12 +781,12 @@ final class OutboundTranslator{
 		$tp->writeFloat($pitch);
 		$tp->writeInt(0);
 		$tp->writeBool($onGround);
-		$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_TELEPORT, $tp->getBuffer());
+		$session->sendPlayPacket("teleport_entity", $tp->getBuffer());
 
 		$head = new JavaBinaryStream();
 		$head->writeVarInt($eid);
 		$head->writeByte(self::toJavaAngle($headYaw));
-		$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_HEAD_ROTATION, $head->getBuffer());
+		$session->sendPlayPacket("rotate_head", $head->getBuffer());
 
 		if($prev !== null){
 			$session->updateTrackedEntityPos($eid, $x, $y, $z, $yaw, $pitch);
@@ -715,6 +800,7 @@ final class OutboundTranslator{
 		if($metadata === []){
 			return;
 		}
+		$protocol = $session->getProtocolVersion();
 		$entity = $viewer->getLevelNonNull()->getEntity($eid);
 		$isLiving = $entity instanceof Living;
 		$isSplashPotion = $entity instanceof \pocketmine\entity\projectile\SplashPotion;
@@ -748,7 +834,7 @@ final class OutboundTranslator{
 
 			if($isLiving){
 				$out->writeByte(6);
-				$out->writeVarInt(21);
+				$out->writeVarInt(JavaProtocol::entityPoseDataType($protocol));
 				$out->writeVarInt($sneaking ? 5 : 0);
 
 				$usingItem = ($flags & (1 << Entity::DATA_FLAG_ACTION)) !== 0;
@@ -764,7 +850,7 @@ final class OutboundTranslator{
 			$potionItem = ItemFactory::get(Item::SPLASH_POTION, $potionAux, 1);
 			$out->writeByte(8);
 			$out->writeVarInt(7);
-			self::writeItemSlot($out, $potionItem);
+			self::writeItemSlot($out, $potionItem, $protocol);
 			$wrote = true;
 		}
 
@@ -793,13 +879,14 @@ final class OutboundTranslator{
 			return;
 		}
 		$out->writeByte(0xff);
-		$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_METADATA, $out->getBuffer());
+		$session->sendPlayPacket("set_entity_data", $out->getBuffer());
 	}
 
 	private static function sendActorEvent(JavaSession $session, Player $viewer, ActorEventPacket $packet) : void{
+		$protocol = $session->getProtocolVersion();
 		if($packet->event === ActorEventPacket::HURT_ANIMATION){
 			$hurtYaw = 0.0;
-			$damageTypeId = 18;
+			$damageTypeId = JavaMappings::damageTypeToJavaId($protocol, "minecraft:generic");
 			$sourceCauseId = 0;
 			$sourceDirectId = 0;
 
@@ -807,7 +894,7 @@ final class OutboundTranslator{
 			if($entity !== null){
 				$cause = $entity->getLastDamageCause();
 				if($cause instanceof EntityDamageEvent){
-					$damageTypeId = self::damageEventToJavaType($cause);
+					$damageTypeId = self::damageEventToJavaType($protocol, $cause);
 					if($cause instanceof EntityDamageByEntityEvent){
 						$damager = $cause->getDamager();
 						if($damager !== null){
@@ -824,7 +911,7 @@ final class OutboundTranslator{
 			$hurt = new JavaBinaryStream();
 			$hurt->writeVarInt($packet->entityRuntimeId);
 			$hurt->writeFloat($hurtYaw);
-			$session->sendPacket(Protocol1214::PLAY_S2C_HURT_ANIMATION, $hurt->getBuffer());
+			$session->sendPlayPacket("hurt_animation", $hurt->getBuffer());
 
 			$dmg = new JavaBinaryStream();
 			$dmg->writeVarInt($packet->entityRuntimeId);
@@ -832,21 +919,46 @@ final class OutboundTranslator{
 			$dmg->writeVarInt($sourceCauseId);
 			$dmg->writeVarInt($sourceDirectId);
 			$dmg->writeBool(false);
-			$session->sendPacket(Protocol1214::PLAY_S2C_DAMAGE_EVENT, $dmg->getBuffer());
+			$session->sendPlayPacket("damage_event", $dmg->getBuffer());
 		}elseif($packet->event === ActorEventPacket::DEATH_ANIMATION){
 			$status = new JavaBinaryStream();
 			$status->writeInt($packet->entityRuntimeId);
 			$status->writeByte(3);
-			$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_STATUS, $status->getBuffer());
+			$session->sendPlayPacket("entity_event", $status->getBuffer());
 		}elseif($packet->event === ActorEventPacket::USE_ITEM){
 			$status = new JavaBinaryStream();
 			$status->writeInt($packet->entityRuntimeId);
 			$status->writeByte(9);
-			$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_STATUS, $status->getBuffer());
+			$session->sendPlayPacket("entity_event", $status->getBuffer());
 		}
 	}
 
 	private static function sendAnimate(JavaSession $session, AnimatePacket $packet) : void{
+		$protocol = $session->getProtocolVersion();
+		if($protocol >= JavaProtocol::PROTOCOL_26_3){
+			if($packet->action === AnimatePacket::ACTION_SWING_ARM){
+				$out = new JavaBinaryStream();
+				$out->writeVarInt($packet->entityRuntimeId);
+				$out->writeVarInt(0);
+				$out->writeVarInt(1); // SwingAnimationType::WHACK
+				$out->writeVarInt(6);
+				$session->sendPlayPacket("swing_animation", $out->getBuffer());
+				return;
+			}
+			$anim = match($packet->action){
+				AnimatePacket::ACTION_CRITICAL_HIT => 1,
+				AnimatePacket::ACTION_MAGICAL_CRITICAL_HIT => 2,
+				default => null
+			};
+			if($anim === null){
+				return;
+			}
+			$out = new JavaBinaryStream();
+			$out->writeVarInt($packet->entityRuntimeId);
+			$out->writeByte($anim);
+			$session->sendPlayPacket("animate", $out->getBuffer());
+			return;
+		}
 		$anim = match($packet->action){
 			AnimatePacket::ACTION_SWING_ARM => 0,
 			AnimatePacket::ACTION_CRITICAL_HIT => 4,
@@ -859,15 +971,16 @@ final class OutboundTranslator{
 		$out = new JavaBinaryStream();
 		$out->writeVarInt($packet->entityRuntimeId);
 		$out->writeByte($anim);
-		$session->sendPacket(Protocol1214::PLAY_S2C_ANIMATION, $out->getBuffer());
+		$session->sendPlayPacket("animate", $out->getBuffer());
 	}
 
 	private static function sendMobEquipment(JavaSession $session, Player $viewer, MobEquipmentPacket $packet) : void{
+		$protocol = $session->getProtocolVersion();
 		if($packet->entityRuntimeId === $viewer->getId()){
 			if($packet->windowId === ContainerIds::INVENTORY){
 				$held = new JavaBinaryStream();
 				$held->writeVarInt(max(0, min(8, $packet->hotbarSlot)));
-				$session->sendPacket(Protocol1214::PLAY_S2C_HELD_ITEM_SLOT, $held->getBuffer());
+				$session->sendPlayPacket("set_held_slot", $held->getBuffer());
 			}
 			return;
 		}
@@ -878,12 +991,13 @@ final class OutboundTranslator{
 			$out = new JavaBinaryStream();
 			$out->writeVarInt($packet->entityRuntimeId);
 			$out->writeByte(0);
-			self::writeItemSlot($out, $packet->item);
-			$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_EQUIPMENT, $out->getBuffer());
+			self::writeItemSlot($out, $packet->item, $protocol);
+			$session->sendPlayPacket("set_equipment", $out->getBuffer());
 		}
 	}
 
 	private static function sendMobArmor(JavaSession $session, MobArmorEquipmentPacket $packet) : void{
+		$protocol = $session->getProtocolVersion();
 		$slots = [
 			[5, $packet->head],
 			[4, $packet->chest],
@@ -896,9 +1010,9 @@ final class OutboundTranslator{
 		foreach($slots as $i => [$javaSlot, $item]){
 			$flagByte = $i < $lastIdx ? ($javaSlot | 0x80) : $javaSlot;
 			$out->writeByte($flagByte);
-			self::writeItemSlot($out, $item instanceof Item ? $item : null);
+			self::writeItemSlot($out, $item instanceof Item ? $item : null, $protocol);
 		}
-		$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_EQUIPMENT, $out->getBuffer());
+		$session->sendPlayPacket("set_equipment", $out->getBuffer());
 	}
 
 	private static function sendOpenWindow(JavaSession $session, ContainerOpenPacket $packet) : void{
@@ -939,13 +1053,14 @@ final class OutboundTranslator{
 		$out->writeVarInt($packet->windowId);
 		$out->writeVarInt($menuType);
 		$out->writeTextComponentNbt($title);
-		$session->sendPacket(Protocol1214::PLAY_S2C_OPEN_WINDOW, $out->getBuffer());
+		$session->sendPlayPacket("open_screen", $out->getBuffer());
 	}
 
 	/**
 	 * @param Item[] $slots
 	 */
 	private static function sendLegacyWindowContent(JavaSession $session, Player $player, int $windowId, array $slots) : void{
+		$protocol = $session->getProtocolVersion();
 		if($windowId === ContainerIds::INVENTORY){
 			self::sendFullPlayerWindow($session, $player, $slots);
 			return;
@@ -958,8 +1073,8 @@ final class OutboundTranslator{
 				$out->writeVarInt(0);
 				$out->writeVarInt($stateId);
 				$out->writeShort(5 + $i);
-				self::writeItemSlot($out, $item);
-				$session->sendPacket(Protocol1214::PLAY_S2C_SET_SLOT, $out->getBuffer());
+				self::writeItemSlot($out, $item, $protocol);
+				$session->sendPlayPacket("container_set_slot", $out->getBuffer());
 			}
 			return;
 		}
@@ -968,8 +1083,8 @@ final class OutboundTranslator{
 			$out->writeVarInt(0);
 			$out->writeVarInt($session->nextWindowStateId());
 			$out->writeShort(45);
-			self::writeItemSlot($out, null);
-			$session->sendPacket(Protocol1214::PLAY_S2C_SET_SLOT, $out->getBuffer());
+			self::writeItemSlot($out, null, $protocol);
+			$session->sendPlayPacket("container_set_slot", $out->getBuffer());
 			return;
 		}
 		self::sendContainerWindowItems($session, $player, $windowId, $slots);
@@ -986,6 +1101,7 @@ final class OutboundTranslator{
 	 * @param Item[] $slots
 	 */
 	private static function sendFullPlayerWindow(JavaSession $session, Player $player, array $slots) : void{
+		$protocol = $session->getProtocolVersion();
 		$javaSlots = [];
 		$grid = $player->getCraftingGrid();
 		$javaSlots[0] = null;
@@ -1009,10 +1125,10 @@ final class OutboundTranslator{
 		$out->writeVarInt($session->nextWindowStateId());
 		$out->writeVarInt(46);
 		foreach($javaSlots as $item){
-			self::writeItemSlot($out, $item);
+			self::writeItemSlot($out, $item, $protocol);
 		}
-		self::writeItemSlot($out, $player->getCursorInventory()->getItem(0));
-		$session->sendPacket(Protocol1214::PLAY_S2C_WINDOW_ITEMS, $out->getBuffer());
+		self::writeItemSlot($out, $player->getCursorInventory()->getItem(0), $protocol);
+		$session->sendPlayPacket("container_set_content", $out->getBuffer());
 	}
 
 	/**
@@ -1023,6 +1139,7 @@ final class OutboundTranslator{
 		if($info === null){
 			return;
 		}
+		$protocol = $session->getProtocolVersion();
 		$containerSize = max(1, $info["size"]);
 		$inv = $player->getInventory();
 		$out = new JavaBinaryStream();
@@ -1030,19 +1147,20 @@ final class OutboundTranslator{
 		$out->writeVarInt($session->nextWindowStateId());
 		$out->writeVarInt($containerSize + 36);
 		for($i = 0; $i < $containerSize; $i++){
-			self::writeItemSlot($out, $slots[$i] ?? null);
+			self::writeItemSlot($out, $slots[$i] ?? null, $protocol);
 		}
 		for($i = 9; $i <= 35; $i++){
-			self::writeItemSlot($out, $inv->getItem($i));
+			self::writeItemSlot($out, $inv->getItem($i), $protocol);
 		}
 		for($i = 0; $i < 9; $i++){
-			self::writeItemSlot($out, $inv->getItem($i));
+			self::writeItemSlot($out, $inv->getItem($i), $protocol);
 		}
-		self::writeItemSlot($out, $player->getCursorInventory()->getItem(0));
-		$session->sendPacket(Protocol1214::PLAY_S2C_WINDOW_ITEMS, $out->getBuffer());
+		self::writeItemSlot($out, $player->getCursorInventory()->getItem(0), $protocol);
+		$session->sendPlayPacket("container_set_content", $out->getBuffer());
 	}
 
 	private static function sendSlotUpdate(JavaSession $session, Player $player, int $windowId, int $slot, ?Item $item) : void{
+		$protocol = $session->getProtocolVersion();
 		if($windowId === ContainerIds::INVENTORY){
 			$javaSlot = $slot < 9 ? 36 + $slot : ($slot <= 35 ? $slot : -1);
 			if($javaSlot < 0){
@@ -1061,8 +1179,8 @@ final class OutboundTranslator{
 			$item = null;
 		}elseif($windowId === ContainerIds::UI){
 			$cursorOut = new JavaBinaryStream();
-			self::writeItemSlot($cursorOut, $item);
-			$session->sendPacket(Protocol1214::PLAY_S2C_SET_CURSOR_ITEM, $cursorOut->getBuffer());
+			self::writeItemSlot($cursorOut, $item, $protocol);
+			$session->sendPlayPacket("set_cursor_item", $cursorOut->getBuffer());
 			return;
 		}else{
 			if($session->getOpenWindowInfo($windowId) === null){
@@ -1076,8 +1194,8 @@ final class OutboundTranslator{
 		$out->writeVarInt($targetWindow);
 		$out->writeVarInt($session->nextWindowStateId());
 		$out->writeShort($javaSlot);
-		self::writeItemSlot($out, $item);
-		$session->sendPacket(Protocol1214::PLAY_S2C_SET_SLOT, $out->getBuffer());
+		self::writeItemSlot($out, $item, $protocol);
+		$session->sendPlayPacket("container_set_slot", $out->getBuffer());
 	}
 
 	private static function sendAttributes(JavaSession $session, Player $player, UpdateAttributesPacket $packet) : void{
@@ -1102,12 +1220,12 @@ final class OutboundTranslator{
 			$xp->writeFloat((float) $player->getXpProgress());
 			$xp->writeVarInt((int) $player->getXpLevel());
 			$xp->writeVarInt((int) $player->getCurrentTotalXp());
-			$session->sendPacket(Protocol1214::PLAY_S2C_EXPERIENCE, $xp->getBuffer());
+			$session->sendPlayPacket("set_experience", $xp->getBuffer());
 		}
 	}
 
 	private static function sendMobEffect(JavaSession $session, MobEffectPacket $packet) : void{
-		$javaEffectId = Mappings1214::effectToJavaId($packet->effectId);
+		$javaEffectId = JavaMappings::effectToJavaId($session->getProtocolVersion(), $packet->effectId);
 		if($javaEffectId === null){
 			return;
 		}
@@ -1115,7 +1233,7 @@ final class OutboundTranslator{
 			$out = new JavaBinaryStream();
 			$out->writeVarInt($packet->entityRuntimeId);
 			$out->writeVarInt($javaEffectId);
-			$session->sendPacket(Protocol1214::PLAY_S2C_REMOVE_ENTITY_EFFECT, $out->getBuffer());
+			$session->sendPlayPacket("remove_mob_effect", $out->getBuffer());
 			return;
 		}
 		if($packet->eventId === MobEffectPacket::EVENT_ADD || $packet->eventId === MobEffectPacket::EVENT_MODIFY){
@@ -1132,7 +1250,7 @@ final class OutboundTranslator{
 			$out->writeVarInt(max(0, $packet->amplifier));
 			$out->writeVarInt($packet->duration);
 			$out->writeByte($flags);
-			$session->sendPacket(Protocol1214::PLAY_S2C_ENTITY_EFFECT, $out->getBuffer());
+			$session->sendPlayPacket("update_mob_effect", $out->getBuffer());
 		}
 	}
 
@@ -1146,7 +1264,7 @@ final class OutboundTranslator{
 			foreach($packet->entries as $entry){
 				$out->writeUuidBinary($entry->uuid->toBinary());
 			}
-			$session->sendPacket(Protocol1214::PLAY_S2C_PLAYER_REMOVE, $out->getBuffer());
+			$session->sendPlayPacket("player_info_remove", $out->getBuffer());
 			return;
 		}
 
@@ -1163,7 +1281,7 @@ final class OutboundTranslator{
 			$out->writeVarInt(1);
 			$out->writeVarInt($targetPlayer !== null ? max(0, $targetPlayer->getPing()) : 0);
 		}
-		$session->sendPacket(Protocol1214::PLAY_S2C_PLAYER_INFO, $out->getBuffer());
+		$session->sendPlayPacket("player_info_update", $out->getBuffer());
 	}
 
 	private static function sendAbilities(JavaSession $session, Player $player, AdventureSettingsPacket $packet) : void{
@@ -1181,7 +1299,7 @@ final class OutboundTranslator{
 		$out->writeByte($flags);
 		$out->writeFloat(0.05);
 		$out->writeFloat(0.1);
-		$session->sendPacket(Protocol1214::PLAY_S2C_ABILITIES, $out->getBuffer());
+		$session->sendPlayPacket("player_abilities", $out->getBuffer());
 	}
 
 	private static function sendHealthUpdate(JavaSession $session, float $health, int $food, float $saturation) : void{
@@ -1189,7 +1307,7 @@ final class OutboundTranslator{
 		$out->writeFloat($health);
 		$out->writeVarInt($food);
 		$out->writeFloat($saturation);
-		$session->sendPacket(Protocol1214::PLAY_S2C_UPDATE_HEALTH, $out->getBuffer());
+		$session->sendPlayPacket("set_health", $out->getBuffer());
 	}
 
 	private static function sendRespawn(JavaSession $session, Player $player, RespawnPacket $packet) : void{
@@ -1197,12 +1315,12 @@ final class OutboundTranslator{
 			return;
 		}
 		if(!$player->isAlive()){
-			// Show the Java death screen instead of sending PLAY_S2C_RESPAWN while dead.
+			// Show the Java death screen instead of sending respawn while dead.
 			self::sendHealthUpdate($session, 0.0, (int) $player->getFood(), (float) $player->getSaturation());
 			$combat = new JavaBinaryStream();
 			$combat->writeVarInt($player->getId());
 			$combat->writeTextComponentNbt($player->getLastJavaDeathMessage());
-			$session->sendPacket(Protocol1214::PLAY_S2C_DEATH_COMBAT_EVENT, $combat->getBuffer());
+			$session->sendPlayPacket("player_combat_kill", $combat->getBuffer());
 			if(NetworkDebugger::isEnabled()){
 				NetworkDebugger::log("JAVA-DEATH", $player->getName() . " death_screen msg=" . $player->getLastJavaDeathMessage());
 			}
@@ -1249,7 +1367,7 @@ final class OutboundTranslator{
 		$out->writeVarInt(2);
 
 		$out->writeVarInt(0);
-		$session->sendPacket(Protocol1214::PLAY_S2C_DECLARE_COMMANDS, $out->getBuffer());
+		$session->sendPlayPacket("commands", $out->getBuffer());
 	}
 
 	private static function sendScoreboardObjective(JavaSession $session, SetDisplayObjectivePacket $packet) : void{
@@ -1259,7 +1377,7 @@ final class OutboundTranslator{
 		$obj->writeTextComponentNbt($packet->displayName !== "" ? $packet->displayName : $packet->objectiveName);
 		$obj->writeVarInt(0);
 		$obj->writeBool(false);
-		$session->sendPacket(Protocol1214::PLAY_S2C_SCOREBOARD_OBJECTIVE, $obj->getBuffer());
+		$session->sendPlayPacket("set_objective", $obj->getBuffer());
 
 		$pos = match($packet->displaySlot){
 			"list" => 0,
@@ -1270,7 +1388,7 @@ final class OutboundTranslator{
 		$disp = new JavaBinaryStream();
 		$disp->writeVarInt($pos);
 		$disp->writeString($packet->objectiveName);
-		$session->sendPacket(Protocol1214::PLAY_S2C_SCOREBOARD_DISPLAY, $disp->getBuffer());
+		$session->sendPlayPacket("set_display_objective", $disp->getBuffer());
 	}
 
 	private static function sendScoreboardScore(JavaSession $session, SetScorePacket $packet) : void{
@@ -1286,7 +1404,7 @@ final class OutboundTranslator{
 				if($entry->objectiveName !== ""){
 					$rm->writeString($entry->objectiveName);
 				}
-				$session->sendPacket(Protocol1214::PLAY_S2C_RESET_SCORE, $rm->getBuffer());
+				$session->sendPlayPacket("reset_score", $rm->getBuffer());
 				continue;
 			}
 			$sc = new JavaBinaryStream();
@@ -1295,50 +1413,55 @@ final class OutboundTranslator{
 			$sc->writeVarInt($entry->score);
 			$sc->writeBool(false);
 			$sc->writeBool(false);
-			$session->sendPacket(Protocol1214::PLAY_S2C_SCOREBOARD_SCORE, $sc->getBuffer());
+			$session->sendPlayPacket("set_score", $sc->getBuffer());
 		}
 	}
 
-	public static function writeItemSlot(JavaBinaryStream $stream, ?Item $item) : void{
+	public static function writeItemSlot(JavaBinaryStream $stream, ?Item $item, int $protocol = JavaProtocol::PROTOCOL_1_21_4) : void{
 		if($item === null || $item->isNull() || $item->getCount() <= 0){
-			$stream->writeJavaSlot(0, 0);
+			$stream->writeJavaSlotForProtocol($protocol, 0, 0);
 			return;
 		}
-		$javaItemId = Mappings1214::itemToJavaId($item);
+		$javaItemId = JavaMappings::itemToJavaId($protocol, $item);
 		if($javaItemId <= 0){
-			$stream->writeJavaSlot(0, 0);
+			$stream->writeJavaSlotForProtocol($protocol, 0, 0);
 			return;
 		}
 		$potionId = null;
 		if($item->getId() === Item::POTION || $item->getId() === Item::SPLASH_POTION){
-			$potionId = Mappings1214::legacyMetaToJavaPotion($item->getDamage());
+			$potionId = JavaMappings::legacyMetaToJavaPotion($protocol, $item->getDamage());
 		}elseif($item->getId() === Item::ARROW && $item->getDamage() >= 6){
-			$potionId = Mappings1214::legacyMetaToJavaPotion($item->getDamage() - 1);
+			$potionId = JavaMappings::legacyMetaToJavaPotion($protocol, $item->getDamage() - 1);
 		}
 		$customName = $item->hasCustomName() ? $item->getCustomName() : null;
 		$damage = ($item instanceof Durable && $item->getMaxDurability() > 0) ? $item->getDamage() : 0;
-		$stream->writeJavaSlot($javaItemId, $item->getCount(), $damage, $customName, $potionId);
+		$stream->writeJavaSlotForProtocol($protocol, $javaItemId, $item->getCount(), $damage, $customName, $potionId);
 	}
 
-	private static function damageEventToJavaType(EntityDamageEvent $cause) : int{
-		return match($cause->getCause()){
-			EntityDamageEvent::CAUSE_ENTITY_ATTACK => ($cause instanceof EntityDamageByEntityEvent && $cause->getDamager() instanceof Player) ? 34 : 28,
-			EntityDamageEvent::CAUSE_PROJECTILE => ($cause instanceof EntityDamageByChildEntityEvent && $cause->getChild() instanceof Arrow) ? 0 : 43,
-			EntityDamageEvent::CAUSE_FALL => 10,
-			EntityDamageEvent::CAUSE_FIRE => 21,
-			EntityDamageEvent::CAUSE_FIRE_TICK => 31,
-			EntityDamageEvent::CAUSE_LAVA => 24,
-			EntityDamageEvent::CAUSE_DROWNING => 6,
-			EntityDamageEvent::CAUSE_STARVATION => 39,
-			EntityDamageEvent::CAUSE_SUFFOCATION => 22,
-			EntityDamageEvent::CAUSE_MAGIC => 27,
-			EntityDamageEvent::CAUSE_CONTACT => 2,
-			EntityDamageEvent::CAUSE_VOID => 32,
-			EntityDamageEvent::CAUSE_SUICIDE => 19,
-			EntityDamageEvent::CAUSE_BLOCK_EXPLOSION => 9,
-			EntityDamageEvent::CAUSE_ENTITY_EXPLOSION => 35,
-			default => 18
+	private static function damageEventToJavaType(int $protocol, EntityDamageEvent $cause) : int{
+		$damageName = match($cause->getCause()){
+			EntityDamageEvent::CAUSE_ENTITY_ATTACK => ($cause instanceof EntityDamageByEntityEvent && $cause->getDamager() instanceof Player)
+				? "minecraft:player_attack"
+				: "minecraft:mob_attack",
+			EntityDamageEvent::CAUSE_PROJECTILE => ($cause instanceof EntityDamageByChildEntityEvent && $cause->getChild() instanceof Arrow)
+				? "minecraft:arrow"
+				: "minecraft:thrown",
+			EntityDamageEvent::CAUSE_FALL => "minecraft:fall",
+			EntityDamageEvent::CAUSE_FIRE => "minecraft:in_fire",
+			EntityDamageEvent::CAUSE_FIRE_TICK => "minecraft:on_fire",
+			EntityDamageEvent::CAUSE_LAVA => "minecraft:lava",
+			EntityDamageEvent::CAUSE_DROWNING => "minecraft:drown",
+			EntityDamageEvent::CAUSE_STARVATION => "minecraft:starve",
+			EntityDamageEvent::CAUSE_SUFFOCATION => "minecraft:in_wall",
+			EntityDamageEvent::CAUSE_MAGIC => "minecraft:magic",
+			EntityDamageEvent::CAUSE_CONTACT => "minecraft:cactus",
+			EntityDamageEvent::CAUSE_VOID => "minecraft:out_of_world",
+			EntityDamageEvent::CAUSE_SUICIDE => "minecraft:generic_kill",
+			EntityDamageEvent::CAUSE_BLOCK_EXPLOSION => "minecraft:explosion",
+			EntityDamageEvent::CAUSE_ENTITY_EXPLOSION => "minecraft:player_explosion",
+			default => "minecraft:generic"
 		};
+		return JavaMappings::damageTypeToJavaId($protocol, $damageName);
 	}
 
 	private static function emitVehicleLink(JavaSession $session, ?EntityLink $link) : void{
@@ -1358,7 +1481,7 @@ final class OutboundTranslator{
 		foreach($passengers as $riderEid){
 			$out->writeVarInt($riderEid);
 		}
-		$session->sendPacket(Protocol1214::PLAY_S2C_SET_PASSENGERS, $out->getBuffer());
+		$session->sendPlayPacket("set_passengers", $out->getBuffer());
 	}
 
 	/**
@@ -1375,7 +1498,7 @@ final class OutboundTranslator{
 		foreach($entries as $entry){
 			$out->writeString($entry);
 		}
-		$session->sendPacket(Protocol1214::PLAY_S2C_TEAMS, $out->getBuffer());
+		$session->sendPlayPacket("set_player_team", $out->getBuffer());
 	}
 
 	private static function formatUuidBinary(string $raw16) : string{
@@ -1393,7 +1516,7 @@ final class OutboundTranslator{
 		$out = new JavaBinaryStream();
 		$out->writeByte($reason);
 		$out->writeFloat($value);
-		$session->sendPacket(Protocol1214::PLAY_S2C_GAME_STATE_CHANGE, $out->getBuffer());
+		$session->sendPlayPacket("game_event", $out->getBuffer());
 	}
 
 	private static function toJavaAngle(float $deg) : int{

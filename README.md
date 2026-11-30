@@ -34,7 +34,7 @@ Axiom continuously expands protocol coverage across client generations rather th
 | **Bedrock Classic** | Legacy Bedrock builds | RakNet UDP | Supported |
 | **Bedrock Intermediate** | Mid-era Bedrock builds | RakNet UDP | Partial (expanding coverage) |
 | **Bedrock Modern** | Current NetherNet Bedrock releases | NetherNet WebRTC + HTTP | Supported |
-| **Java Edition** | Native PC client connections | TCP (Shared / Dedicated) | Preview (active development) |
+| **Java Edition** | `1.21.4`, `26.1 – 26.3` (Native PC clients) | TCP (Shared / Dedicated) | Supported |
 
 Check the live compatibility matrix and release notes on **[axiommc.bond](https://axiommc.bond/#editions)** and **[axiommc.bond/#changelog](https://axiommc.bond/#changelog)** for exact tested client versions in each build.
 
@@ -85,10 +85,10 @@ php src/pocketmine/PocketMine.php
 ## Roadmap
 
 - [x] Classic and modern NetherNet Bedrock cross-play
-- [x] Built-in Java Edition join, chunk streaming, spawn stability, and respawn flow
+- [x] Built-in Java Edition (`1.21.4`, `26.1 – 26.3`) join, chunk streaming, spawn stability, and respawn flow
 - [x] Public open-source repository and documentation portal (`axiommc.bond`)
 - [ ] Broader live testing across intermediate Bedrock versions
-- [ ] Expanded Java Edition gameplay parity and wider multi-version protocol support
+- [ ] Expanded Java Edition gameplay parity and future version support (`26.4+`)
 
 ## Known Limitations
 

@@ -20,17 +20,19 @@ final class JavaChunkTask extends AsyncTask{
 	private string $serializedSnapshot;
 	private int $chunkX;
 	private int $chunkZ;
+	private int $protocolVersion;
 
-	public function __construct(array $snapshot, Closure $onComplete){
+	public function __construct(array $snapshot, Closure $onComplete, int $protocolVersion = 769){
 		$this->chunkX = (int) $snapshot["x"];
 		$this->chunkZ = (int) $snapshot["z"];
+		$this->protocolVersion = $protocolVersion;
 		$this->serializedSnapshot = (string) igbinary_serialize($snapshot);
 		$this->storeLocal($onComplete);
 	}
 
 	public function onRun() : void{
 		$snapshot = igbinary_unserialize($this->serializedSnapshot);
-		$payload = JavaChunkEncoder::encodeMapChunkPayload($snapshot);
+		$payload = JavaChunkEncoder::encodeMapChunkPayload($snapshot, $this->protocolVersion);
 		$this->setResult($payload);
 	}
 

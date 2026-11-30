@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace Axiom\Java\Network;
 
+use Axiom\Java\Protocol\JavaProtocol;
 use pocketmine\nbt\BigEndianNBTStream;
 use pocketmine\nbt\NBT;
 use pocketmine\nbt\ReaderTracker;
@@ -16,8 +17,11 @@ use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\nbt\tag\NamedTag;
 use pocketmine\nbt\tag\StringTag;
 use RuntimeException;
+use function abs;
+use function ceil;
 use function chr;
 use function count;
+use function is_nan;
 use function max;
 use function min;
 use function ord;
@@ -167,6 +171,19 @@ final class JavaBinaryStream{
 		}
 	}
 
+	public function writeVarLong(int $value) : void{
+		$v = $value;
+		while(true){
+			if(($v & ~0x7f) === 0){
+				$this->buffer .= chr($v);
+				return;
+			}
+			$this->buffer .= chr(($v & 0x7f) | 0x80);
+			// Logical unsigned right shift by 7 bits on 64-bit signed int
+			$v = ($v >> 7) & ~(0x7f << 57);
+		}
+	}
+
 	public static function encodeVarInt(int $value) : string{
 		$v = $value & 0xffffffff;
 		$out = "";
@@ -225,6 +242,63 @@ final class JavaBinaryStream{
 		$this->writeShort((int) max(-32768, min(32767, round($vx * 8000.0))));
 		$this->writeShort((int) max(-32768, min(32767, round($vy * 8000.0))));
 		$this->writeShort((int) max(-32768, min(32767, round($vz * 8000.0))));
+	}
+
+	/**
+	 * Encodes ByteBufCodecs.OPTIONAL_VAR_INT (0 = empty, value + 1 = present).
+	 */
+	public function writeOptionalVarInt(?int $value) : void{
+		$this->writeVarInt($value !== null && $value >= 0 ? ($value + 1) : 0);
+	}
+
+	/**
+	 * Writes Java 26.1+ low-precision compressed 3D vector (LpVec3 / Vec3.LP_STREAM_CODEC).
+	 */
+	public function writeLpVec3(float $vx, float $vy, float $vz) : void{
+		$absMax = 17179869183.0; // (1 << 34) - 1
+		$maxQuantized = 32766.0; // Short.MAX_VALUE - 1
+		$absMin = 1.0 / $maxQuantized;
+
+		$x = is_nan($vx) ? 0.0 : max(-$absMax, min($absMax, $vx));
+		$y = is_nan($vy) ? 0.0 : max(-$absMax, min($absMax, $vy));
+		$z = is_nan($vz) ? 0.0 : max(-$absMax, min($absMax, $vz));
+
+		$maxPart = max(abs($x), abs($y), abs($z));
+		if($maxPart < $absMin){
+			$this->writeByte(0);
+			return;
+		}
+
+		$scale = (int) ceil($maxPart);
+		$scaleTooLarge = ($scale & 0x03) !== $scale;
+		$scaleBits = $scaleTooLarge ? (($scale & 0x03) | 0x04) : $scale;
+
+		$qx = (int) round(((($x / $scale) * 0.5) + 0.5) * $maxQuantized) & 0x7fff;
+		$qy = (int) round(((($y / $scale) * 0.5) + 0.5) * $maxQuantized) & 0x7fff;
+		$qz = (int) round(((($z / $scale) * 0.5) + 0.5) * $maxQuantized) & 0x7fff;
+
+		$packed = $scaleBits | ($qx << 3) | ($qy << 18) | ($qz << 33);
+		$this->writeByte($packed & 0xff);
+		$this->writeByte(($packed >> 8) & 0xff);
+		$this->writeInt(($packed >> 16) & 0xffffffff);
+		if($scaleTooLarge){
+			$this->writeVarInt(($scale >> 2) & 0xffffffff);
+		}
+	}
+
+	/**
+	 * Skips a Java 26.1+ low-precision compressed 3D vector (LpVec3).
+	 */
+	public function skipLpVec3() : void{
+		$first = $this->readByte();
+		if($first === 0){
+			return;
+		}
+		$this->readByte();
+		$this->readInt();
+		if(($first & 0x04) !== 0){
+			$this->readVarInt();
+		}
 	}
 
 	public function writeBitSet(int $mask) : void{
@@ -286,6 +360,13 @@ final class JavaBinaryStream{
 	 * Writes a Java 1.21.4 network Slot with optional damage, custom display name, or potion component.
 	 */
 	public function writeJavaSlot(int $javaItemId, int $count, int $damage = 0, ?string $customName = null, ?int $potionId = null) : void{
+		$this->writeJavaSlotForProtocol(JavaProtocol::PROTOCOL_1_21_4, $javaItemId, $count, $damage, $customName, $potionId);
+	}
+
+	/**
+	 * Writes a version-aware Java network Slot using protocol-specific data component IDs.
+	 */
+	public function writeJavaSlotForProtocol(int $protocol, int $javaItemId, int $count, int $damage = 0, ?string $customName = null, ?int $potionId = null) : void{
 		if($count <= 0 || $javaItemId <= 0){
 			$this->writeVarInt(0);
 			return;
@@ -293,26 +374,31 @@ final class JavaBinaryStream{
 		$this->writeVarInt($count);
 		$this->writeVarInt($javaItemId);
 
+		$compIds = JavaProtocol::dataComponentIds($protocol);
+		$damageComp = $compIds["damage"];
+		$customNameComp = $compIds["custom_name"];
+		$potionComp = $compIds["potion_contents"];
+
 		$added = [];
 		if($damage > 0){
-			$added[] = [3, $damage];
+			$added[] = [$damageComp, $damage];
 		}
 		if($customName !== null && $customName !== ""){
-			$added[] = [5, $customName];
+			$added[] = [$customNameComp, $customName];
 		}
 		if($potionId !== null && $potionId >= 0){
-			$added[] = [41, $potionId];
+			$added[] = [$potionComp, $potionId];
 		}
 
 		$this->writeVarInt(count($added));
 		$this->writeVarInt(0);
 		foreach($added as [$compType, $compVal]){
 			$this->writeVarInt($compType);
-			if($compType === 3){
+			if($compType === $damageComp){
 				$this->writeVarInt((int) $compVal);
-			}elseif($compType === 5){
+			}elseif($compType === $customNameComp){
 				$this->writeTextComponentNbt((string) $compVal);
-			}elseif($compType === 41){
+			}elseif($compType === $potionComp){
 				$this->writeBool(true);
 				$this->writeVarInt((int) $compVal);
 				$this->writeBool(false);
@@ -320,6 +406,83 @@ final class JavaBinaryStream{
 				$this->writeBool(false);
 			}
 		}
+	}
+
+	/**
+	 * Reads a Java network Slot payload for creative/inventory packets for the target protocol.
+	 *
+	 * @return array{count: int, itemId: int, damage: int, potionId: int}
+	 */
+	public function readJavaSlotForProtocol(int $protocol) : array{
+		if($protocol >= JavaProtocol::PROTOCOL_26_1){
+			return $this->readLengthPrefixedSlot($protocol);
+		}
+		return $this->readJavaSlot();
+	}
+
+	/**
+	 * Reads a Java 26.1+ LengthPrefixedSlot (used by C2S set_creative_mode_slot).
+	 *
+	 * @return array{count: int, itemId: int, damage: int, potionId: int}
+	 */
+	public function readLengthPrefixedSlot(int $protocol) : array{
+		$count = $this->readVarInt();
+		if($count <= 0){
+			return ["count" => 0, "itemId" => 0, "damage" => 0, "potionId" => -1];
+		}
+		$itemId = $this->readVarInt();
+		$addedCount = $this->readVarInt();
+		$removedCount = $this->readVarInt();
+		$damage = 0;
+		$potionId = -1;
+
+		$compIds = JavaProtocol::dataComponentIds($protocol);
+		$damageComp = $compIds["damage"];
+		$potionComp = $compIds["potion_contents"];
+
+		for($i = 0; $i < $addedCount; $i++){
+			$compType = $this->readVarInt();
+			$byteLen = $this->readVarInt();
+			$payload = $this->readBytes($byteLen);
+			if($compType === $damageComp && $byteLen > 0){
+				$sub = new self($payload);
+				$damage = $sub->readVarInt();
+			}elseif($compType === $potionComp && $byteLen > 0){
+				$sub = new self($payload);
+				if($sub->readBool()){
+					$potionId = $sub->readVarInt();
+				}
+			}
+		}
+
+		for($r = 0; $r < $removedCount; $r++){
+			$this->readVarInt();
+		}
+
+		return ["count" => $count, "itemId" => $itemId, "damage" => $damage, "potionId" => $potionId];
+	}
+
+	/**
+	 * Reads a Java 26.1+ HashedSlot (used by C2S container_click).
+	 *
+	 * @return array{count: int, itemId: int, damage: int, potionId: int}
+	 */
+	public function readHashedSlot() : array{
+		if(!$this->readBool()){
+			return ["count" => 0, "itemId" => 0, "damage" => 0, "potionId" => -1];
+		}
+		$itemId = $this->readVarInt();
+		$count = $this->readVarInt();
+		$addedCount = $this->readVarInt();
+		for($i = 0; $i < $addedCount; $i++){
+			$this->readVarInt();
+			$this->readInt();
+		}
+		$removedCount = $this->readVarInt();
+		for($r = 0; $r < $removedCount; $r++){
+			$this->readVarInt();
+		}
+		return ["count" => $count, "itemId" => $itemId, "damage" => 0, "potionId" => -1];
 	}
 
 	/**

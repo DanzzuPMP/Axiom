@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\command\defaults;
 
 use Axiom\Brand;
+use Axiom\Java\Protocol\JavaProtocol;
 use Axiom\Security\IntegrityGuard;
 use pocketmine\command\CommandSender;
 use pocketmine\lang\TranslationContainer;
@@ -46,8 +47,8 @@ class VersionCommand extends VanillaCommand{
 			$arch = (PHP_INT_SIZE * 8) . "-bit";
 			$sender->sendMessage(TextFormat::AQUA . $server->getName() . " " . TextFormat::WHITE . $server->getPocketMineVersion() . TextFormat::DARK_GRAY . " (LGPL-3.0)");
 			$sender->sendMessage(" " . TextFormat::GRAY . "Engine   " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Cross-Edition Core (" . Brand::WEBSITE . ")");
-			$sender->sendMessage(" " . TextFormat::GRAY . "Editions " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Bedrock " . $server->getVersion() . TextFormat::DARK_GRAY . " | " . TextFormat::WHITE . "Java " . Brand::EDITION_TARGET_JAVA);
-			$sender->sendMessage(" " . TextFormat::GRAY . "Protocol " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Bedrock v" . ProtocolInfo::CURRENT_PROTOCOL . " (max v" . ProtocolInfo::PROTOCOL_2225 . ")" . TextFormat::DARK_GRAY . " | " . TextFormat::WHITE . "Java v" . Brand::PROTOCOL_TARGET_JAVA);
+			$sender->sendMessage(" " . TextFormat::GRAY . "Editions " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Bedrock " . $server->getVersion() . TextFormat::DARK_GRAY . " | " . TextFormat::WHITE . "Java " . JavaProtocol::VERSION_RANGE_LABEL);
+			$sender->sendMessage(" " . TextFormat::GRAY . "Protocol " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Bedrock v" . ProtocolInfo::CURRENT_PROTOCOL . " (max v" . ProtocolInfo::PROTOCOL_2225 . ")" . TextFormat::DARK_GRAY . " | " . TextFormat::WHITE . "Java v769-v" . JavaProtocol::LATEST_PROTOCOL);
 			$sender->sendMessage(" " . TextFormat::GRAY . "Runtime  " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "PHP " . phpversion() . " (" . $arch . ")");
 		}else{
 			$pluginName = implode(" ", $args);

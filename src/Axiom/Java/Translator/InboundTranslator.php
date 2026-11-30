@@ -10,8 +10,8 @@ declare(strict_types=1);
 namespace Axiom\Java\Translator;
 
 use Axiom\Java\Network\JavaBinaryStream;
-use Axiom\Java\Protocol\Protocol1214;
-use Axiom\Java\Registry\Mappings1214;
+use Axiom\Java\Protocol\JavaProtocol;
+use Axiom\Java\Registry\JavaMappings;
 use Axiom\Java\Session\JavaSession;
 use pocketmine\entity\Vehicle;
 use pocketmine\entity\vehicle\Boat;
@@ -30,8 +30,13 @@ use function substr;
 final class InboundTranslator{
 
 	public static function handle(JavaSession $session, Player $player, int $packetId, JavaBinaryStream $stream) : void{
-		switch($packetId){
-			case Protocol1214::PLAY_C2S_POSITION:
+		$protocol = $session->getProtocolVersion();
+		$name = JavaProtocol::playC2sName($protocol, $packetId);
+		if($name === null){
+			return;
+		}
+		switch($name){
+			case "move_player_pos":
 				$x = $stream->readDouble();
 				$y = $stream->readDouble();
 				$z = $stream->readDouble();
@@ -40,7 +45,7 @@ final class InboundTranslator{
 				self::handleMove($player, $x, $y, $z, (float) $player->yaw, (float) $player->pitch, ($flags & 0x01) !== 0);
 				break;
 
-			case Protocol1214::PLAY_C2S_POSITION_LOOK:
+			case "move_player_pos_rot":
 				$x = $stream->readDouble();
 				$y = $stream->readDouble();
 				$z = $stream->readDouble();
@@ -51,7 +56,7 @@ final class InboundTranslator{
 				self::handleMove($player, $x, $y, $z, $yaw, $pitch, ($flags & 0x01) !== 0);
 				break;
 
-			case Protocol1214::PLAY_C2S_LOOK:
+			case "move_player_rot":
 				$yaw = $stream->readFloat();
 				$pitch = $stream->readFloat();
 				$flags = $stream->readByte();
@@ -62,43 +67,58 @@ final class InboundTranslator{
 				}
 				break;
 
-			case Protocol1214::PLAY_C2S_FLYING:
+			case "move_player_status_only":
 				$flags = $stream->readByte();
 				if(!$player->isSpectator()){
 					$player->onGround = ($flags & 0x01) !== 0;
 				}
 				break;
 
-			case Protocol1214::PLAY_C2S_ABILITIES:
+			case "player_abilities":
 				$flags = $stream->readByte();
 				$flying = ($flags & 0x02) !== 0;
 				$player->setFlying($player->getAllowFlight() && $flying);
 				break;
 
-			case Protocol1214::PLAY_C2S_ENTITY_ACTION:
+			case "player_command":
 				$stream->readVarInt();
 				$action = $stream->readVarInt();
 				$stream->readVarInt();
-				if($action === 0){
-					$player->setSneaking(true);
-					if($player->isRiding()){
-						$player->dismountEntity();
+				if($protocol >= JavaProtocol::PROTOCOL_26_1){
+					// 26.x removed PRESS_SHIFT_KEY (0) / RELEASE_SHIFT_KEY (1); shift is synced via player_input.
+					if($action === 0){
+						$player->stopSleep();
+					}elseif($action === 1){
+						$player->setSprinting(true);
+					}elseif($action === 2){
+						$player->setSprinting(false);
 					}
-				}elseif($action === 1){
-					$player->setSneaking(false);
-				}elseif($action === 2){
-					$player->stopSleep();
-				}elseif($action === 3){
-					$player->setSprinting(true);
-				}elseif($action === 4){
-					$player->setSprinting(false);
+				}else{
+					if($action === 0){
+						$player->setSneaking(true);
+						if($player->isRiding()){
+							$player->dismountEntity();
+						}
+					}elseif($action === 1){
+						$player->setSneaking(false);
+					}elseif($action === 2){
+						$player->stopSleep();
+					}elseif($action === 3){
+						$player->setSprinting(true);
+					}elseif($action === 4){
+						$player->setSprinting(false);
+					}
 				}
 				break;
 
-			case Protocol1214::PLAY_C2S_PLAYER_INPUT:
+			case "player_input":
 				$inputs = $stream->readByte();
+				$sneaking = ($inputs & 0x20) !== 0;
+				if($protocol >= JavaProtocol::PROTOCOL_26_1){
+					$player->setSneaking($sneaking);
+				}
 				if($player->isAlive()){
-					if(($inputs & 0x20) !== 0 && $player->isRiding()){
+					if($sneaking && $player->isRiding()){
 						$player->dismountEntity();
 					}
 					if(($inputs & 0x40) !== 0){
@@ -107,7 +127,7 @@ final class InboundTranslator{
 				}
 				break;
 
-			case Protocol1214::PLAY_C2S_VEHICLE_MOVE:
+			case "move_vehicle":
 				$x = $stream->readDouble();
 				$y = $stream->readDouble();
 				$z = $stream->readDouble();
@@ -123,7 +143,7 @@ final class InboundTranslator{
 				}
 				break;
 
-			case Protocol1214::PLAY_C2S_STEER_BOAT:
+			case "paddle_boat":
 				$leftPaddle = $stream->readBool();
 				$rightPaddle = $stream->readBool();
 				$riding = $player->getRidingEntity();
@@ -133,7 +153,7 @@ final class InboundTranslator{
 				}
 				break;
 
-			case Protocol1214::PLAY_C2S_ARM_ANIMATION:
+			case "swing":
 				$hand = $stream->readVarInt();
 				if($hand === 0){
 					$pk = new AnimatePacket();
@@ -143,23 +163,38 @@ final class InboundTranslator{
 				}
 				break;
 
-			case Protocol1214::PLAY_C2S_BLOCK_DIG:
+			case "punch":
+				$pk = new AnimatePacket();
+				$pk->action = AnimatePacket::ACTION_SWING_ARM;
+				$pk->entityRuntimeId = $player->getId();
+				$player->getServer()->broadcastPacket($player->getViewers(), $pk);
+				break;
+
+			case "player_action":
 				self::handleBlockDig($session, $player, $stream);
 				break;
 
-			case Protocol1214::PLAY_C2S_BLOCK_PLACE:
+			case "use_item_on":
 				self::handleBlockPlace($session, $player, $stream);
 				break;
 
-			case Protocol1214::PLAY_C2S_USE_ITEM:
+			case "use_item":
 				self::handleUseItem($session, $player, $stream);
 				break;
 
-			case Protocol1214::PLAY_C2S_USE_ENTITY:
+			case "use_entity":
 				self::handleUseEntity($player, $stream);
 				break;
 
-			case Protocol1214::PLAY_C2S_HELD_ITEM_SLOT:
+			case "attack":
+				self::handleAttackEntity($player, $stream);
+				break;
+
+			case "interact":
+				self::handleInteractEntity($player, $stream);
+				break;
+
+			case "set_carried_item":
 				$slot = $stream->readShort();
 				if($slot >= 0 && $slot <= 8){
 					$player->setUsingItem(false);
@@ -167,21 +202,21 @@ final class InboundTranslator{
 				}
 				break;
 
-			case Protocol1214::PLAY_C2S_SET_CREATIVE_SLOT:
+			case "set_creative_mode_slot":
 				self::handleCreativeSlot($session, $player, $stream);
 				break;
 
-			case Protocol1214::PLAY_C2S_WINDOW_CLICK:
+			case "container_click":
 				self::handleWindowClick($session, $player, $stream);
 				break;
 
-			case Protocol1214::PLAY_C2S_CLOSE_WINDOW:
+			case "container_close":
 				$windowId = $stream->readVarInt();
 				$session->forgetOpenWindow($windowId);
 				$player->doCloseInventory(true);
 				break;
 
-			case Protocol1214::PLAY_C2S_PICK_ITEM_FROM_BLOCK:
+			case "pick_item_from_block":
 				[$bx, $by, $bz] = $stream->readPosition();
 				$stream->readBool();
 				if($player->isCreative() && $player->isAlive()){
@@ -198,35 +233,35 @@ final class InboundTranslator{
 				}
 				break;
 
-			case Protocol1214::PLAY_C2S_PICK_ITEM_FROM_ENTITY:
+			case "pick_item_from_entity":
 				$stream->readVarInt();
 				$stream->readBool();
 				break;
 
-			case Protocol1214::PLAY_C2S_CLIENT_COMMAND:
+			case "client_command":
 				$action = $stream->readVarInt();
 				if($action === 0 && !$player->isAlive()){
 					$player->triggerJavaRespawn();
 				}
 				break;
 
-			case Protocol1214::PLAY_C2S_CHAT_MESSAGE:
+			case "chat":
 				$msg = $stream->readString(256);
 				$player->chat($msg);
 				break;
 
-			case Protocol1214::PLAY_C2S_CHAT_COMMAND:
-			case Protocol1214::PLAY_C2S_CHAT_COMMAND_SIGNED:
+			case "chat_command":
+			case "chat_command_signed":
 				$cmd = $stream->readString(32767);
 				$player->chat("/" . $cmd);
 				break;
 
-			case Protocol1214::PLAY_C2S_CHUNK_BATCH_RECEIVED:
+			case "chunk_batch_received":
 				$chunksPerTick = $stream->readFloat();
 				$session->onChunkBatchAck($chunksPerTick);
 				break;
 
-			case Protocol1214::PLAY_C2S_PLAYER_LOADED:
+			case "player_loaded":
 				break;
 		}
 	}
@@ -246,10 +281,25 @@ final class InboundTranslator{
 	}
 
 	private static function handleBlockDig(JavaSession $session, Player $player, JavaBinaryStream $stream) : void{
+		$protocol = $session->getProtocolVersion();
 		$status = $stream->readVarInt();
 		[$bx, $by, $bz] = $stream->readPosition();
 		$face = $stream->readByte();
 		$sequence = $stream->readVarInt();
+
+		if($protocol >= JavaProtocol::PROTOCOL_26_3){
+			// 26.3 inserted CHANGE_DESTROY_DIRECTION (1) and appended STAB (8).
+			if($status === 1){
+				self::sendAckBlockChange($session, $sequence);
+				return;
+			}
+			if($status === 8){
+				return;
+			}
+			if($status >= 2){
+				$status--;
+			}
+		}
 
 		$pos = new Vector3($bx, $by, $bz);
 
@@ -373,15 +423,36 @@ final class InboundTranslator{
 		}
 	}
 
+	private static function handleAttackEntity(Player $player, JavaBinaryStream $stream) : void{
+		$targetId = $stream->readVarInt();
+		$target = $player->getLevelNonNull()->getEntity($targetId);
+		if($target !== null && $player->isAlive() && $player->spawned){
+			$player->attackEntity($target);
+		}
+	}
+
+	private static function handleInteractEntity(Player $player, JavaBinaryStream $stream) : void{
+		$targetId = $stream->readVarInt();
+		$hand = $stream->readVarInt();
+		$stream->skipLpVec3();
+		$stream->readBool();
+
+		$target = $player->getLevelNonNull()->getEntity($targetId);
+		if($target !== null && $hand === 0 && $player->isAlive() && $player->spawned){
+			$player->handleJavaInteractEntity($target, new Vector3(0.0, 0.0, 0.0));
+		}
+	}
+
 	private static function handleCreativeSlot(JavaSession $session, Player $player, JavaBinaryStream $stream) : void{
+		$protocol = $session->getProtocolVersion();
 		$slot = $stream->readShort();
-		$decoded = $stream->readJavaSlot();
+		$decoded = $stream->readJavaSlotForProtocol($protocol);
 		if(!$player->isCreative()){
 			return;
 		}
 
 		$item = $decoded["count"] > 0
-			? Mappings1214::javaIdToItem($decoded["itemId"], min(64, $decoded["count"]), $decoded["damage"], $decoded["potionId"] ?? -1)
+			? JavaMappings::javaIdToItem($protocol, $decoded["itemId"], min(64, $decoded["count"]), $decoded["damage"], $decoded["potionId"] ?? -1)
 			: ItemFactory::get(Item::AIR, 0, 0);
 
 		$rejected = $decoded["count"] > 0 && $item->isNull();
@@ -414,14 +485,16 @@ final class InboundTranslator{
 			$out->writeVarInt(0);
 			$out->writeVarInt($session->nextWindowStateId());
 			$out->writeShort($slot);
-			$out->writeJavaSlot(0, 0);
-			$session->sendPacket(Protocol1214::PLAY_S2C_SET_SLOT, $out->getBuffer());
+			$out->writeJavaSlotForProtocol($protocol, 0, 0);
+			$session->sendPlayPacket("container_set_slot", $out->getBuffer());
 			self::clearJavaCursor($session);
 			self::sendDisallowedCreativeNotice($session);
 		}
 	}
 
 	private static function handleWindowClick(JavaSession $session, Player $player, JavaBinaryStream $stream) : void{
+		$protocol = $session->getProtocolVersion();
+		$useHashed = $protocol >= JavaProtocol::PROTOCOL_26_1;
 		$windowId = $stream->readVarInt();
 		$stream->readVarInt();
 		$slot = $stream->readShort();
@@ -430,16 +503,20 @@ final class InboundTranslator{
 		$changedCount = $stream->readVarInt();
 		for($i = 0; $i < $changedCount; $i++){
 			$stream->readShort();
-			$stream->readJavaSlot();
+			if($useHashed){
+				$stream->readHashedSlot();
+			}else{
+				$stream->readJavaSlot();
+			}
 		}
-		$carried = $stream->readJavaSlot();
+		$carried = $useHashed ? $stream->readHashedSlot() : $stream->readJavaSlot();
 
 		if(!$player->isAlive() || !$player->spawned){
 			return;
 		}
 
 		if($carried["count"] > 0){
-			$carriedItem = Mappings1214::javaIdToItem($carried["itemId"], 1, $carried["damage"], $carried["potionId"] ?? -1);
+			$carriedItem = JavaMappings::javaIdToItem($protocol, $carried["itemId"], 1, $carried["damage"], $carried["potionId"] ?? -1);
 			if($carriedItem->isNull()){
 				self::sendDisallowedCreativeNotice($session);
 			}
@@ -605,8 +682,8 @@ final class InboundTranslator{
 			}
 		}
 		$cursorOut = new JavaBinaryStream();
-		OutboundTranslator::writeItemSlot($cursorOut, $player->getCursorInventory()->getItem(0));
-		$session->sendPacket(Protocol1214::PLAY_S2C_SET_CURSOR_ITEM, $cursorOut->getBuffer());
+		OutboundTranslator::writeItemSlot($cursorOut, $player->getCursorInventory()->getItem(0), $session->getProtocolVersion());
+		$session->sendPlayPacket("set_cursor_item", $cursorOut->getBuffer());
 	}
 
 	private static function clearOffhand(JavaSession $session, Player $player) : void{
@@ -618,26 +695,26 @@ final class InboundTranslator{
 		$out->writeVarInt(0);
 		$out->writeVarInt($session->nextWindowStateId());
 		$out->writeShort(45);
-		$out->writeJavaSlot(0, 0);
-		$session->sendPacket(Protocol1214::PLAY_S2C_SET_SLOT, $out->getBuffer());
+		$out->writeJavaSlotForProtocol($session->getProtocolVersion(), 0, 0);
+		$session->sendPlayPacket("container_set_slot", $out->getBuffer());
 	}
 
 	private static function clearJavaCursor(JavaSession $session) : void{
 		$out = new JavaBinaryStream();
-		$out->writeJavaSlot(0, 0);
-		$session->sendPacket(Protocol1214::PLAY_S2C_SET_CURSOR_ITEM, $out->getBuffer());
+		$out->writeJavaSlotForProtocol($session->getProtocolVersion(), 0, 0);
+		$session->sendPlayPacket("set_cursor_item", $out->getBuffer());
 	}
 
 	private static function sendDisallowedCreativeNotice(JavaSession $session) : void{
 		$out = new JavaBinaryStream();
 		$out->writeTextComponentNbt("Item is not available in 0.15.10");
-		$session->sendPacket(Protocol1214::PLAY_S2C_ACTION_BAR, $out->getBuffer());
+		$session->sendPlayPacket("set_action_bar_text", $out->getBuffer());
 	}
 
 	private static function sendAckBlockChange(JavaSession $session, int $sequence) : void{
 		$out = new JavaBinaryStream();
 		$out->writeVarInt($sequence);
-		$session->sendPacket(Protocol1214::PLAY_S2C_ACK_BLOCK_CHANGE, $out->getBuffer());
+		$session->sendPlayPacket("block_changed_ack", $out->getBuffer());
 	}
 
 	private static function resendBlockToPlayer(Player $player, Vector3 $pos) : void{
