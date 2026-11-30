@@ -4,29 +4,28 @@ All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]
 
 ## AV1.1.9-1
 
-Auto-updater reliability fix, legacy PocketMine `1.0.0 – 3.x` plugin API compatibility, cross-edition modern-vs-legacy UI/BossBar capabilities (`0.15.10` through `26.62` and Java `1.21.4 / 26.1 – 26.3`), and asynchronous Supabase live server/player telemetry.
+Maintenance and compatibility update fixing boot update notifications, restoring legacy PocketMine `1.0.0 – 3.x` plugin API compatibility, and adding cross-edition capability APIs so a single plugin can cleanly separate `0.15.10` and modern (`Bedrock 1.2 – 26.62` / `Java 1.21.4, 26.1 – 26.3`) player features.
 
 ### Added
 
-- Official `version.json` endpoint on `axiommc.bond` alongside reliable boot update detection in `StartupUpdater` (supports `--no-wizard` startup scripts cleanly and logs clear upgrade banners without blocking headless terminals).
-- Cross-edition `Player` capability & adaptive UI APIs for single-plugin compatibility across `0.15.10`, Bedrock `0.16 – 26.62`, and Java `1.21.4 – 26.3`:
-  - `isLegacyBedrockClient()`, `isModernClient()`, `supportsForm()`, `supportsBossBar()`, `supportsTitle()`, `supportsActionBar()`, `supportsScoreboard()`, `getClientProtocolVersion()`, `getClientVersionName()`
-  - `sendBossBar()`, `updateBossBar()`, `removeBossBar()` (with native Java `ClientboundBossEventPacket` translation in `OutboundTranslator`).
-- Lightweight asynchronous anonymous server telemetry (`Axiom\Telemetry\TelemetryManager` & `TelemetryTask`) with PostgreSQL/Supabase schema (`supabase/schema.sql`) and realtime frontend client API (`window.AxiomStats` on `axiommc.bond`).
+- Cross-edition `Player` capability and client-info APIs for splitting modern vs legacy plugin logic per player:
+  - `isLegacyBedrockClient()`, `isModernClient()`, `supportsForm()`, `supportsBossBar()`, `supportsTitle()`, `supportsActionBar()`, `supportsScoreboard()`, `getClientProtocolVersion()`, and `getClientVersionName()`.
+- Native cross-edition BossBar API (`sendBossBar()`, `updateBossBar()`, `removeBossBar()`) with automatic Java Edition `boss_event` packet translation (`1.21.4` and `26.1 – 26.3`).
 
 ### Fixed
 
-- Updated `PluginManager::isCompatibleApi()` so plugins declaring PocketMine `1.0.0 – 3.x` APIs (such as `PlayerVersionTag`) load cleanly on Axiom while still guarding against incompatible `4.0.0+` APIs.
-- Guarded `addActionBarMessage()`, `addTitle()`, `removeTitles()`, `resetTitles()`, `setTitleDuration()`, `sendBossBar()`, and `sendForm()` on legacy `0.15.10` clients so modern-only UI calls safely do nothing instead of emulating or sending unsupported packets, keeping `0.15.10` behavior authentic while plugins split `Modern` vs `0.15.10` handlers cleanly.
+- Fixed boot auto-updater checks being skipped when servers start with `--no-wizard`, ensuring update notifications appear reliably in console logs without blocking headless startup scripts.
+- Updated `PluginManager::isCompatibleApi()` so plugins declaring PocketMine API `1.0.0 – 3.x` load cleanly while still rejecting incompatible `4.0.0+` APIs.
+- Guarded modern-only UI calls (`addActionBarMessage()`, `addTitle()`, `removeTitles()`, `resetTitles()`, `setTitleDuration()`, `sendBossBar()`, and `sendForm()`) so legacy `0.15.10` clients keep their authentic behavior without emulating modern UIs or sending unsupported packets.
 
 ### Compatibility
 
 | Client | Version | Tested |
 | --- | --- | --- |
-| Java | 1.21.4, 26.1 - 26.3 | Automated protocol, BossBar translation, telemetry, and PHAR boot checks passed (`AV1.1.9-1`) |
-| Bedrock | 0.15.10 | Supported (legacy capability guards + smart popup/tip fallback) |
-| Bedrock | 0.16.x - 1.21.x | Supported |
-| Bedrock | 26.62 | Supported (BossBar, Title, ActionBar, Scoreboard) |
+| Java | 1.21.4, 26.1 - 26.3 | Automated protocol, BossBar translation, plugin API, and PHAR boot checks passed (`AV1.1.9-1`) |
+| Bedrock | 0.15.10 | Supported (authentic legacy mode with modern-packet guards) |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+| Bedrock | 26.62 | Supported (BossBar, Forms, Title, ActionBar, Scoreboard) |
 
 ## AV1.1.9
 
