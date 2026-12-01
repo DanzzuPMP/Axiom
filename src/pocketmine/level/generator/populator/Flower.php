@@ -14,11 +14,10 @@ use pocketmine\block\Flower as FlowerBlock;
 use pocketmine\level\ChunkManager;
 use pocketmine\utils\Random;
 use function count;
-use function mt_rand;
 
 class Flower extends Populator{
 	private $level;
-	private $randomAmount;
+	private $randomAmount = 0;
 	private $baseAmount = 8;
 
 	private $flowerTypes = [];
@@ -42,22 +41,42 @@ class Flower extends Populator{
 	public function populate(ChunkManager $level, int $chunkX, int $chunkZ, Random $random){
 		$this->level = $level;
 		$amount = $random->nextRange(0, $this->randomAmount + 1) + $this->baseAmount;
+		if($amount <= 0){
+			return;
+		}
 
 		if(count($this->flowerTypes) === 0){
 			$this->addType([BlockIds::DANDELION, 0]);
 			$this->addType([BlockIds::RED_FLOWER, FlowerBlock::TYPE_POPPY]);
 		}
 
-		$endNum = count($this->flowerTypes) - 1;
+		$typeCount = count($this->flowerTypes);
+		$baseX = $chunkX << 4;
+		$baseZ = $chunkZ << 4;
 
-		for($i = 0; $i < $amount; ++$i){
-			$x = $random->nextRange($chunkX * 16, $chunkX * 16 + 15);
-			$z = $random->nextRange($chunkZ * 16, $chunkZ * 16 + 15);
-			$y = $this->getHighestWorkableBlock($x, $z);
-			if($y !== -1 and $this->canFlowerStay($x, $y, $z)){
-				$type = mt_rand(0, $endNum);
-				$this->level->setBlockIdAt($x, $y, $z, $this->flowerTypes[$type][0]);
-				$this->level->setBlockDataAt($x, $y, $z, $this->flowerTypes[$type][1]);
+		// Natural organic flower meadows: cluster blooms by 1-2 dominant species per patch instead of uniform single-flower confetti
+		$clusters = $amount >= 6 ? 2 : 1;
+		$perCluster = (int) (($amount + $clusters - 1) / $clusters);
+
+		for($c = 0; $c < $clusters; ++$c){
+			// Leave occasional open grassy chunks completely flower-free for breathing room
+			if($random->nextBoundedInt(3) === 0){
+				continue;
+			}
+			$cx = $baseX + $random->nextRange(2, 13);
+			$cz = $baseZ + $random->nextRange(2, 13);
+			$primary = $this->flowerTypes[$random->nextBoundedInt($typeCount)];
+			$secondary = $this->flowerTypes[$random->nextBoundedInt($typeCount)];
+
+			for($i = 0; $i < $perCluster; ++$i){
+				$x = $cx + $random->nextRange(-3, 3);
+				$z = $cz + $random->nextRange(-3, 3);
+				$y = $this->getHighestWorkableBlock($x, $z);
+				if($y !== -1 and $this->canFlowerStay($x, $y, $z)){
+					$chosen = $random->nextBoundedInt(4) === 0 ? $secondary : $primary;
+					$this->level->setBlockIdAt($x, $y, $z, $chosen[0]);
+					$this->level->setBlockDataAt($x, $y, $z, $chosen[1]);
+				}
 			}
 		}
 	}

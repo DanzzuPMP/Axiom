@@ -9,440 +9,766 @@ declare(strict_types=1);
 
 namespace pocketmine\level\generator\populator;
 
-use Closure;
 use pocketmine\block\Block;
+use pocketmine\block\BlockFactory;
 use pocketmine\level\biome\Biome;
 use pocketmine\level\ChunkManager;
 use pocketmine\nbt\BigEndianNBTStream;
+use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\utils\Random;
 use function abs;
-use function count;
+use function array_keys;
+use function atan2;
+use function cos;
+use function file_exists;
 use function file_get_contents;
 use function floor;
-use function is_file;
 use function max;
 use function min;
-use function str_contains;
-use const pocketmine\RESOURCE_PATH;
+use function round;
+use function sin;
+use function sqrt;
+use function str_replace;
+use function strpos;
 
 /**
- * Classic cross-edition Village generator using PocketMine/Vanilla NBT structure templates.
+ * Places well-spaced vanilla villages aligned organically to calm terrain with
+ * center-facing rotations, flush foundations, desert stone variants, and meandering paths.
  */
 class VillagePopulator extends Populator{
 
-	private const REGION_SIZE = 22;
-	private const MARGIN = 3;
+	/** Village grid spacing in chunks (28x28 chunks = 448x448 blocks) */
+	private const REGION_CHUNKS = 28;
 
-	/** @var array<string, array{size: array{int, int, int}, blocks: array<int, array{int, int, int, int}>, desertBlocks: array<int, array{int, int, int, int}>}> */
-	private static array $structureCache = [];
+	/** @var array<string, array{size: array<int,int>, blocks: array<int, array<int,mixed>>, doorDir: int}> */
+	private static $structures = [];
+	/** @var bool */
+	private static $loaded = false;
 
-	/** @var Closure(int, int): array{int, int} */
-	private Closure $terrainProbe;
+	/** @var ChunkManager */
+	private $level;
 
-	/**
-	 * @param Closure(int, int): array{int, int} $terrainProbe returns [surfaceY, biomeId]
-	 */
-	public function __construct(Closure $terrainProbe){
-		$this->terrainProbe = $terrainProbe;
+	private function setBlock(int $x, int $y, int $z, int $id, int $data = 0) : void{
+		$this->level->setBlockIdAt($x, $y, $z, $id);
+		$this->level->setBlockDataAt($x, $y, $z, $data);
 	}
 
-	public function populate(ChunkManager $level, int $chunkX, int $chunkZ, Random $random){
-		$rx = (int) floor($chunkX / self::REGION_SIZE);
-		$rz = (int) floor($chunkZ / self::REGION_SIZE);
+	public static function loadStructures() : void{
+		if(self::$loaded){
+			return;
+		}
+		self::$loaded = true;
 
-		$rSeed = $this->mix($level->getSeed(), $rx, $rz);
-		$span = self::REGION_SIZE - self::MARGIN * 2;
-		$vcx = $rx * self::REGION_SIZE + self::MARGIN + ($rSeed & 0x7fffffff) % $span;
-		$vcz = $rz * self::REGION_SIZE + self::MARGIN + (($rSeed >> 11) & 0x7fffffff) % $span;
-
-		$dx = $chunkX - $vcx;
-		$dz = $chunkZ - $vcz;
-		if(abs($dx) > 1 || abs($dz) > 1){
+		$dir = \pocketmine\RESOURCE_PATH . "vanilla/structures/village/";
+		if(!is_dir($dir)){
 			return;
 		}
 
-		// Center validity check (shared deterministically across all 9 chunks of this village)
-		$centerX = ($vcx << 4) + 8;
-		$centerZ = ($vcz << 4) + 8;
-		[$centerY, $centerBiome] = ($this->terrainProbe)($centerX, $centerZ);
-		if($centerY < 64 || $centerY > 88){
-			return;
-		}
-		if($centerBiome !== Biome::PLAINS && $centerBiome !== Biome::DESERT){
-			return;
-		}
+		$files = [
+			"well", "blacksmith", "butcher shop", "church", "library",
+			"streetlight", "tier 1 farm", "tier 2 farm",
+			"tier 1 house", "tier 2 house", "tier 3 house", "tier 4 house", "tier 5 house"
+		];
 
-		// Ensure center area isn't on a steep cliff
-		$minY = $centerY;
-		$maxY = $centerY;
-		foreach([[-12, 0], [12, 0], [0, -12], [0, 12]] as [$ox, $oz]){
-			[$ny, $nb] = ($this->terrainProbe)($centerX + $ox, $centerZ + $oz);
-			if($nb === Biome::OCEAN || $nb === Biome::RIVER){
-				return;
-			}
-			$minY = min($minY, $ny);
-			$maxY = max($maxY, $ny);
-		}
-		if(($maxY - $minY) > 6){
-			return;
-		}
-
-		$isDesert = ($centerBiome === Biome::DESERT);
-		$chunk = $level->getChunk($chunkX, $chunkZ);
-		if($chunk === null){
-			return;
-		}
-
-		// Verify this slot chunk itself is dry land and relatively gentle
-		$localBaseX = $chunkX << 4;
-		$localBaseZ = $chunkZ << 4;
-		[$slotY, $slotBiome] = ($this->terrainProbe)($localBaseX + 8, $localBaseZ + 8);
-		if($slotY < 64 || $slotY > 92 || $slotBiome === Biome::OCEAN || $slotBiome === Biome::RIVER){
-			return;
-		}
-
-		$localRand = new Random($this->mix($rSeed, $dx + 7, $dz + 13));
-
-		if($dx === 0 && $dz === 0){
-			$this->placePaths($level, $localBaseX, $localBaseZ, true, true, $isDesert);
-			$this->placeStructure($level, "well.nbt", $localBaseX + 5, $slotY - 1, $localBaseZ + 5, $isDesert, false);
-			$this->placeStructure($level, "streetlight.nbt", $localBaseX + 2, $slotY, $localBaseZ + 12, $isDesert, true);
-			return;
-		}
-
-		// Cardinal chunks carry road lines toward the center well
-		if($dx === 0){
-			$this->placePaths($level, $localBaseX, $localBaseZ, false, true, $isDesert);
-		}elseif($dz === 0){
-			$this->placePaths($level, $localBaseX, $localBaseZ, true, false, $isDesert);
-		}
-
-		// Select structure for this outer village chunk slot
-		$slotPool = $this->structuresForSlot($dx, $dz, $localRand);
-		$chosen = $slotPool[$localRand->nextBoundedInt(count($slotPool))];
-		$struct = self::loadStructure($chosen);
-		if($struct === null){
-			return;
-		}
-
-		[$sx, $sy, $sz] = $struct["size"];
-		$ox = $localBaseX + max(1, (16 - $sx) >> 1);
-		$oz = $localBaseZ + max(1, (16 - $sz) >> 1);
-		// Keep cardinal road strip clear if structure sits near middle
-		if($dx === 0 && $ox <= $localBaseX + 9 && ($ox + $sx) >= $localBaseX + 7){
-			$ox = $localBaseX + ($dz < 0 ? 1 : max(1, 15 - $sx));
-		}
-		if($dz === 0 && $oz <= $localBaseZ + 9 && ($oz + $sz) >= $localBaseZ + 7){
-			$oz = $localBaseZ + ($dx < 0 ? 1 : max(1, 15 - $sz));
-		}
-
-		$isFarm = str_contains($chosen, "farm");
-		$groundY = $this->medianSurfaceY($level, $ox, $oz, $sx, $sz);
-		if($groundY < 63){
-			return;
-		}
-		$this->placeStructure($level, $chosen, $ox, $groundY, $oz, $isDesert, !$isFarm, $isFarm, $localRand);
-	}
-
-	/**
-	 * @return string[]
-	 */
-	private function structuresForSlot(int $dx, int $dz, Random $random) : array{
-		if($dx === 1 && $dz === 0){
-			return ["blacksmith.nbt", "butcher shop.nbt"];
-		}
-		if($dx === -1 && $dz === 0){
-			return ["church.nbt", "library.nbt"];
-		}
-		if($dx === 0 && $dz === 1){
-			return ["tier 4 house.nbt", "tier 5 house.nbt"];
-		}
-		if($dx === 0 && $dz === -1){
-			return ["tier 1 farm.nbt", "tier 2 farm.nbt", "tier 3 house.nbt"];
-		}
-		if($random->nextBoundedInt(4) === 0){
-			return ["tier 1 farm.nbt", "tier 2 farm.nbt"];
-		}
-		return ["tier 1 house.nbt", "tier 2 house.nbt", "tier 3 house.nbt", "tier 4 house.nbt"];
-	}
-
-	private function placePaths(ChunkManager $level, int $baseX, int $baseZ, bool $eastWest, bool $northSouth, bool $isDesert) : void{
-		$pathId = $isDesert ? Block::SANDSTONE : Block::GRAVEL;
-		$curbId = $isDesert ? Block::SAND : Block::COBBLESTONE;
-		if($eastWest){
-			for($x = 0; $x < 16; ++$x){
-				for($z = 6; $z <= 8; ++$z){
-					$this->paintPathColumn($level, $baseX + $x, $baseZ + $z, ($z === 6 || $z === 8) && $x % 3 === 0 ? $curbId : $pathId);
-				}
-			}
-		}
-		if($northSouth){
-			for($z = 0; $z < 16; ++$z){
-				for($x = 6; $x <= 8; ++$x){
-					$this->paintPathColumn($level, $baseX + $x, $baseZ + $z, ($x === 6 || $x === 8) && $z % 3 === 0 ? $curbId : $pathId);
-				}
-			}
-		}
-	}
-
-	private function paintPathColumn(ChunkManager $level, int $wx, int $wz, int $blockId) : void{
-		$y = $this->highestSolidY($level, $wx, $wz);
-		if($y <= 62 || $y >= $level->getWorldHeight() - 4){
-			return;
-		}
-		$top = $level->getBlockIdAt($wx, $y, $wz);
-		if($top === Block::STILL_WATER || $top === Block::WATER){
-			return;
-		}
-		$level->setBlockIdAt($wx, $y, $wz, $blockId);
-		$level->setBlockDataAt($wx, $y, $wz, 0);
-		for($yy = 1; $yy <= 3; ++$yy){
-			$above = $level->getBlockIdAt($wx, $y + $yy, $wz);
-			if($above === Block::TALL_GRASS || $above === Block::DANDELION || $above === Block::RED_FLOWER || $above === Block::DOUBLE_PLANT || $above === Block::SNOW_LAYER){
-				$level->setBlockIdAt($wx, $y + $yy, $wz, Block::AIR);
-				$level->setBlockDataAt($wx, $y + $yy, $wz, 0);
-			}
-		}
-	}
-
-	private function placeStructure(
-		ChunkManager $level,
-		string $filename,
-		int $originX,
-		int $originY,
-		int $originZ,
-		bool $isDesert,
-		bool $fillFoundation = true,
-		bool $plantWheat = false,
-		?Random $random = null
-	) : void{
-		$struct = self::loadStructure($filename);
-		if($struct === null){
-			return;
-		}
-		[$sx, $sy, $sz] = $struct["size"];
-		$baseBlock = $isDesert ? Block::SANDSTONE : Block::COBBLESTONE;
-
-		// Clear bounding space & lay level foundation down to solid earth
-		for($x = 0; $x < $sx; ++$x){
-			for($z = 0; $z < $sz; ++$z){
-				$wx = $originX + $x;
-				$wz = $originZ + $z;
-				if($fillFoundation){
-					for($fy = $originY - 1; $fy >= max(50, $originY - 8); --$fy){
-						$cur = $level->getBlockIdAt($wx, $fy, $wz);
-						if($cur !== Block::AIR && $cur !== Block::STILL_WATER && $cur !== Block::WATER && $cur !== Block::TALL_GRASS && $cur !== Block::SNOW_LAYER){
-							break;
-						}
-						$level->setBlockIdAt($wx, $fy, $wz, $baseBlock);
-						$level->setBlockDataAt($wx, $fy, $wz, 0);
-					}
-				}
-				for($cy = 0; $cy < $sy + 2; ++$cy){
-					$wy = $originY + $cy;
-					if($wy >= $level->getWorldHeight() - 1){
-						break;
-					}
-					$level->setBlockIdAt($wx, $wy, $wz, Block::AIR);
-					$level->setBlockDataAt($wx, $wy, $wz, 0);
-				}
-			}
-		}
-
-		$blocks = $isDesert ? $struct["desertBlocks"] : $struct["blocks"];
-		foreach($blocks as [$bx, $by, $bz, $id, $meta]){
-			$wx = $originX + $bx;
-			$wy = $originY + $by;
-			$wz = $originZ + $bz;
-			if($wy <= 1 || $wy >= $level->getWorldHeight()){
+		$nbt = new BigEndianNBTStream();
+		foreach($files as $name){
+			$path = $dir . $name . ".nbt";
+			if(!file_exists($path)){
 				continue;
 			}
-			$level->setBlockIdAt($wx, $wy, $wz, $id);
-			$level->setBlockDataAt($wx, $wy, $wz, $meta);
+			$raw = @file_get_contents($path);
+			if($raw === false){
+				continue;
+			}
+			$root = $nbt->readCompressed($raw);
+			if(!($root instanceof CompoundTag)){
+				continue;
+			}
 
-			if($plantWheat && $id === Block::FARMLAND && $wy + 1 < $level->getWorldHeight()){
-				$age = $random !== null ? $random->nextRange(4, 7) : 6;
-				$level->setBlockIdAt($wx, $wy + 1, $wz, Block::WHEAT_BLOCK);
-				$level->setBlockDataAt($wx, $wy + 1, $wz, $age);
+			$size = $root->getListTag("size")->getAllValues();
+			$paletteRaw = $root->getListTag("palette");
+			$palette = [];
+			$doorDir = 2; // Default front = South (+Z)
+
+			foreach($paletteRaw as $idx => $entry){
+				if(!($entry instanceof CompoundTag)){
+					continue;
+				}
+				$blockName = $entry->getString("Name", "minecraft:air");
+				$props = [];
+				if($entry->hasTag("Properties")){
+					$propTag = $entry->getCompoundTag("Properties");
+					foreach($propTag as $k => $v){
+						$props[$k] = (string) $v->getValue();
+					}
+				}
+				$mapped = self::mapPaletteBlock($blockName, $props);
+				$palette[$idx] = $mapped;
+
+				if($blockName === "minecraft:wooden_door" and ($props["half"] ?? "lower") === "lower" and isset($props["facing"])){
+					// Facing indicates direction INTO building or outward; doors in vanilla NBT face outside toward entry
+					$doorDir = self::facingStringToIndex($props["facing"]);
+				}
+			}
+
+			$blocks = [];
+			$blocksList = $root->getListTag("blocks");
+			foreach($blocksList as $b){
+				if(!($b instanceof CompoundTag)){
+					continue;
+				}
+				$pos = $b->getListTag("pos")->getAllValues();
+				$state = $b->getInt("state", 0);
+				if(!isset($palette[$state])){
+					continue;
+				}
+				[$id, $meta, $rotType] = $palette[$state];
+				$blocks[] = [(int) $pos[0], (int) $pos[1], (int) $pos[2], $id, $meta, $rotType];
+			}
+
+			self::$structures[$name] = [
+				"size" => [(int) $size[0], (int) $size[1], (int) $size[2]],
+				"blocks" => $blocks,
+				"doorDir" => $doorDir
+			];
+		}
+	}
+
+	/**
+	 * Map facing string to cardinal index: 0=North(-Z), 1=East(+X), 2=South(+Z), 3=West(-X).
+	 */
+	private static function facingStringToIndex(string $facing) : int{
+		switch($facing){
+			case "east": return 1;
+			case "south": return 2;
+			case "west": return 3;
+			default: return 0; // north
+		}
+	}
+
+	/**
+	 * Convert Minecraft modern structure palette names into MCPE 0.15.10 block ID, metadata, and rotation kind.
+	 *
+	 * @return array{0:int, 1:int, 2:string} [id, meta, rotKind]
+	 */
+	private static function mapPaletteBlock(string $name, array $props) : array{
+		$short = str_replace("minecraft:", "", $name);
+
+		switch($short){
+			case "air": return [Block::AIR, 0, "none"];
+			case "cobblestone": return [Block::COBBLESTONE, 0, "none"];
+			case "grass": return [Block::GRASS, 0, "none"];
+			case "dirt":
+				return [Block::DIRT, ($props["variant"] ?? "") === "coarse_dirt" ? 1 : 0, "none"];
+			case "planks":
+				return [Block::PLANKS, self::woodVariantMeta($props["variant"] ?? "oak"), "none"];
+			case "log":
+				$wood = self::woodVariantMeta($props["variant"] ?? "oak");
+				$axis = $props["axis"] ?? "y";
+				if($axis === "x"){
+					$wood |= 4;
+				}elseif($axis === "z"){
+					$wood |= 8;
+				}
+				return [Block::LOG, $wood, "log"];
+			case "farmland":
+				return [Block::FARMLAND, min(7, (int) ($props["moisture"] ?? 4)), "none"];
+			case "water":
+				return [Block::STILL_WATER, 0, "none"];
+			case "lava":
+				return [Block::STILL_LAVA, 0, "none"];
+			case "glass_pane":
+				return [Block::GLASS_PANE, 0, "none"];
+			case "fence":
+				return [Block::FENCE, 0, "none"];
+			case "bookshelf":
+				return [Block::BOOKSHELF, 0, "none"];
+			case "crafting_table":
+				return [Block::CRAFTING_TABLE, 0, "none"];
+			case "iron_bars":
+				return [Block::IRON_BARS, 0, "none"];
+			case "wooden_pressure_plate":
+				return [Block::WOODEN_PRESSURE_PLATE, 0, "none"];
+			case "wool":
+				return [Block::WOOL, self::woolColorMeta($props["color"] ?? "white"), "none"];
+			case "stone_slab":
+				$meta = self::slabVariantMeta($props["variant"] ?? "stone");
+				if(($props["half"] ?? "bottom") === "top"){
+					$meta |= 8;
+				}
+				return [Block::STONE_SLAB, $meta, "none"];
+			case "double_stone_slab":
+				return [Block::DOUBLE_STONE_SLAB, self::slabVariantMeta($props["variant"] ?? "stone"), "none"];
+			case "oak_stairs":
+			case "stone_stairs":
+				$id = $short === "oak_stairs" ? Block::WOODEN_STAIRS : Block::COBBLESTONE_STAIRS;
+				$facing = $props["facing"] ?? "north";
+				$meta = self::stairsFacingMeta($facing);
+				if(($props["half"] ?? "bottom") === "top"){
+					$meta |= 4;
+				}
+				return [$id, $meta, "stairs"];
+			case "torch":
+				return [Block::TORCH, self::torchFacingMeta($props["facing"] ?? "up"), "torch"];
+			case "chest":
+				return [Block::CHEST, self::horizontalBlockMeta($props["facing"] ?? "north"), "horiz"];
+			case "furnace":
+				return [Block::FURNACE, self::horizontalBlockMeta($props["facing"] ?? "north"), "horiz"];
+			case "ladder":
+				return [Block::LADDER, self::horizontalBlockMeta($props["facing"] ?? "north"), "horiz"];
+			case "wooden_door":
+				$upper = ($props["half"] ?? "lower") === "upper";
+				if($upper){
+					$meta = 8 | (($props["hinge"] ?? "left") === "right" ? 1 : 0);
+					return [Block::WOODEN_DOOR_BLOCK, $meta, "door_upper"];
+				}
+				return [Block::WOODEN_DOOR_BLOCK, self::doorLowerFacingMeta($props["facing"] ?? "north"), "door_lower"];
+			default:
+				return [Block::AIR, 0, "none"];
+		}
+	}
+
+	private static function woodVariantMeta(string $variant) : int{
+		switch($variant){
+			case "spruce": return 1;
+			case "birch": return 2;
+			case "jungle": return 3;
+			default: return 0;
+		}
+	}
+
+	private static function woolColorMeta(string $color) : int{
+		switch($color){
+			case "black": return 15;
+			case "red": return 14;
+			case "brown": return 12;
+			case "blue": return 11;
+			case "yellow": return 4;
+			default: return 0;
+		}
+	}
+
+	private static function slabVariantMeta(string $variant) : int{
+		switch($variant){
+			case "sandstone": return 1;
+			case "wood_old": return 2;
+			case "cobblestone": return 3;
+			case "brick": return 4;
+			case "stone_brick": return 5;
+			default: return 0;
+		}
+	}
+
+	private static function stairsFacingMeta(string $facing) : int{
+		switch($facing){
+			case "east": return 0;
+			case "west": return 1;
+			case "south": return 2;
+			default: return 3; // north
+		}
+	}
+
+	private static function torchFacingMeta(string $facing) : int{
+		switch($facing){
+			case "east": return 1;
+			case "west": return 2;
+			case "south": return 3;
+			case "north": return 4;
+			default: return 5; // up
+		}
+	}
+
+	private static function horizontalBlockMeta(string $facing) : int{
+		switch($facing){
+			case "south": return 3;
+			case "west": return 4;
+			case "east": return 5;
+			default: return 2; // north
+		}
+	}
+
+	private static function doorLowerFacingMeta(string $facing) : int{
+		switch($facing){
+			case "east": return 0;
+			case "south": return 1;
+			case "west": return 2;
+			default: return 3; // north
+		}
+	}
+
+	/**
+	 * Rotate block metadata clockwise 90 degrees around Y-axis ($rot = 0..3).
+	 */
+	private static function rotateMeta(int $meta, string $rotKind, int $rot) : int{
+		$r = $rot & 3;
+		if($r === 0 or $rotKind === "none" or $rotKind === "door_upper"){
+			return $meta;
+		}
+
+		if($rotKind === "log"){
+			$axis = $meta & 12;
+			if(($r & 1) === 1){
+				if($axis === 4){
+					return ($meta & 3) | 8;
+				}elseif($axis === 8){
+					return ($meta & 3) | 4;
+				}
+			}
+			return $meta;
+		}
+
+		if($rotKind === "stairs"){
+			$upsideDown = $meta & 4;
+			// MCPE stairs dir bits: 0=E, 1=W, 2=S, 3=N -> CW map: E(0)->S(2)->W(1)->N(3)->E(0)
+			$map = [0 => 2, 2 => 1, 1 => 3, 3 => 0];
+			$dir = $meta & 3;
+			for($i = 0; $i < $r; ++$i){
+				$dir = $map[$dir];
+			}
+			return $dir | $upsideDown;
+		}
+
+		if($rotKind === "torch"){
+			if($meta === 5 or $meta === 0){
+				return $meta;
+			}
+			// 1=E, 2=W, 3=S, 4=N -> CW: E(1)->S(3)->W(2)->N(4)->E(1)
+			$map = [1 => 3, 3 => 2, 2 => 4, 4 => 1];
+			$dir = $meta;
+			for($i = 0; $i < $r; ++$i){
+				$dir = $map[$dir] ?? $dir;
+			}
+			return $dir;
+		}
+
+		if($rotKind === "horiz"){
+			// 2=N, 3=S, 4=W, 5=E -> CW: N(2)->E(5)->S(3)->W(4)->N(2)
+			$map = [2 => 5, 5 => 3, 3 => 4, 4 => 2];
+			$dir = $meta;
+			for($i = 0; $i < $r; ++$i){
+				$dir = $map[$dir] ?? $dir;
+			}
+			return $dir;
+		}
+
+		if($rotKind === "door_lower"){
+			// 0=E, 1=S, 2=W, 3=N -> CW increment mod 4!
+			return (($meta & 3) + $r) & 3;
+		}
+
+		return $meta;
+	}
+
+	private static function floorDiv(int $a, int $b) : int{
+		return (int) floor($a / $b);
+	}
+
+	private static function regionHash(int $rx, int $rz, int $seed) : int{
+		$h = (($rx * 374761393) + ($rz * 668265263) + ($seed & 0xffffffff)) & 0x7fffffff;
+		$h = (($h ^ ($h >> 13)) * 1274126177) & 0x7fffffff;
+		return ($h ^ ($h >> 16)) & 0x7fffffff;
+	}
+
+	public function populate(ChunkManager $level, int $chunkX, int $chunkZ, Random $random) : void{
+		self::loadStructures();
+		if(!isset(self::$structures["well"])){
+			return;
+		}
+
+		$this->level = $level;
+		$seed = $level->getSeed();
+
+		$rx = self::floorDiv($chunkX, self::REGION_CHUNKS);
+		$rz = self::floorDiv($chunkZ, self::REGION_CHUNKS);
+		$h = self::regionHash($rx, $rz, $seed);
+
+		// Deterministic village town-square chunk inside the inner safe margin of the 28x28 chunk region
+		$centerChunkX = $rx * self::REGION_CHUNKS + 6 + (abs($h) % (self::REGION_CHUNKS - 12));
+		$centerChunkZ = $rz * self::REGION_CHUNKS + 6 + (abs($h >> 9) % (self::REGION_CHUNKS - 12));
+
+		$dxChunks = $chunkX - $centerChunkX;
+		$dzChunks = $chunkZ - $centerChunkZ;
+		if(abs($dxChunks) > 2 or abs($dzChunks) > 2){
+			return;
+		}
+
+		$wellChunk = $level->getChunk($centerChunkX, $centerChunkZ);
+		if($wellChunk === null){
+			return;
+		}
+		$centerBiome = $wellChunk->getBiomeId(7, 7);
+		if(
+			$centerBiome !== Biome::PLAINS and
+			$centerBiome !== Biome::DESERT and
+			$centerBiome !== Biome::BIRCH_FOREST and
+			$centerBiome !== Biome::TAIGA
+		){
+			return;
+		}
+
+		$isDesert = $centerBiome === Biome::DESERT;
+		$woodVariant = $centerBiome === Biome::TAIGA ? 1 : ($centerBiome === Biome::BIRCH_FOREST ? 2 : 0);
+
+		$wellWorldX = ($centerChunkX << 4) + 5;
+		$wellWorldZ = ($centerChunkZ << 4) + 5;
+
+		// Central plaza check: skip entire village if well area itself sits in water or on a slope
+		$wellStats = $this->measureFootprint($wellWorldX, $wellWorldZ, 6, 6);
+		if($wellStats === null or $wellStats[2] > 1){
+			return;
+		}
+		$wellGroundY = $wellStats[0];
+
+		// Only the center chunk places the well itself + initiates the organic village plan across nearby chunks
+		$chunkMinX = $chunkX << 4;
+		$chunkMaxX = $chunkMinX + 15;
+		$chunkMinZ = $chunkZ << 4;
+		$chunkMaxZ = $chunkMinZ + 15;
+
+		if($this->overlapsChunk($wellWorldX, $wellWorldZ, 6, 6, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ)){
+			$this->placeStructureClipped(
+				"well", $wellWorldX, $wellGroundY, $wellWorldZ, 0,
+				$isDesert, $woodVariant, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ
+			);
+			$this->placePlazaApron($wellWorldX + 3, $wellWorldZ + 3, $wellGroundY, $isDesert, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ);
+		}
+
+		// Deterministic spacious radial layout of 5 plots around the well plaza (distances 15..30 blocks)
+		$vr = new Random($h ^ 0x55AA33CC);
+		$pool = [
+			"tier 1 house", "tier 2 house", "tier 3 house", "tier 4 house", "tier 5 house",
+			"blacksmith", "butcher shop", "church", "library", "tier 1 farm", "tier 2 farm"
+		];
+
+		$plotCount = 5 + $vr->nextBoundedInt(2); // 5-6 spaced plots
+		$baseAngle = ($vr->nextFloat()) * 6.283185;
+		$placedCenters = [];
+
+		for($i = 0; $i < $plotCount; ++$i){
+			$angle = $baseAngle + ($i * (6.283185 / $plotCount)) + ($vr->nextFloat() - 0.5) * 0.45;
+			$dist = 16.0 + $vr->nextFloat() * 13.0;
+
+			$structName = $i === 0 ? "tier 1 house" : $pool[$vr->nextBoundedInt(count($pool))];
+			if(!isset(self::$structures[$structName])){
+				continue;
+			}
+			$spec = self::$structures[$structName];
+			$origW = $spec["size"][0];
+			$origD = $spec["size"][2];
+
+			$targetCx = (int) round($wellWorldX + 3 + cos($angle) * $dist);
+			$targetCz = (int) round($wellWorldZ + 3 + sin($angle) * $dist);
+
+			// Orient front doorway to face toward the well center
+			$toWellX = ($wellWorldX + 3) - $targetCx;
+			$toWellZ = ($wellWorldZ + 3) - $targetCz;
+			$desiredFacing = self::vectorToCardinal($toWellX, $toWellZ);
+			$rot = ($desiredFacing - $spec["doorDir"] + 4) & 3;
+
+			[$rotW, $rotD] = ($rot & 1) === 1 ? [$origD, $origW] : [$origW, $origD];
+			$ox = $targetCx - (int) ($rotW / 2);
+			$oz = $targetCz - (int) ($rotD / 2);
+
+			// Prevent any overlap with well or earlier buildings
+			$tooClose = false;
+			foreach($placedCenters as [$pcx, $pcz, $pr]){
+				if(abs($targetCx - $pcx) < ($pr + max($rotW, $rotD) * 0.5 + 4) and abs($targetCz - $pcz) < ($pr + max($rotW, $rotD) * 0.5 + 4)){
+					$tooClose = true;
+					break;
+				}
+			}
+			if($tooClose){
+				continue;
+			}
+
+			$stats = $this->measureFootprint($ox, $oz, $rotW, $rotD);
+			if($stats === null or $stats[2] > 2){
+				// Strict slope gate: skip sloped hillside spots rather than digging ugly blocky notches!
+				continue;
+			}
+			$groundY = $stats[0];
+
+			$placedCenters[] = [$targetCx, $targetCz, max($rotW, $rotD) * 0.5];
+
+			// Render organic meandering path connecting this building back toward the well plaza
+			$frontX = $targetCx + (int) round(cos(atan2((float) $toWellZ, (float) $toWellX)) * (min($rotW, $rotD) * 0.5 + 1));
+			$frontZ = $targetCz + (int) round(sin(atan2((float) $toWellZ, (float) $toWellX)) * (min($rotW, $rotD) * 0.5 + 1));
+			$this->carveOrganicPath($wellWorldX + 3, $wellWorldZ + 3, $frontX, $frontZ, $isDesert, $h + $i, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ);
+
+			if($this->overlapsChunk($ox, $oz, $rotW, $rotD, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ)){
+				$this->placeStructureClipped(
+					$structName, $ox, $groundY, $oz, $rot,
+					$isDesert, $woodVariant, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ
+				);
 			}
 		}
 	}
 
-	private function medianSurfaceY(ChunkManager $level, int $ox, int $oz, int $sx, int $sz) : int{
-		$sum = 0;
-		$cnt = 0;
-		foreach([[0, 0], [$sx - 1, 0], [0, $sz - 1], [$sx - 1, $sz - 1], [$sx >> 1, $sz >> 1]] as [$dx, $dz]){
-			$y = $this->highestSolidY($level, $ox + $dx, $oz + $dz);
-			if($y > 0){
-				$sum += $y;
-				++$cnt;
-			}
+	private static function vectorToCardinal(int $dx, int $dz) : int{
+		if(abs($dx) >= abs($dz)){
+			return $dx >= 0 ? 1 : 3; // East (+X) : West (-X)
 		}
-		return $cnt > 0 ? (int) floor($sum / $cnt) : 64;
+		return $dz >= 0 ? 2 : 0; // South (+Z) : North (-Z)
 	}
 
-	private function highestSolidY(ChunkManager $level, int $x, int $z) : int{
-		$chunk = $level->getChunk($x >> 4, $z >> 4);
+	private function overlapsChunk(int $ox, int $oz, int $w, int $d, int $cMinX, int $cMaxX, int $cMinZ, int $cMaxZ) : bool{
+		return ($ox + $w - 1 >= $cMinX) and ($ox <= $cMaxX) and ($oz + $d - 1 >= $cMinZ) and ($oz <= $cMaxZ);
+	}
+
+	/**
+	 * Sample underlying natural terrain across a building footprint, ignoring vegetation.
+	 * Returns [minY, maxY, span] or null if water, cliff, or unloaded chunk appears.
+	 *
+	 * @return array{0:int,1:int,2:int}|null
+	 */
+	private function measureFootprint(int $ox, int $oz, int $w, int $d) : ?array{
+		$minY = 255;
+		$maxY = 0;
+
+		for($lx = 0; $lx < $w; $lx += max(1, (int) ($w / 3))){
+			for($lz = 0; $lz < $d; $lz += max(1, (int) ($d / 3))){
+				$wx = $ox + $lx;
+				$wz = $oz + $lz;
+				$y = $this->getNaturalTerrainY($wx, $wz);
+				if($y < 63 or $y > 88){
+					return null;
+				}
+				if($y < $minY) $minY = $y;
+				if($y > $maxY) $maxY = $y;
+			}
+		}
+		// Always check all 4 exact footprint corners too
+		foreach([[$ox, $oz], [$ox + $w - 1, $oz], [$ox, $oz + $d - 1], [$ox + $w - 1, $oz + $d - 1]] as [$cx, $cz]){
+			$y = $this->getNaturalTerrainY($cx, $cz);
+			if($y < 63 or $y > 88){
+				return null;
+			}
+			if($y < $minY) $minY = $y;
+			if($y > $maxY) $maxY = $y;
+		}
+
+		return [$minY, $maxY, $maxY - $minY];
+	}
+
+	private function getNaturalTerrainY(int $x, int $z) : int{
+		$chunk = $this->level->getChunk($x >> 4, $z >> 4);
 		if($chunk === null){
 			return -1;
 		}
-		$maxY = $level->getWorldHeight() - 1;
-		$start = min($maxY, max(64, $chunk->getHighestBlockAt($x & 0x0f, $z & 0x0f) + 2));
-		for($y = $start; $y > 0; --$y){
-			$b = $chunk->getBlockId($x & 0x0f, $y, $z & 0x0f);
-			if($b !== Block::AIR && $b !== Block::LEAVES && $b !== Block::LEAVES2 && $b !== Block::LOG && $b !== Block::LOG2 && $b !== Block::SNOW_LAYER && $b !== Block::TALL_GRASS && $b !== Block::DOUBLE_PLANT){
+		$maxY = min(124, $this->level->getWorldHeight() - 2);
+		$start = min($maxY, $chunk->getHighestBlockAt($x & 0x0f, $z & 0x0f) + 1);
+		for($y = $start; $y >= 50; --$y){
+			$id = $this->level->getBlockIdAt($x, $y, $z);
+			if(
+				$id === Block::GRASS or
+				$id === Block::DIRT or
+				$id === Block::SAND or
+				$id === Block::SANDSTONE or
+				$id === Block::STONE or
+				$id === Block::PODZOL or
+				$id === Block::GRAVEL or
+				$id === Block::COBBLESTONE
+			){
 				return $y;
+			}
+			if($id === Block::STILL_WATER or $id === Block::WATER or $id === Block::ICE){
+				return -1; // Never build over water/ice
 			}
 		}
 		return -1;
 	}
 
-	private function mix(int $seed, int $a, int $b) : int{
-		$h = ($seed ^ ($a * 374761393) ^ ($b * 668265263)) & 0x7fffffff;
-		$h = (($h ^ ($h >> 13)) * 1274126177) & 0x7fffffff;
-		return $h ^ ($h >> 16);
-	}
+	private function placeStructureClipped(
+		string $name, int $ox, int $oy, int $oz, int $rot,
+		bool $isDesert, int $woodVariant,
+		int $cMinX, int $cMaxX, int $cMinZ, int $cMaxZ
+	) : void{
+		$spec = self::$structures[$name];
+		$sizeX = $spec["size"][0];
+		$sizeY = $spec["size"][1];
+		$sizeZ = $spec["size"][2];
+		$isFarm = strpos($name, "farm") !== false;
 
-	private static function loadStructure(string $filename) : ?array{
-		if(isset(self::$structureCache[$filename])){
-			return self::$structureCache[$filename];
-		}
-		$path = RESOURCE_PATH . "vanilla/structures/village/" . $filename;
-		if(!is_file($path)){
-			return null;
-		}
-		$raw = @file_get_contents($path);
-		if($raw === false){
-			return null;
-		}
-		$nbt = (new BigEndianNBTStream())->readCompressed($raw);
-		$sizeTag = $nbt->getListTag("size");
-		$palTag = $nbt->getListTag("palette");
-		$blocksTag = $nbt->getListTag("blocks");
-		if($sizeTag === null || $palTag === null || $blocksTag === null){
-			return null;
-		}
+		$r = $rot & 3;
+		[$rotW, $rotD] = ($r & 1) === 1 ? [$sizeZ, $sizeX] : [$sizeX, $sizeZ];
 
-		$size = [
-			(int) $sizeTag->get(0)->getValue(),
-			(int) $sizeTag->get(1)->getValue(),
-			(int) $sizeTag->get(2)->getValue()
-		];
-		$normalPal = [];
-		$desertPal = [];
-		foreach($palTag as $idx => $entry){
-			$name = $entry->getString("Name");
-			$props = $entry->getCompoundTag("Properties");
-			$normalPal[$idx] = self::mapPaletteBlock($name, $props, false);
-			$desertPal[$idx] = self::mapPaletteBlock($name, $props, true);
+		// 1. Gently clear pre-existing trees/shrubs inside this chunk's slice of the building envelope
+		for($rx = 0; $rx < $rotW; ++$rx){
+			$wx = $ox + $rx;
+			if($wx < $cMinX or $wx > $cMaxX) continue;
+			for($rz = 0; $rz < $rotD; ++$rz){
+				$wz = $oz + $rz;
+				if($wz < $cMinZ or $wz > $cMaxZ) continue;
+				for($ly = 1; $ly < $sizeY + 3; ++$ly){
+					$wy = $oy + $ly;
+					if($wy >= 126) break;
+					$existing = $this->level->getBlockIdAt($wx, $wy, $wz);
+					if($existing === Block::LOG or $existing === Block::LEAVES or $existing === Block::LEAVES2 or $existing === Block::TALL_GRASS or $existing === Block::DANDELION or $existing === Block::RED_FLOWER or $existing === Block::DOUBLE_PLANT or $existing === Block::SNOW_LAYER){
+						$this->setBlock($wx, $wy, $wz, Block::AIR, 0);
+					}
+				}
+			}
 		}
 
-		$normalBlocks = [];
-		$desertBlocks = [];
-		foreach($blocksTag as $bTag){
-			$state = (int) $bTag->getInt("state");
-			$posTag = $bTag->getListTag("pos");
-			if($posTag === null || !isset($normalPal[$state])){
+		// 2. Place rotated NBT blocks strictly within current chunk bounds
+		$cropId = ($woodVariant === 1) ? Block::POTATO_BLOCK : (($woodVariant === 2) ? Block::CARROT_BLOCK : Block::WHEAT_BLOCK);
+
+		foreach($spec["blocks"] as [$lx, $ly, $lz, $id, $meta, $rotKind]){
+			if($r === 0){
+				$rx = $lx; $rz = $lz;
+			}elseif($r === 1){
+				$rx = $sizeZ - 1 - $lz; $rz = $lx;
+			}elseif($r === 2){
+				$rx = $sizeX - 1 - $lx; $rz = $sizeZ - 1 - $lz;
+			}else{
+				$rx = $lz; $rz = $sizeX - 1 - $lx;
+			}
+
+			$wx = $ox + $rx;
+			$wz = $oz + $rz;
+			if($wx < $cMinX or $wx > $cMaxX or $wz < $cMinZ or $wz > $cMaxZ){
 				continue;
 			}
-			$bx = (int) $posTag->get(0)->getValue();
-			$by = (int) $posTag->get(1)->getValue();
-			$bz = (int) $posTag->get(2)->getValue();
-			[$idN, $metaN] = $normalPal[$state];
-			if($idN !== Block::AIR){
-				$normalBlocks[] = [$bx, $by, $bz, $idN, $metaN];
+			$wy = $oy + $ly;
+			if($wy <= 4 or $wy >= 126){
+				continue;
 			}
-			[$idD, $metaD] = $desertPal[$state];
-			if($idD !== Block::AIR){
-				$desertBlocks[] = [$bx, $by, $bz, $idD, $metaD];
+
+			// Desert or regional wood palette adaptation
+			if($isDesert){
+				if($id === Block::COBBLESTONE or $id === Block::STONE_BRICK){
+					$id = Block::SANDSTONE;
+					$meta = 0;
+				}elseif($id === Block::PLANKS){
+					$id = Block::SANDSTONE;
+					$meta = 2;
+				}elseif($id === Block::LOG){
+					$id = Block::SANDSTONE;
+					$meta = 1;
+					$rotKind = "none";
+				}elseif($id === Block::COBBLESTONE_STAIRS){
+					$id = Block::SANDSTONE_STAIRS;
+				}elseif($id === Block::GRASS){
+					$id = Block::SAND;
+					$meta = 0;
+				}
+			}else{
+				if($id === Block::PLANKS or $id === Block::WOODEN_STAIRS){
+					if($id === Block::PLANKS) $meta = $woodVariant;
+				}elseif($id === Block::LOG){
+					$meta = ($meta & 12) | $woodVariant;
+				}
+			}
+
+			$finalMeta = self::rotateMeta($meta, $rotKind, $r);
+			$this->setBlock($wx, $wy, $wz, $id, $finalMeta);
+
+			// Plant mature crops naturally on top of farm plots
+			if($isFarm and $id === Block::FARMLAND and $wy + 1 < 126){
+				$stage = 3 + (abs($wx * 17 + $wz * 31) % 5);
+				$this->setBlock($wx, $wy + 1, $wz, $cropId, $stage);
+			}
+
+			// Subtle natural shallow foundation bedding (1-2 blocks only on tiny micro-dips, never tall boxes!)
+			if($ly === 0 and $id !== Block::AIR and $id !== Block::WATER and $id !== Block::STILL_WATER){
+				$fillId = $isDesert ? Block::SANDSTONE : ($id === Block::LOG || $id === Block::COBBLESTONE ? Block::COBBLESTONE : Block::DIRT);
+				for($dy = 1; $dy <= 2; ++$dy){
+					$by = $wy - $dy;
+					if($by <= 5) break;
+					$below = $this->level->getBlockIdAt($wx, $by, $wz);
+					if($below === Block::AIR or $below === Block::WATER or $below === Block::STILL_WATER){
+						$this->setBlock($wx, $by, $wz, $fillId, 0);
+					}else{
+						break;
+					}
+				}
 			}
 		}
-
-		return self::$structureCache[$filename] = [
-			"size" => $size,
-			"blocks" => $normalBlocks,
-			"desertBlocks" => $desertBlocks
-		];
 	}
 
-	/**
-	 * @return array{int, int}
-	 */
-	private static function mapPaletteBlock(string $name, mixed $props, bool $desert) : array{
-		$prop = function(string $key, string $default = "") use ($props) : string{
-			if($props !== null && $props->hasTag($key)){
-				return (string) $props->getString($key);
+	private function placePlazaApron(int $cx, int $cz, int $groundY, bool $isDesert, int $cMinX, int $cMaxX, int $cMinZ, int $cMaxZ) : void{
+		for($dx = -4; $dx <= 4; ++$dx){
+			$wx = $cx + $dx;
+			if($wx < $cMinX or $wx > $cMaxX) continue;
+			for($dz = -4; $dz <= 4; ++$dz){
+				$wz = $cz + $dz;
+				if($wz < $cMinZ or $wz > $cMaxZ) continue;
+				$dist = sqrt($dx * $dx + $dz * $dz);
+				if($dist < 3.0 or $dist > 4.6){
+					continue;
+				}
+				if((abs($wx * 29 + $wz * 13) & 3) === 0){
+					continue; // Soft feathered plaza edge
+				}
+				$gy = $this->getNaturalTerrainY($wx, $wz);
+				if($gy >= $groundY - 1 and $gy <= $groundY + 1){
+					$this->setBlock($wx, $gy, $wz, $isDesert ? Block::SANDSTONE : Block::GRAVEL, 0);
+					$above = $this->level->getBlockIdAt($wx, $gy + 1, $wz);
+					if($above === Block::TALL_GRASS or $above === Block::DANDELION or $above === Block::RED_FLOWER){
+						$this->setBlock($wx, $gy + 1, $wz, Block::AIR, 0);
+					}
+				}
 			}
-			return $default;
-		};
-
-		return match($name){
-			"minecraft:air" => [Block::AIR, 0],
-			"minecraft:cobblestone" => [$desert ? Block::SANDSTONE : Block::COBBLESTONE, 0],
-			"minecraft:planks" => [$desert ? Block::SANDSTONE : Block::PLANKS, $desert ? 2 : 0],
-			"minecraft:log" => [$desert ? Block::SANDSTONE : Block::LOG, 0],
-			"minecraft:double_stone_slab" => [$desert ? Block::SANDSTONE : Block::DOUBLE_STONE_SLAB, $desert ? 2 : 0],
-			"minecraft:stone_slab" => [Block::STONE_SLAB, $desert ? 1 : 0],
-			"minecraft:dirt" => [$desert ? Block::SAND : Block::DIRT, 0],
-			"minecraft:grass" => [$desert ? Block::SAND : Block::GRASS, 0],
-			"minecraft:farmland" => [Block::FARMLAND, (int) $prop("moisture", "0")],
-			"minecraft:fence" => [Block::FENCE, 0],
-			"minecraft:iron_bars" => [Block::IRON_BARS, 0],
-			"minecraft:glass_pane" => [Block::GLASS_PANE, 0],
-			"minecraft:bookshelf" => [Block::BOOKSHELF, 0],
-			"minecraft:crafting_table" => [Block::CRAFTING_TABLE, 0],
-			"minecraft:wooden_pressure_plate" => [Block::WOODEN_PRESSURE_PLATE, 0],
-			"minecraft:wool" => [Block::WOOL, $prop("color") === "black" ? 15 : 0],
-			"minecraft:water" => [Block::STILL_WATER, 0],
-			"minecraft:lava" => [Block::STILL_LAVA, 0],
-			"minecraft:chest" => [Block::CHEST, self::sideFacingMeta($prop("facing", "north"))],
-			"minecraft:furnace" => [Block::FURNACE, self::sideFacingMeta($prop("facing", "north"))],
-			"minecraft:ladder" => [Block::LADDER, self::sideFacingMeta($prop("facing", "north"))],
-			"minecraft:torch" => [Block::TORCH, self::torchFacingMeta($prop("facing", "up"))],
-			"minecraft:oak_stairs" => [$desert ? Block::SANDSTONE_STAIRS : Block::OAK_STAIRS, self::stairFacingMeta($prop("facing", "north"))],
-			"minecraft:stone_stairs" => [$desert ? Block::SANDSTONE_STAIRS : Block::STONE_STAIRS, self::stairFacingMeta($prop("facing", "north"))],
-			"minecraft:wooden_door" => [Block::WOODEN_DOOR_BLOCK, self::doorMeta($prop("facing", "north"), $prop("half", "lower"), $prop("hinge", "left"))],
-			default => [Block::AIR, 0]
-		};
-	}
-
-	private static function stairFacingMeta(string $facing) : int{
-		return match($facing){
-			"east" => 0,
-			"west" => 1,
-			"south" => 2,
-			default => 3 // north
-		};
-	}
-
-	private static function sideFacingMeta(string $facing) : int{
-		return match($facing){
-			"south" => 3,
-			"west" => 4,
-			"east" => 5,
-			default => 2 // north
-		};
-	}
-
-	private static function torchFacingMeta(string $facing) : int{
-		return match($facing){
-			"east" => 1,
-			"west" => 2,
-			"south" => 3,
-			"north" => 4,
-			default => 5 // up
-		};
-	}
-
-	private static function doorMeta(string $facing, string $half, string $hinge) : int{
-		if($half === "upper"){
-			return 8 | ($hinge === "right" ? 1 : 0);
 		}
-		return match($facing){
-			"east" => 0,
-			"south" => 1,
-			"west" => 2,
-			default => 3 // north
-		};
+	}
+
+	private function carveOrganicPath(
+		int $x0, int $z0, int $x1, int $z1, bool $isDesert, int $seed,
+		int $cMinX, int $cMaxX, int $cMinZ, int $cMaxZ
+	) : void{
+		$dx = $x1 - $x0;
+		$dz = $z1 - $z0;
+		$len = (int) ceil(sqrt($dx * $dx + $dz * $dz));
+		if($len <= 2){
+			return;
+		}
+		// Perpendicular unit vector for gentle sinusoidal meander
+		$px = -$dz / $len;
+		$pz = $dx / $len;
+		$phase = ($seed & 255) * 0.1;
+
+		for($s = 3; $s <= $len; ++$s){
+			$t = $s / $len;
+			// Envelope peaks mid-path and returns cleanly to zero at well & doorway
+			$curve = sin($t * 3.14159) * sin($t * 4.5 + $phase) * 2.2;
+			$mx = (int) round($x0 + $dx * $t + $px * $curve);
+			$mz = (int) round($z0 + $dz * $t + $pz * $curve);
+
+			for($ox = -1; $ox <= 1; ++$ox){
+				$wx = $mx + $ox;
+				if($wx < $cMinX or $wx > $cMaxX) continue;
+				for($oz = -1; $oz <= 1; ++$oz){
+					$wz = $mz + $oz;
+					if($wz < $cMinZ or $wz > $cMaxZ) continue;
+					// Keep 2-block-feeling organic path by skipping outer corners
+					if(abs($ox) + abs($oz) >= 2){
+						continue;
+					}
+					if(abs($ox) + abs($oz) === 1 and (abs($wx * 19 + $wz * 37) % 3 === 0)){
+						continue;
+					}
+					$gy = $this->getNaturalTerrainY($wx, $wz);
+					if($gy < 63 or $gy > 86){
+						continue;
+					}
+					$cur = $this->level->getBlockIdAt($wx, $gy, $wz);
+					if($cur !== Block::GRASS and $cur !== Block::DIRT and $cur !== Block::SAND and $cur !== Block::PODZOL){
+						continue;
+					}
+					if(BlockFactory::$solid[$this->level->getBlockIdAt($wx, $gy + 1, $wz)]){
+						continue;
+					}
+					$pathBlock = $isDesert ? Block::SANDSTONE : (((abs($wx * 7 + $wz * 11) % 7) === 0) ? Block::DIRT : Block::GRAVEL);
+					$pathData = ($pathBlock === Block::DIRT) ? 1 : 0; // Coarse dirt accents
+					$this->setBlock($wx, $gy, $wz, $pathBlock, $pathData);
+					$above = $this->level->getBlockIdAt($wx, $gy + 1, $wz);
+					if($above === Block::TALL_GRASS or $above === Block::DANDELION or $above === Block::RED_FLOWER or $above === Block::DOUBLE_PLANT or $above === Block::SNOW_LAYER){
+						$this->setBlock($wx, $gy + 1, $wz, Block::AIR, 0);
+					}
+				}
+			}
+		}
 	}
 }
+
+/* Based on PocketMine-MP (LGPL-3.0) */

@@ -14,6 +14,7 @@ use pocketmine\block\Sapling;
 use pocketmine\level\ChunkManager;
 use pocketmine\level\generator\object\Tree as ObjectTree;
 use pocketmine\utils\Random;
+use function min;
 
 class Tree extends Populator{
 	private $level;
@@ -41,7 +42,7 @@ class Tree extends Populator{
 			$x = $random->nextRange($chunkX << 4, ($chunkX << 4) + 15);
 			$z = $random->nextRange($chunkZ << 4, ($chunkZ << 4) + 15);
 			$y = $this->getHighestWorkableBlock($x, $z);
-			if($y === -1){
+			if($y === -1 or $y >= min(114, $this->level->getWorldHeight() - 13)){
 				continue;
 			}
 			ObjectTree::growTree($this->level, $x, $y, $z, $random, $this->type);

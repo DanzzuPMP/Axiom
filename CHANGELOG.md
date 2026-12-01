@@ -4,27 +4,27 @@ All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]
 
 ## AV1.2.0
 
-Major Overworld terrain generation overhaul replacing legacy blobby hills with a cross-edition Vanilla+ world generator featuring continuous multi-noise continents, coastlines, carved rivers, desert dunes, alpine peaks, rich surface flora/geology details, and classic villages.
+Major Overworld terrain generation overhaul replacing legacy blobby hills with a TerraForged/Geophilic-inspired Vanilla+ world generator engineered specifically for MCPE `0.15.10` (`Y < 128` buildable headroom) and cross-edition Java/Bedrock play: domain-warped macro continents & cohesive biomes, smoothly interpolated elevations capped naturally below `Y = 116`, organic surface materials, grounded vegetation, and rotated terrain-hugging villages.
 
 ### Added
 
-- Multi-noise Overworld terrain shaping in `Normal` (`continent`, `erosion`, `ridge`, `river`, `temperature`, `rainfall`, `detail`, and `cliff` splines) producing natural oceans, sandy beaches, meandering rivers with clay riverbeds, wind-swept desert dunes, rolling plains, podzol/coarse-dirt taiga patches, swamps, and snow-capped mountain ridges up to `Y ~164`.
-- Slope-aware geological surface cover exposing stone/cobble/gravel ledges on steep cliffs, packed-ice alpine summits, and staggered natural bedrock flooring (`Y = 0..3`).
-- `VanillaDetailPopulator` adding fallen oak/birch/spruce logs with stumps, mossy cobblestone boulders, woodland shrubs, double plants (`Lilac`, `Rose Bush`, `Peony`, `Double Tallgrass`, `Large Fern`), shoreline `Sugar Cane`, swamp `Water Lily` pads, ferns, shade mushrooms, pumpkin patches, desert cacti, and dead bushes.
-- Functional `BigTree` branching large oak trees in `Forest` and `Plains`.
-- Classic NBT `VillagePopulator` (`src/pocketmine/resources/vanilla/structures/village/`) spawning cohesive `3×3`-chunk villages on flat `Plains` and `Desert` terrain (with sandstone desert variants, gravel/sandstone roads, leveled foundations, wells, houses, blacksmiths, churches, libraries, and wheat farms).
+- Multi-stage Overworld terrain shaping in `Normal` (`warpX/Z`, `continent`, `erosion`, `uplift`, `ridge`, `river`, `temperature`, `rainfall`, `detail`, and `floor` layers) using smooth regime interpolation and an asymptotic soft ceiling (`softCap` plateauing cleanly at `Y <= 114.5`) so mountain summits remain sculpted and buildable well beneath the `Y = 128` `0.15.10` sky limit.
+- Domain-warped macro climate and ridge selection producing cohesive, non-fragmented `Ocean`, `Plains`, `Forest`, `Birch Forest`, `Taiga`, `Ice Plains`, `Swamp`, `Desert`, `River`, `Small Mountains` foothill aprons, and `Mountains` chains without noisy micro-biome confetti.
+- Diagonal curving desert dunes, seamless chunk-border finite-difference slope stone cliffs, coherent beach/underwater clay & gravel beds, natural alpine snowline transitions, and sweeping taiga podzol/coarse-dirt carpets.
+- `VanillaDetailPopulator` & clustered `Flower` populator creating natural blooming meadow clusters, level grounded fallen logs with mushrooms, sunken fieldstone outcrops, hanging vine swamp oaks, lily pads, woodland undergrowth shrubs, shoreline sugar cane, desert cacti, and height-safe trees (`<= Y 125`).
+- Upgraded `VillagePopulator` featuring sparse `28×28`-chunk village spacing, strict footprint flatness checks (avoiding blocky hillside notches), center-facing `0°/90°/180°/270°` structure/metadata rotations, flush foundations, desert sandstone variants, planted farm crops (`wheat`, `carrots`, `potatoes`), and meandering organic dirt/gravel paths.
 
 ### Fixed
 
-- Fixed unreachable `Mountains` and `Small Mountains` biome branches in the legacy biome selector and raised height-scanning bounds in `Flower`, `TallGrass`, and `Tree` populators to support peaks above `Y = 127` as well as `Podzol` soil.
-- Added deterministic dry-land spiral search in `Normal::getSpawn()` so newly generated worlds reliably spawn players on dry terrain above sea level.
+- Fixed unreachable `Mountains` and `Small Mountains` biome branches in the legacy biome selector, eliminated high-frequency biome/cliff speckling, and guarded tree/detail height caps so populated terrain never clips flat at `Y = 127`.
+- Added deterministic dry-land scan in `Normal::getSpawn()` so newly generated worlds reliably spawn players on safe gentle ground above sea level.
 
 ### Compatibility
 
 | Client | Version | Tested |
 | --- | --- | --- |
-| Java | 1.21.4, 26.1 - 26.3 | Multi-seed worldgen benchmarks, classic village spawning, Java chunk encoding, and PHAR boot checks passed (`AV1.2.0`) |
-| Bedrock | 0.15.10 | Supported (100% classic block IDs & biomes) |
+| Java | 1.21.4, 26.1 - 26.3 | Multi-seed worldgen & cohesion benchmarks, peak ceiling check (`<= 117`), rotated village spawning, Java chunk encoding, and live `Axiom.phar` boot + Java join passed (`AV1.2.0`) |
+| Bedrock | 0.15.10 | Supported (100% classic block IDs, biomes, and `Y < 128` buildable summits) |
 | Bedrock | 0.16.x - 1.21.x | Partial |
 | Bedrock | 26.62 | Supported |
 
