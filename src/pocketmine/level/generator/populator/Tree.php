@@ -49,16 +49,22 @@ class Tree extends Populator{
 	}
 
 	private function getHighestWorkableBlock(int $x, int $z) : int{
-		for($y = 127; $y > 0; --$y){
+		$maxY = $this->level->getWorldHeight() - 1;
+		$chunk = $this->level->getChunk($x >> 4, $z >> 4);
+		$start = $chunk !== null ? ($chunk->getHighestBlockAt($x & 0x0f, $z & 0x0f) + 2) : $maxY;
+		if($start > $maxY){
+			$start = $maxY;
+		}
+		for($y = $start; $y > 0; --$y){
 			$b = $this->level->getBlockIdAt($x, $y, $z);
-			if($b === Block::DIRT or $b === Block::GRASS){
+			if($b === Block::DIRT or $b === Block::GRASS or $b === Block::PODZOL){
 				break;
 			}elseif($b !== Block::AIR and $b !== Block::SNOW_LAYER){
 				return -1;
 			}
 		}
 
-		return ++$y;
+		return $y <= 0 ? -1 : ++$y;
 	}
 }
 

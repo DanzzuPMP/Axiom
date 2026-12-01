@@ -2,6 +2,32 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.0
+
+Major Overworld terrain generation overhaul replacing legacy blobby hills with a cross-edition Vanilla+ world generator featuring continuous multi-noise continents, coastlines, carved rivers, desert dunes, alpine peaks, rich surface flora/geology details, and classic villages.
+
+### Added
+
+- Multi-noise Overworld terrain shaping in `Normal` (`continent`, `erosion`, `ridge`, `river`, `temperature`, `rainfall`, `detail`, and `cliff` splines) producing natural oceans, sandy beaches, meandering rivers with clay riverbeds, wind-swept desert dunes, rolling plains, podzol/coarse-dirt taiga patches, swamps, and snow-capped mountain ridges up to `Y ~164`.
+- Slope-aware geological surface cover exposing stone/cobble/gravel ledges on steep cliffs, packed-ice alpine summits, and staggered natural bedrock flooring (`Y = 0..3`).
+- `VanillaDetailPopulator` adding fallen oak/birch/spruce logs with stumps, mossy cobblestone boulders, woodland shrubs, double plants (`Lilac`, `Rose Bush`, `Peony`, `Double Tallgrass`, `Large Fern`), shoreline `Sugar Cane`, swamp `Water Lily` pads, ferns, shade mushrooms, pumpkin patches, desert cacti, and dead bushes.
+- Functional `BigTree` branching large oak trees in `Forest` and `Plains`.
+- Classic NBT `VillagePopulator` (`src/pocketmine/resources/vanilla/structures/village/`) spawning cohesive `3×3`-chunk villages on flat `Plains` and `Desert` terrain (with sandstone desert variants, gravel/sandstone roads, leveled foundations, wells, houses, blacksmiths, churches, libraries, and wheat farms).
+
+### Fixed
+
+- Fixed unreachable `Mountains` and `Small Mountains` biome branches in the legacy biome selector and raised height-scanning bounds in `Flower`, `TallGrass`, and `Tree` populators to support peaks above `Y = 127` as well as `Podzol` soil.
+- Added deterministic dry-land spiral search in `Normal::getSpawn()` so newly generated worlds reliably spawn players on dry terrain above sea level.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4, 26.1 - 26.3 | Multi-seed worldgen benchmarks, classic village spawning, Java chunk encoding, and PHAR boot checks passed (`AV1.2.0`) |
+| Bedrock | 0.15.10 | Supported (100% classic block IDs & biomes) |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+| Bedrock | 26.62 | Supported |
+
 ## AV1.1.9-3
 
 Critical Java Edition login hotfix restoring `JavaSession::getProtocolVersion()` across all supported Java versions (`1.21.4` and `26.1 – 26.3`).

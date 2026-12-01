@@ -43,18 +43,25 @@ class TallGrass extends Populator{
 
 	private function canTallGrassStay(int $x, int $y, int $z) : bool{
 		$b = $this->level->getBlockIdAt($x, $y, $z);
-		return ($b === Block::AIR or $b === Block::SNOW_LAYER) and $this->level->getBlockIdAt($x, $y - 1, $z) === Block::GRASS;
+		$below = $this->level->getBlockIdAt($x, $y - 1, $z);
+		return ($b === Block::AIR or $b === Block::SNOW_LAYER) and ($below === Block::GRASS or $below === Block::PODZOL);
 	}
 
 	private function getHighestWorkableBlock(int $x, int $z) : int{
-		for($y = 127; $y >= 0; --$y){
+		$maxY = $this->level->getWorldHeight() - 1;
+		$chunk = $this->level->getChunk($x >> 4, $z >> 4);
+		$start = $chunk !== null ? ($chunk->getHighestBlockAt($x & 0x0f, $z & 0x0f) + 2) : $maxY;
+		if($start > $maxY){
+			$start = $maxY;
+		}
+		for($y = $start; $y >= 0; --$y){
 			$b = $this->level->getBlockIdAt($x, $y, $z);
 			if($b !== Block::AIR and $b !== Block::LEAVES and $b !== Block::LEAVES2 and $b !== Block::SNOW_LAYER){
 				break;
 			}
 		}
 
-		return $y === 0 ? -1 : ++$y;
+		return $y <= 0 ? -1 : ++$y;
 	}
 }
 
