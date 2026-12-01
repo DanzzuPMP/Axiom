@@ -2,6 +2,23 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.9-3
+
+Critical Java Edition login hotfix restoring `JavaSession::getProtocolVersion()` across all supported Java versions (`1.21.4` and `26.1 – 26.3`).
+
+### Fixed
+
+- Added the missing `JavaSession::getProtocolVersion()` getter in `src/Axiom/Java/Session/JavaSession.php` so `JavaInterface`, `InboundTranslator`, and `OutboundTranslator` no longer throw `Call to undefined method Axiom\Java\Session\JavaSession::getProtocolVersion()` when Java Edition clients enter the Play state.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4, 26.1 - 26.3 | End-to-end TCP Handshake, Login, Configuration, Play spawn, and chunk delivery verified (`AV1.1.9-3`) |
+| Bedrock | 0.15.10 | Supported |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+| Bedrock | 26.62 | Supported |
+
 ## AV1.1.9-2
 
 Hotfix resolving an undefined `pocketmine\VERSION` constant inside `AsyncWorker` threads whenever `Internet::simpleCurl()` / `Internet::getURL()` or `Internet::postURL()` is called asynchronously by core background tasks or plugins.

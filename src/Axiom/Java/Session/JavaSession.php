@@ -123,6 +123,10 @@ final class JavaSession{
 		return $this->state;
 	}
 
+	public function getProtocolVersion() : int{
+		return $this->protocolVersion;
+	}
+
 	public function getPlayer() : ?Player{
 		return $this->player;
 	}
