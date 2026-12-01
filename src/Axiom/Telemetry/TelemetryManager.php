@@ -46,7 +46,7 @@ final class TelemetryManager{
 		}
 		$intervalSeconds = max(60, (int) $server->getProperty("telemetry.interval", 90));
 		self::$intervalTicks = $intervalSeconds * 20;
-		self::$nextHeartbeatTick = 300;
+		self::$nextHeartbeatTick = 100;
 	}
 
 	public static function tick(Server $server, int $currentTick) : void{

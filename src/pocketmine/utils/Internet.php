@@ -10,12 +10,14 @@ declare(strict_types=1);
 namespace pocketmine\utils;
 
 use function array_merge;
+use function constant;
 use function curl_close;
 use function curl_error;
 use function curl_exec;
 use function curl_getinfo;
 use function curl_init;
 use function curl_setopt_array;
+use function defined;
 use function explode;
 use function preg_match;
 use function socket_close;
@@ -44,8 +46,6 @@ use const CURLOPT_RETURNTRANSFER;
 use const CURLOPT_SSL_VERIFYHOST;
 use const CURLOPT_SSL_VERIFYPEER;
 use const CURLOPT_TIMEOUT_MS;
-use const pocketmine\NAME;
-use const pocketmine\VERSION;
 use const SOCK_DGRAM;
 use const SOL_UDP;
 
@@ -133,6 +133,9 @@ class Internet{
 
 		$ch = curl_init($page);
 
+		$agentName = defined('pocketmine\NAME') ? (string) constant('pocketmine\NAME') : 'Axiom';
+		$agentVer = defined('pocketmine\VERSION') ? (string) constant('pocketmine\VERSION') : (defined('pocketmine\BASE_VERSION') ? (string) constant('pocketmine\BASE_VERSION') : '1.0');
+
 		curl_setopt_array($ch, $extraOpts + [
 			CURLOPT_SSL_VERIFYPEER => false,
 			CURLOPT_SSL_VERIFYHOST => 2,
@@ -143,7 +146,7 @@ class Internet{
 			CURLOPT_RETURNTRANSFER => true,
 			CURLOPT_CONNECTTIMEOUT_MS => (int) ($timeout * 1000),
 			CURLOPT_TIMEOUT_MS => (int) ($timeout * 1000),
-			CURLOPT_HTTPHEADER => array_merge(["User-Agent: Mozilla/5.0 (Windows NT 6.1; WOW64; rv:12.0) Gecko/20100101 Firefox/12.0 " . NAME . "/" . VERSION], $extraHeaders),
+			CURLOPT_HTTPHEADER => array_merge(["User-Agent: Mozilla/5.0 (Windows NT 6.1; WOW64; rv:12.0) Gecko/20100101 Firefox/12.0 " . $agentName . "/" . $agentVer], $extraHeaders),
 			CURLOPT_HEADER => true
 		]);
 		try{

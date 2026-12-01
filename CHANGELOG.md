@@ -2,6 +2,24 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.1.9-2
+
+Hotfix resolving an undefined `pocketmine\VERSION` constant inside `AsyncWorker` threads whenever `Internet::simpleCurl()` / `Internet::getURL()` or `Internet::postURL()` is called asynchronously by core background tasks or plugins.
+
+### Fixed
+
+- Guarded `pocketmine\NAME` and `pocketmine\VERSION` lookups in `Internet::simpleCurl()` with `defined()` / `BASE_VERSION` fallbacks so async HTTP tasks run cleanly in `AsyncPool` worker threads without throwing `Undefined constant "pocketmine\VERSION"`.
+- Reduced initial background startup sync delay to 5 seconds after server boot.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4, 26.1 - 26.3 | Automated async HTTP, plugin API, and PHAR boot checks passed (`AV1.1.9-2`) |
+| Bedrock | 0.15.10 | Supported |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+| Bedrock | 26.62 | Supported |
+
 ## AV1.1.9-1
 
 Maintenance and compatibility update fixing boot update notifications, restoring legacy PocketMine `1.0.0 – 3.x` plugin API compatibility, and adding cross-edition capability APIs so a single plugin can cleanly separate `0.15.10` and modern (`Bedrock 1.2 – 26.62` / `Java 1.21.4, 26.1 – 26.3`) player features.
