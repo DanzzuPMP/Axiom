@@ -1186,6 +1186,7 @@ class Server{
 				"auto-save" => true,
 				"view-distance" => 8,
 				"xbox-auth" => true,
+				"save-logs" => false,
 				"language" => "eng"
 			]);
 

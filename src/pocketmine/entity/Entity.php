@@ -1741,6 +1741,9 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 	}
 
 	public function getBlocksAround() : array{
+		if($this->closed or $this->level === null){
+			return [];
+		}
 		if($this->blocksAround === null){
 			$inset = 0.001; 
 
@@ -1773,6 +1776,9 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 	}
 
 	protected function checkBlockCollision() : void{
+		if($this->closed or $this->level === null){
+			return;
+		}
 		$vector = $this->temporalVector->setComponents(0, 0, 0);
 
 		foreach($this->getBlocksAround() as $block){

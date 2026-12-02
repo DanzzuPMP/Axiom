@@ -30,12 +30,17 @@ class MainLogger extends AttachableThreadSafeLogger{
 	protected $timezone;
 	private $logWriterThread;
 
-	public function __construct(string $logFile, DateTimeZone $timezone, bool $logDebug = false) {
+	public function __construct(?string $logFile, DateTimeZone $timezone, bool $logDebug = false) {
         parent::__construct();
 		$this->logDebug = $logDebug;
 		$this->timezone = $timezone->getName();
-		$this->logWriterThread = new MainLoggerThread($logFile);
-		$this->logWriterThread->start(NativeThread::INHERIT_NONE);
+		if($logFile !== null){
+			$this->logWriterThread = new MainLoggerThread($logFile);
+			$this->logWriterThread->start(NativeThread::INHERIT_NONE);
+		}else{
+			$this->logToFile = false;
+			$this->logWriterThread = null;
+		}
 	}
 
 	public function emergency(mixed $message) : void{
@@ -78,7 +83,7 @@ class MainLogger extends AttachableThreadSafeLogger{
 	}
 
 	public function setLogToFile(bool $logToFile) : void{
-		$this->logToFile = $logToFile;
+		$this->logToFile = $logToFile && $this->logWriterThread !== null;
 	}
 
 	public function logException(\Throwable $e, $trace = null) : void{
@@ -86,6 +91,9 @@ class MainLogger extends AttachableThreadSafeLogger{
 	}
 
 	public function shutdownLogWriterThread() : void{
+		if($this->logWriterThread === null){
+			return;
+		}
 		if(NativeThread::getCurrentThreadId() === $this->logWriterThread->getCreatorId()){
 			$this->logWriterThread->shutdown();
 		}else{
@@ -178,7 +186,7 @@ class MainLogger extends AttachableThreadSafeLogger{
 			if($isImportant){
 				Terminal::writeLine($formattedMessage);
 			}
-			if ($this->logToFile) {
+			if ($this->logToFile && $this->logWriterThread !== null) {
 				$this->logWriterThread->write($time->format("Y-m-d") . " " . $cleanFormatted . PHP_EOL, $isImportant);
 			}
 
@@ -191,11 +199,13 @@ class MainLogger extends AttachableThreadSafeLogger{
 	}
 
 	public function syncFlushBuffer() : void{
-		$this->logWriterThread->syncFlushBuffer();
+		if($this->logWriterThread !== null){
+			$this->logWriterThread->syncFlushBuffer();
+		}
 	}
 
 	public function __destruct(){
-		if(!$this->logWriterThread->isJoined() && NativeThread::getCurrentThreadId() === $this->logWriterThread->getCreatorId()){
+		if($this->logWriterThread !== null && !$this->logWriterThread->isJoined() && NativeThread::getCurrentThreadId() === $this->logWriterThread->getCreatorId()){
 			$this->shutdownLogWriterThread();
 		}
 	}

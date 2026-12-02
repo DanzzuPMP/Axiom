@@ -18,7 +18,8 @@ Major Overworld terrain generation overhaul replacing legacy blobby hills with a
 
 - Fixed unreachable `Mountains` and `Small Mountains` biome branches in the legacy biome selector, eliminated high-frequency biome/cliff speckling, and guarded tree/detail height caps so populated terrain never clips flat at `Y = 127`.
 - Fixed `FallbackNetherNetNegotiator::beginNegotiation()` in `NetherNetInterface.php` throwing undefined constant `ErrorCode::SESSION_NOT_FOUND` with reversed `NegotiationException` constructor arguments when `ext-webrtc` is missing on stock host PHP binaries.
-- Disabled verbose default `SessionManager::$networkDebug` UDP packet logging in RakLib and switched `MainLoggerThread` `_raw.log` creation to lazy-on-demand so normal runs no longer create multi-megabyte `*_raw.log` files.
+- Disabled verbose default `SessionManager::$networkDebug` UDP packet logging in RakLib, switched `MainLoggerThread` `_raw.log` creation to lazy-on-demand, and added `save-logs` (`off` by default) in `server.properties` so the `logs/` folder stays hidden unless `save-logs=true`/`on` is enabled.
+- Added closed/null-level guards in `Entity::getBlocksAround()` and `Entity::checkBlockCollision()` preventing a server crash when a player disconnects mid-tick.
 - Added deterministic dry-land scan in `Normal::getSpawn()` so newly generated worlds reliably spawn players on safe gentle ground above sea level.
 
 ### Compatibility

@@ -238,16 +238,29 @@ namespace pocketmine {
 			Terminal::init();
 		}
 
-		$logsPath = DATA . 'logs' . DIRECTORY_SEPARATOR;
-
-		if (!is_dir($logsPath)) {
-			if (!mkdir($logsPath)) {
-				critical_error("an error occurred when creating the logs directory");
-				exit(1);
+		$saveLogs = false;
+		$propsFile = DATA . "server.properties";
+		if(file_exists($propsFile)){
+			$rawProps = @file_get_contents($propsFile);
+			if(is_string($rawProps) && preg_match('/^\s*save-logs[ \t]*=([^\r\n]*)/mi', $rawProps, $matches) === 1){
+				$val = strtolower(trim($matches[1]));
+				$saveLogs = in_array($val, ["on", "true", "yes", "1"], true);
 			}
 		}
 
-		$logger = new MainLogger($logsPath . "server" . date("d-y-m") . ".log", new DateTimeZone('UTC'));
+		$logFilePath = null;
+		if($saveLogs){
+			$logsPath = DATA . 'logs' . DIRECTORY_SEPARATOR;
+			if (!is_dir($logsPath)) {
+				if (!mkdir($logsPath)) {
+					critical_error("an error occurred when creating the logs directory");
+					exit(1);
+				}
+			}
+			$logFilePath = $logsPath . "server" . date("d-y-m") . ".log";
+		}
+
+		$logger = new MainLogger($logFilePath, new DateTimeZone('UTC'));
 		GlobalLogger::set($logger);
 
 		foreach($tzError as $e){
