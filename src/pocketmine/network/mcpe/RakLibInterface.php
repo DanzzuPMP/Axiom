@@ -112,9 +112,7 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 		});
 		$this->rakLib->start(NativeThread::INHERIT_CONSTANTS); 
 		$this->server->getLogger()->info("§a[RakLib]§r RakNet interface running on UDP {$this->rakNetPort} (0.15.10 - 1.21.x)");
-		if(\pocketmine\network\NetworkDebugger::isEnabled()){
-			$this->interface->sendOption("networkDebug", "1");
-		}
+		$this->interface->sendOption("networkDebug", \pocketmine\network\NetworkDebugger::isEnabled() ? "1" : "0");
 	}
 
 	public function setNetwork(Network $network){

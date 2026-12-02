@@ -64,9 +64,9 @@ final class FallbackNetherNetNegotiator implements Negotiator{
 	public function beginNegotiation(string $offerSdp, string $networkId, CandidateMode $candidateMode = CandidateMode::BUNDLED, ?string $peerAddress = null) : Negotiation{
 		$ip = $peerAddress ?? "unknown";
 		$this->server->getLogger()->warning("§e[NetherNet] Client ($ip) attempted to join via Bedrock 1.26.x (NetherNet), but ext-webrtc is not loaded!§r");
-		$this->server->getLogger()->warning("§e[NetherNet] To enable Bedrock 1.26.x WebRTC gameplay, please start the server using bin/php7/bin/php from pack.zip.§r");
+		$this->server->getLogger()->warning("§e[NetherNet] To enable Bedrock 1.26.x WebRTC gameplay, run with an Axiom PHP binary (bin/php7/bin/php) that includes ext-webrtc.§r");
 		NetworkDebugger::log("NETHERNET-REJECT", "Client from $ip attempted to connect, but ext-webrtc is not loaded.");
-		throw new NegotiationException(ErrorCode::SESSION_NOT_FOUND, "WebRTC extension (ext-webrtc) not loaded on server. Please run with bin/php7/bin/php from pack.zip.");
+		throw new NegotiationException("WebRTC extension (ext-webrtc) not loaded on server.", ErrorCode::FAILED_TO_CREATE_PEER_CONNECTION);
 	}
 
 	public function tick(float $now) : void{}
@@ -281,7 +281,7 @@ class NetherNetInterface implements AdvancedSourceInterface, ServerEventListener
 
 	private function startFallbackSignaling(string $bindIp, int $port, InternetAddress $signalingAddress) : void{
 		$this->server->getLogger()->notice("§6[NetherNet] ext-webrtc not loaded; started HTTP Signaling & MOTD listener on {$bindIp}:{$port}§r");
-		$this->server->getLogger()->notice("§6[NetherNet] Bedrock 1.26.x MOTD will display properly. (To enable 1.26.x gameplay, run with bin/php7/bin/php from pack.zip)§r");
+		$this->server->getLogger()->notice("§6[NetherNet] Bedrock 1.26.x MOTD will display, but gameplay requires an Axiom PHP binary (bin/php7/bin/php) with ext-webrtc enabled.§r");
 		NetworkDebugger::log("NETHERNET-START", "HTTP Signaling (MOTD mode) started on {$bindIp}:{$port}");
 
 		$this->httpSignaling = new HttpSignaling(

@@ -102,7 +102,7 @@ class SessionManager{
 	protected $ipSec = [];
 
 	public $portChecking = false;
-	public $networkDebug = true;
+	public $networkDebug = false;
 
 	/** @var int */
 	protected $startTimeMS;

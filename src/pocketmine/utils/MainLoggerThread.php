@@ -37,7 +37,6 @@ final class MainLoggerThread extends Thread{
 		$this->buffer = new ThreadSafeArray();
 		$this->rawLogFile = $rawLogFile ?? (dirname($this->logFile) . DIRECTORY_SEPARATOR . pathinfo($this->logFile, PATHINFO_FILENAME) . "_raw.log");
 		touch($this->logFile);
-		touch($this->rawLogFile);
 	}
 
 	public function write(string $line, bool $isImportant = true) : void{
@@ -68,13 +67,26 @@ final class MainLoggerThread extends Thread{
 		$this->join();
 	}
 
-	private function writeLogStream($logResource, $rawLogResource) : void{
+	private function writeLogStream($logResource, &$rawLogResource) : void{
 		while(($chunk = $this->buffer->shift()) !== null){
 			$type = $chunk[0] ?? 'F';
 			$line = substr($chunk, 1);
-			fwrite($rawLogResource, $line);
 			if($type === 'F'){
 				fwrite($logResource, $line);
+				if($rawLogResource !== null){
+					fwrite($rawLogResource, $line);
+				}
+			}else{
+				// Lazily open _raw.log only when filtered/raw debug lines actually exist
+				if($rawLogResource === null){
+					$opened = @fopen($this->rawLogFile, "ab");
+					if(is_resource($opened)){
+						$rawLogResource = $opened;
+					}
+				}
+				if($rawLogResource !== null){
+					fwrite($rawLogResource, $line);
+				}
 			}
 		}
 
@@ -91,11 +103,7 @@ final class MainLoggerThread extends Thread{
 		if(!is_resource($logResource)){
 			throw new RuntimeException("Couldn't open log file: " . $this->logFile);
 		}
-		$rawLogResource = fopen($this->rawLogFile, "ab");
-		if(!is_resource($rawLogResource)){
-			fclose($logResource);
-			throw new RuntimeException("Couldn't open raw log file: " . $this->rawLogFile);
-		}
+		$rawLogResource = null;
 
 		while(!$this->shutdown){
 			$this->writeLogStream($logResource, $rawLogResource);
@@ -109,7 +117,9 @@ final class MainLoggerThread extends Thread{
 		$this->writeLogStream($logResource, $rawLogResource);
 
 		fclose($logResource);
-		fclose($rawLogResource);
+		if(is_resource($rawLogResource)){
+			fclose($rawLogResource);
+		}
 	}
 }
 
