@@ -13,6 +13,13 @@ use pocketmine\network\mcpe\protocol\ProtocolInfo;
 
 abstract class ProtocolConvertor{
 	public final static function convertProtocol(int $playerProtocol) : int{
+		// Forward-compatible mapping for Bedrock 26.x+ (2220..2225+ including 26.66.1 and future/derivative protocols)
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_2220){
+			return ProtocolInfo::PROTOCOL_2225;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_824){
+			return ProtocolInfo::PROTOCOL_824;
+		}
 		switch($playerProtocol){
 			case ProtocolInfo::PROTOCOL_2225:
 				return ProtocolInfo::PROTOCOL_2225;
@@ -270,6 +277,12 @@ abstract class ProtocolConvertor{
 	}
 
 	public static function convertChunkProtocol(int $playerProtocol) : int{
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_2220){
+			return ProtocolInfo::PROTOCOL_2225;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_824){
+			return ProtocolInfo::PROTOCOL_824;
+		}
 		switch($playerProtocol){
 			case ProtocolInfo::PROTOCOL_2225:
 				return ProtocolInfo::PROTOCOL_2225;
@@ -439,6 +452,12 @@ abstract class ProtocolConvertor{
 	}
 
 	public static function convertCraftingProtocol(int $playerProtocol) : int{
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_2220){
+			return ProtocolInfo::PROTOCOL_2225;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_824){
+			return ProtocolInfo::PROTOCOL_824;
+		}
 		switch($playerProtocol){
 			case ProtocolInfo::PROTOCOL_2225:
 				return ProtocolInfo::PROTOCOL_2225;

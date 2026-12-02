@@ -309,7 +309,7 @@ class NetherNetInterface implements AdvancedSourceInterface, ServerEventListener
 		return new ServerInfo(
 			serverName: $this->server->getMotd(),
 			protocol: ProtocolInfo::PROTOCOL_2225,
-			gameVersion: "1.26.60",
+			gameVersion: ProtocolInfo::MINECRAFT_VERSION_NETWORK,
 			levelName: $this->server->getName(),
 			gameType: GameType::SURVIVAL,
 			playerCount: $info->getPlayerCount(),

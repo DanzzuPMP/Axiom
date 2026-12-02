@@ -2269,13 +2269,15 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	        return false;
 	    }
 
-		$this->protocol = $packet->getProtocolVersion();
+		$rawProtocol = $packet->getProtocolVersion();
+		$this->originalProtocol = $rawProtocol;
+		$this->protocol = ProtocolConvertor::convertProtocol($rawProtocol);
 		if(\pocketmine\network\NetworkDebugger::isEnabled()){
-			\pocketmine\network\NetworkDebugger::log("MCPE-SETTINGS", "Client " . $this->getName() . " (" . $this->ip . ":" . $this->port . ") requested network settings with protocol " . $this->protocol);
+			\pocketmine\network\NetworkDebugger::log("MCPE-SETTINGS", "Client " . $this->getName() . " (" . $this->ip . ":" . $this->port . ") requested network settings with protocol " . $rawProtocol . " (mapped " . $this->protocol . ")");
 		}
-		if(!in_array($this->protocol, ProtocolInfo::ACCEPTED_PROTOCOLS)){
+		if(!ProtocolInfo::isAcceptedProtocol($rawProtocol)){
 	    	$packet = new PlayStatusPacket();
-	    	$packet->status = ($this->protocol < ProtocolInfo::CURRENT_PROTOCOL ? PlayStatusPacket::LOGIN_FAILED_CLIENT : PlayStatusPacket::LOGIN_FAILED_SERVER);
+	    	$packet->status = ($rawProtocol < ProtocolInfo::CURRENT_PROTOCOL ? PlayStatusPacket::LOGIN_FAILED_CLIENT : PlayStatusPacket::LOGIN_FAILED_SERVER);
 	    	$packet->setProtocol($this->protocol);
 
 	    	$pk = new BatchPacket();
@@ -2285,7 +2287,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	    	$this->sendDataPacket($pk, false, true);
 
 			
-			$this->close("", $this->server->getLanguage()->translateString("pocketmine.disconnect.incompatibleProtocol", [$this->protocol ?? "unknown"]), false);
+			$this->close("", $this->server->getLanguage()->translateString("pocketmine.disconnect.incompatibleProtocol", [$rawProtocol ?? "unknown"]), false);
 
 			return true;
 		}
@@ -2777,7 +2779,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				
 				
 				$pk->mustAccept = false;
-				$pk->baseGameVersion = $this->vanillaVersion ?? ProtocolInfo::MINECRAFT_VERSION_NETWORK;
+				$pk->baseGameVersion = $this->vanillaVersion !== "" ? $this->vanillaVersion : ProtocolInfo::MINECRAFT_VERSION_NETWORK;
 				$pk->experiments = new Experiments([], false);
 				$pk->useVanillaEditorPacks = false;
 				$this->dataPacket($pk);
@@ -2861,7 +2863,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$pk->blockPaletteChecksum = 0; 
 		$pk->worldTemplateId = UUID::fromBinary(str_repeat("\x00", 16), 0);
 		$pk->networkPermissions = new NetworkPermissions(disableClientSounds: true);
-		$pk->vanillaVersion = $this->vanillaVersion;
+		$pk->vanillaVersion = $this->vanillaVersion !== "" ? $this->vanillaVersion : ProtocolInfo::MINECRAFT_VERSION_NETWORK;
 		$this->dataPacket($pk);
 
 		if($this->getProtocol() < ProtocolInfo::PROTOCOL_110){

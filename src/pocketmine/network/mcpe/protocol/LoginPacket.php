@@ -62,7 +62,7 @@ class LoginPacket extends DataPacket{
         }
 		$this->protocol = $this->getInt();
 
-        if (!in_array($this->protocol, ProtocolInfo::ACCEPTED_PROTOCOLS)) {
+        if (!ProtocolInfo::isAcceptedProtocol($this->protocol)) {
             $this->isValidProtocol = false;
 
             return;

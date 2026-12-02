@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\network\mcpe\protocol;
 
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketMagicNumbers;
+use function in_array;
 
 final class ProtocolInfo implements PacketMagicNumbers{
 
@@ -165,9 +166,16 @@ final class ProtocolInfo implements PacketMagicNumbers{
 		ProtocolInfo::PROTOCOL_800,
         ProtocolInfo::PROTOCOL_818,
         ProtocolInfo::PROTOCOL_824,
+        2220, 2221, 2222, 2223, 2224,
         ProtocolInfo::PROTOCOL_2225,
-        2220, 2221, 2222, 2223, 2224, 2226, 2227, 2228, 2229, 2230,
+        2226, 2227, 2228, 2229, 2230, 2231, 2232, 2233, 2234, 2235,
 	];
+
+	public static function isAcceptedProtocol(int $protocol) : bool{
+		return $protocol >= self::PROTOCOL_2220
+			|| ($protocol >= self::PROTOCOL_824 && $protocol < 1000)
+			|| in_array($protocol, self::ACCEPTED_PROTOCOLS, true);
+	}
 
     public const PROTOCOL_81 = 81; 
     public const PROTOCOL_82 = 82; 
@@ -338,9 +346,10 @@ final class ProtocolInfo implements PacketMagicNumbers{
 	public const PROTOCOL_800 = 800; 
     public const PROTOCOL_818 = 818; 
     public const PROTOCOL_824 = 824; 
+    public const PROTOCOL_2220 = 2220;
     public const PROTOCOL_2225 = 2225; 
-	public const MINECRAFT_VERSION = '0.15.0 - 1.26.60';
-	public const MINECRAFT_VERSION_NETWORK = '1.26.60';
+	public const MINECRAFT_VERSION = '0.15.0 - 1.26.66.1+';
+	public const MINECRAFT_VERSION_NETWORK = '1.26.66.1';
 
 }
 

@@ -2,6 +2,29 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.1-1
+
+Bedrock Edition `26.66.1` (`1.26.66.1`) & forward/derivative protocol compatibility update ensuring hotfixes, minor revisions, and future Bedrock protocol versions connect cleanly without protocol downgrade or rejection.
+
+### Added
+
+- Added `ProtocolInfo::isAcceptedProtocol()` accepting Bedrock `26.60–26.66.1+` (`2220..2235+` and all future `>= 2220` revisions) as well as intermediate `1.21.120+` (`824..999`) derivative protocols.
+- Updated advertised Bedrock network version (`ProtocolInfo::MINECRAFT_VERSION_NETWORK = "1.26.66.1"`, `MINECRAFT_VERSION = "0.15.0 - 1.26.66.1+"`), `NetherNetInterface::getServerInfo()`, and `/version` protocol display (`Bedrock v81 - v2225+`).
+
+### Fixed
+
+- Fixed `ProtocolConvertor::convertProtocol()`, `convertChunkProtocol()`, and `convertCraftingProtocol()` falling back to legacy `PROTOCOL_81` (`0.15.0`) for `2220..2224`, `2226+`, and `825+` derivative/future clients; they now map cleanly to `PROTOCOL_2225` and `PROTOCOL_824` respectively.
+- Updated `Player::handleRequestNetworkSettings()` and `LoginPacket::decodePayload()` to validate via `ProtocolInfo::isAcceptedProtocol()` and normalize `$this->protocol` early while preserving `$this->originalProtocol`, plus safe `MINECRAFT_VERSION_NETWORK` fallbacks when `vanillaVersion` is empty.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4, 26.1 - 26.3 | Protocol & PHAR boot checks verified (`AV1.2.1-1`) |
+| Bedrock | 0.15.10 | Supported (`Y < 128` worldgen & classic parity) |
+| Bedrock | 0.16.x - 1.21.x+ | Supported (including `824..999` derivatives) |
+| Bedrock | 1.26.60 - 1.26.66.1+ | Supported (NetherNet WebRTC via `Axiom.zip` `bin/`, including `2220..2224` & `2226+` future/derivative protocols) |
+
 ## AV1.2.1
 
 Major Overworld worldgen, cross-chunk consistency, and `0.15.10`-compatible structures release eliminating chunk-border cutoffs, expanding connected continental landmasses, refining close-up mountain geometry across all quadrants, adding snowy Ice Plains foliage/features, and introducing classic overworld & underground structures with loot hydration.
