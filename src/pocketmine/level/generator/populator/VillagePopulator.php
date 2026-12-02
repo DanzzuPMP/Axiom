@@ -13,6 +13,7 @@ use pocketmine\block\Block;
 use pocketmine\block\BlockFactory;
 use pocketmine\level\biome\Biome;
 use pocketmine\level\ChunkManager;
+use pocketmine\level\generator\normal\Normal;
 use pocketmine\nbt\BigEndianNBTStream;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\utils\Random;
@@ -47,6 +48,25 @@ class VillagePopulator extends Populator{
 
 	/** @var ChunkManager */
 	private $level;
+
+	private ?Normal $generator;
+
+	public function __construct(?Normal $generator = null){
+		$this->generator = $generator;
+	}
+
+	private function resolveGenerator(int $seed) : ?Normal{
+		return $this->generator ?? Normal::forSeed($seed);
+	}
+
+	public static function hasVillageInRegion(int $chunkX, int $chunkZ, int $seed) : bool{
+		$rx = self::floorDiv($chunkX, self::REGION_CHUNKS);
+		$rz = self::floorDiv($chunkZ, self::REGION_CHUNKS);
+		$h = self::regionHash($rx, $rz, $seed);
+		$centerChunkX = $rx * self::REGION_CHUNKS + 6 + (abs($h) % (self::REGION_CHUNKS - 12));
+		$centerChunkZ = $rz * self::REGION_CHUNKS + 6 + (abs($h >> 9) % (self::REGION_CHUNKS - 12));
+		return abs($chunkX - $centerChunkX) <= 3 and abs($chunkZ - $centerChunkZ) <= 3;
+	}
 
 	private function setBlock(int $x, int $y, int $z, int $id, int $data = 0) : void{
 		$this->level->setBlockIdAt($x, $y, $z, $id);
@@ -392,34 +412,41 @@ class VillagePopulator extends Populator{
 			return;
 		}
 
-		$wellChunk = $level->getChunk($centerChunkX, $centerChunkZ);
-		if($wellChunk === null){
-			return;
+		$wellWorldX = ($centerChunkX << 4) + 5;
+		$wellWorldZ = ($centerChunkZ << 4) + 5;
+
+		// Deterministic biome & terrain check so dx=+-2 chunks compute the exact same plan as center chunk
+		$gen = $this->resolveGenerator($seed);
+		if($gen !== null){
+			[, $centerBiome] = $gen->sampleSurfaceInfo($wellWorldX + 3, $wellWorldZ + 3);
+		}else{
+			$wellChunk = $level->getChunk($centerChunkX, $centerChunkZ);
+			if($wellChunk === null){
+				return;
+			}
+			$centerBiome = $wellChunk->getBiomeId(7, 7);
 		}
-		$centerBiome = $wellChunk->getBiomeId(7, 7);
 		if(
 			$centerBiome !== Biome::PLAINS and
 			$centerBiome !== Biome::DESERT and
 			$centerBiome !== Biome::BIRCH_FOREST and
-			$centerBiome !== Biome::TAIGA
+			$centerBiome !== Biome::TAIGA and
+			$centerBiome !== Biome::ICE_PLAINS
 		){
 			return;
 		}
 
 		$isDesert = $centerBiome === Biome::DESERT;
-		$woodVariant = $centerBiome === Biome::TAIGA ? 1 : ($centerBiome === Biome::BIRCH_FOREST ? 2 : 0);
-
-		$wellWorldX = ($centerChunkX << 4) + 5;
-		$wellWorldZ = ($centerChunkZ << 4) + 5;
+		$isSnowy = $centerBiome === Biome::ICE_PLAINS;
+		$woodVariant = ($centerBiome === Biome::TAIGA or $isSnowy) ? 1 : ($centerBiome === Biome::BIRCH_FOREST ? 2 : 0);
 
 		// Central plaza check: skip entire village if well area itself sits in water or on a slope
-		$wellStats = $this->measureFootprint($wellWorldX, $wellWorldZ, 6, 6);
+		$wellStats = $this->measureFootprint($wellWorldX, $wellWorldZ, 6, 6, $gen);
 		if($wellStats === null or $wellStats[2] > 1){
 			return;
 		}
 		$wellGroundY = $wellStats[0];
 
-		// Only the center chunk places the well itself + initiates the organic village plan across nearby chunks
 		$chunkMinX = $chunkX << 4;
 		$chunkMaxX = $chunkMinX + 15;
 		$chunkMinZ = $chunkZ << 4;
@@ -428,25 +455,25 @@ class VillagePopulator extends Populator{
 		if($this->overlapsChunk($wellWorldX, $wellWorldZ, 6, 6, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ)){
 			$this->placeStructureClipped(
 				"well", $wellWorldX, $wellGroundY, $wellWorldZ, 0,
-				$isDesert, $woodVariant, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ
+				$isDesert, $isSnowy, $woodVariant, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ
 			);
 			$this->placePlazaApron($wellWorldX + 3, $wellWorldZ + 3, $wellGroundY, $isDesert, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ);
 		}
 
-		// Deterministic spacious radial layout of 5 plots around the well plaza (distances 15..30 blocks)
+		// Deterministic spacious radial layout of 5-6 plots around the well plaza (distances 15..29 blocks)
 		$vr = new Random($h ^ 0x55AA33CC);
 		$pool = [
 			"tier 1 house", "tier 2 house", "tier 3 house", "tier 4 house", "tier 5 house",
 			"blacksmith", "butcher shop", "church", "library", "tier 1 farm", "tier 2 farm"
 		];
 
-		$plotCount = 5 + $vr->nextBoundedInt(2); // 5-6 spaced plots
+		$plotCount = 5 + $vr->nextBoundedInt(2);
 		$baseAngle = ($vr->nextFloat()) * 6.283185;
 		$placedCenters = [];
 
 		for($i = 0; $i < $plotCount; ++$i){
 			$angle = $baseAngle + ($i * (6.283185 / $plotCount)) + ($vr->nextFloat() - 0.5) * 0.45;
-			$dist = 16.0 + $vr->nextFloat() * 13.0;
+			$dist = 15.5 + $vr->nextFloat() * 12.5;
 
 			$structName = $i === 0 ? "tier 1 house" : $pool[$vr->nextBoundedInt(count($pool))];
 			if(!isset(self::$structures[$structName])){
@@ -481,9 +508,8 @@ class VillagePopulator extends Populator{
 				continue;
 			}
 
-			$stats = $this->measureFootprint($ox, $oz, $rotW, $rotD);
+			$stats = $this->measureFootprint($ox, $oz, $rotW, $rotD, $gen);
 			if($stats === null or $stats[2] > 2){
-				// Strict slope gate: skip sloped hillside spots rather than digging ugly blocky notches!
 				continue;
 			}
 			$groundY = $stats[0];
@@ -498,7 +524,7 @@ class VillagePopulator extends Populator{
 			if($this->overlapsChunk($ox, $oz, $rotW, $rotD, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ)){
 				$this->placeStructureClipped(
 					$structName, $ox, $groundY, $oz, $rot,
-					$isDesert, $woodVariant, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ
+					$isDesert, $isSnowy, $woodVariant, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ
 				);
 			}
 		}
@@ -521,7 +547,7 @@ class VillagePopulator extends Populator{
 	 *
 	 * @return array{0:int,1:int,2:int}|null
 	 */
-	private function measureFootprint(int $ox, int $oz, int $w, int $d) : ?array{
+	private function measureFootprint(int $ox, int $oz, int $w, int $d, ?Normal $gen = null) : ?array{
 		$minY = 255;
 		$maxY = 0;
 
@@ -529,7 +555,7 @@ class VillagePopulator extends Populator{
 			for($lz = 0; $lz < $d; $lz += max(1, (int) ($d / 3))){
 				$wx = $ox + $lx;
 				$wz = $oz + $lz;
-				$y = $this->getNaturalTerrainY($wx, $wz);
+				$y = $this->sampleFootprintY($wx, $wz, $gen);
 				if($y < 63 or $y > 88){
 					return null;
 				}
@@ -539,7 +565,7 @@ class VillagePopulator extends Populator{
 		}
 		// Always check all 4 exact footprint corners too
 		foreach([[$ox, $oz], [$ox + $w - 1, $oz], [$ox, $oz + $d - 1], [$ox + $w - 1, $oz + $d - 1]] as [$cx, $cz]){
-			$y = $this->getNaturalTerrainY($cx, $cz);
+			$y = $this->sampleFootprintY($cx, $cz, $gen);
 			if($y < 63 or $y > 88){
 				return null;
 			}
@@ -548,6 +574,17 @@ class VillagePopulator extends Populator{
 		}
 
 		return [$minY, $maxY, $maxY - $minY];
+	}
+
+	private function sampleFootprintY(int $wx, int $wz, ?Normal $gen) : int{
+		if($gen !== null){
+			[$sy, $bid] = $gen->sampleSurfaceInfo($wx, $wz);
+			if($sy < 63 or $bid === Biome::OCEAN or $bid === Biome::RIVER){
+				return -1;
+			}
+			return $sy;
+		}
+		return $this->getNaturalTerrainY($wx, $wz);
 	}
 
 	private function getNaturalTerrainY(int $x, int $z) : int{
@@ -580,7 +617,7 @@ class VillagePopulator extends Populator{
 
 	private function placeStructureClipped(
 		string $name, int $ox, int $oy, int $oz, int $rot,
-		bool $isDesert, int $woodVariant,
+		bool $isDesert, bool $isSnowy, int $woodVariant,
 		int $cMinX, int $cMaxX, int $cMinZ, int $cMaxZ
 	) : void{
 		$spec = self::$structures[$name];
@@ -662,6 +699,13 @@ class VillagePopulator extends Populator{
 
 			$finalMeta = self::rotateMeta($meta, $rotKind, $r);
 			$this->setBlock($wx, $wy, $wz, $id, $finalMeta);
+
+			// Add subtle snow dusting on top of snowy village roofs (skip stairs/torches/doors)
+			if($isSnowy and $ly >= $sizeY - 2 and $wy + 1 < 126 and ($id === Block::PLANKS or $id === Block::LOG or $id === Block::COBBLESTONE)){
+				if($this->level->getBlockIdAt($wx, $wy + 1, $wz) === Block::AIR){
+					$this->setBlock($wx, $wy + 1, $wz, Block::SNOW_LAYER, 0);
+				}
+			}
 
 			// Plant mature crops naturally on top of farm plots
 			if($isFarm and $id === Block::FARMLAND and $wy + 1 < 126){

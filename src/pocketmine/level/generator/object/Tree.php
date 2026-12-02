@@ -22,7 +22,14 @@ abstract class Tree{
 		Block::SAPLING => true,
 		Block::LEAVES => true,
 		Block::SNOW_LAYER => true,
-		Block::LEAVES2 => true
+		Block::LEAVES2 => true,
+		Block::TALL_GRASS => true,
+		Block::DANDELION => true,
+		Block::RED_FLOWER => true,
+		Block::DOUBLE_PLANT => true,
+		Block::VINE => true,
+		Block::BROWN_MUSHROOM => true,
+		Block::RED_MUSHROOM => true
 	];
 
 	public $type = 0;

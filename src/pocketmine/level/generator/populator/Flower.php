@@ -11,6 +11,7 @@ namespace pocketmine\level\generator\populator;
 
 use pocketmine\block\BlockIds;
 use pocketmine\block\Flower as FlowerBlock;
+use pocketmine\level\biome\Biome;
 use pocketmine\level\ChunkManager;
 use pocketmine\utils\Random;
 use function count;
@@ -44,6 +45,10 @@ class Flower extends Populator{
 		if($amount <= 0){
 			return;
 		}
+		$chunk = $level->getChunk($chunkX, $chunkZ);
+		if($chunk === null){
+			return;
+		}
 
 		if(count($this->flowerTypes) === 0){
 			$this->addType([BlockIds::DANDELION, 0]);
@@ -54,12 +59,10 @@ class Flower extends Populator{
 		$baseX = $chunkX << 4;
 		$baseZ = $chunkZ << 4;
 
-		// Natural organic flower meadows: cluster blooms by 1-2 dominant species per patch instead of uniform single-flower confetti
 		$clusters = $amount >= 6 ? 2 : 1;
 		$perCluster = (int) (($amount + $clusters - 1) / $clusters);
 
 		for($c = 0; $c < $clusters; ++$c){
-			// Leave occasional open grassy chunks completely flower-free for breathing room
 			if($random->nextBoundedInt(3) === 0){
 				continue;
 			}
@@ -71,6 +74,14 @@ class Flower extends Populator{
 			for($i = 0; $i < $perCluster; ++$i){
 				$x = $cx + $random->nextRange(-3, 3);
 				$z = $cz + $random->nextRange(-3, 3);
+				// Stay strictly inside target chunk to prevent cross-chunk border writes
+				if($x < $baseX or $x > $baseX + 15 or $z < $baseZ or $z > $baseZ + 15){
+					continue;
+				}
+				$colBiome = $chunk->getBiomeId($x & 0x0f, $z & 0x0f);
+				if($colBiome === Biome::DESERT or $colBiome === Biome::ICE_PLAINS or $colBiome === Biome::OCEAN or $colBiome === Biome::RIVER){
+					continue;
+				}
 				$y = $this->getHighestWorkableBlock($x, $z);
 				if($y !== -1 and $this->canFlowerStay($x, $y, $z)){
 					$chosen = $random->nextBoundedInt(4) === 0 ? $secondary : $primary;

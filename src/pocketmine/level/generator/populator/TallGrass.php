@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\level\generator\populator;
 
 use pocketmine\block\Block;
+use pocketmine\level\biome\Biome;
 use pocketmine\level\ChunkManager;
 use pocketmine\utils\Random;
 
@@ -28,10 +29,18 @@ class TallGrass extends Populator{
 
 	public function populate(ChunkManager $level, int $chunkX, int $chunkZ, Random $random){
 		$this->level = $level;
+		$chunk = $level->getChunk($chunkX, $chunkZ);
+		if($chunk === null){
+			return;
+		}
 		$amount = $random->nextRange(0, $this->randomAmount) + $this->baseAmount;
 		for($i = 0; $i < $amount; ++$i){
 			$x = $random->nextRange($chunkX * 16, $chunkX * 16 + 15);
 			$z = $random->nextRange($chunkZ * 16, $chunkZ * 16 + 15);
+			$colBiome = $chunk->getBiomeId($x & 0x0f, $z & 0x0f);
+			if($colBiome === Biome::DESERT or $colBiome === Biome::ICE_PLAINS or $colBiome === Biome::OCEAN){
+				continue;
+			}
 			$y = $this->getHighestWorkableBlock($x, $z);
 
 			if($y !== -1 and $this->canTallGrassStay($x, $y, $z)){

@@ -80,9 +80,9 @@ class Simplex extends Perlin{
 
 		
 		$s = ($x + $y + $z) * self::$F3; 
-		$i = (int) ($x + $s);
-		$j = (int) ($y + $s);
-		$k = (int) ($z + $s);
+		$i = self::floor($x + $s);
+		$j = self::floor($y + $s);
+		$k = self::floor($z + $s);
 		$t = ($i + $j + $k) * self::$G3;
 		
 		$x0 = $x - ($i - $t); 
@@ -203,8 +203,8 @@ class Simplex extends Perlin{
 
 		
 		$s = ($x + $y) * self::$F2; 
-		$i = (int) ($x + $s);
-		$j = (int) ($y + $s);
+		$i = self::floor($x + $s);
+		$j = self::floor($y + $s);
 		$t = ($i + $j) * self::$G2;
 		
 		$x0 = $x - ($i - $t); 

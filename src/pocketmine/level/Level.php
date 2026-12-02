@@ -46,6 +46,7 @@ use pocketmine\level\generator\GeneratorManager;
 use pocketmine\level\generator\GeneratorRegisterTask;
 use pocketmine\level\generator\GeneratorUnregisterTask;
 use pocketmine\level\generator\PopulationTask;
+use pocketmine\level\generator\populator\StructureLootHelper;
 use pocketmine\level\light\BlockLightUpdate;
 use pocketmine\level\light\LightPopulationTask;
 use pocketmine\level\light\SkyLightUpdate;
@@ -2011,6 +2012,7 @@ class Level implements ChunkManager, Metadatable{
 				$oldChunk = $this->getChunk($x, $z, false);
 				$this->setChunk($x, $z, $chunk, false);
 				if(($oldChunk === null or !$oldChunk->isPopulated()) and $chunk->isPopulated()){
+					StructureLootHelper::hydrateChunk($this, $chunk);
 					(new ChunkPopulateEvent($this, $chunk))->call();
 
 					foreach($this->getChunkLoaders($x, $z) as $loader){

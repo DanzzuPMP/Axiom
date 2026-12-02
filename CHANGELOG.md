@@ -2,6 +2,38 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.1
+
+Major Overworld worldgen, cross-chunk consistency, and `0.15.10`-compatible structures release eliminating chunk-border cutoffs, expanding connected continental landmasses, refining close-up mountain geometry across all quadrants, adding snowy Ice Plains foliage/features, and introducing classic overworld & underground structures with loot hydration.
+
+### Added
+
+- `StructurePopulator` & `StructureLootHelper` placing deterministic, chunk-clipped `0.15.10`-safe structures with hydrated loot chests and mob spawners: Desert Temples (with TNT-trapped treasure vault), Desert Wells & Palm Oases, Swamp Witch Huts, Snowy Igloo Cabins, Overgrown Stone Watchtower Ruins & Traveler Camps, and Underground Monster Dungeons.
+- `ClippedChunkManager` ensuring trees, ore veins, surface details, structures, and villages only commit blocks within their target chunk (`0..15, 0..15`), preventing cross-chunk canopy/wall clipping and chunk-load-order mismatches.
+- Snowy spruce trees (`IcePlainsBiome` + `trySnowySpruce()`), frost shrubs, packed-ice spire clusters, snowy boulders, Snowy Village variants, swamp giant mushrooms, and desert sandstone outcrops.
+
+### Changed
+
+- Broadened continental landmass generation in `Normal` (`1 / 1900` scale + coastal shaping) so continents connect organically (~73–79% land) instead of breaking into scattered island archipelagos.
+- Rebalanced mountain shaping across all quadrants with `noiseCrag` rocky spurs, geological terrace benches, layered `STONE`/`ANDESITE` cliff strata, and an uncompressed ridge range up to `Y = 104` (`MOUNTAIN_SOFT_CEILING = 115.5`, keeping `0` blocks `>= 126`).
+- Upgraded `Normal::populateChunk()`, `Tree`, `Flower`, `TallGrass`, and `VanillaDetailPopulator` to evaluate per-column biome IDs and support all dominant biomes per chunk so flora never bleeds across biome borders.
+
+### Fixed
+
+- Fixed negative-coordinate `(int)` truncation discontinuities in `Simplex` and `Perlin` noise (`Noise::floor()`).
+- Fixed `Cave` populator using per-chunk RNG seeds and aborting `overLap = 8` branches on unloaded neighbor chunks.
+- Fixed `VillagePopulator` cutting buildings/paths at `dx=±2` chunk borders by resolving terrain height & biome deterministically via `Normal::sampleSurfaceInfo()`.
+- Removed random plains dandelions/poppies from `IcePlainsBiome` and oak trees from high cold `MountainsBiome` slopes.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4, 26.1 - 26.3 | Multi-seed worldgen & chunk-order independence audit (`0` illegal `0.15.10` blocks, `0` blocks `>= 126`), `JavaChunkEncoder` (`769`/`777`), and live `PocketMine-MP.phar` boot verified (`AV1.2.1`) |
+| Bedrock | 0.15.10 | Supported (100% `0.15.10` block/loot compliance and `Y < 128` buildable summits) |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+| Bedrock | 1.26.60 - 1.26.62 | Supported with included `bin/` (`ext-webrtc`) inside `Axiom.zip` |
+
 ## AV1.2.0-1
 
 Full bundle packaging & hosting ergonomics release shipping **`Axiom.zip`** (official PHP 8.3 `bin/` with built-in `ext-webrtc` + `PocketMine-MP.phar`) alongside standalone `PocketMine-MP.phar`, plus `server.properties` log visibility control and NetherNet/RakLib/Entity hardening.

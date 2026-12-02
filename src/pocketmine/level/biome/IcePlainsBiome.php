@@ -9,17 +9,25 @@ declare(strict_types=1);
 
 namespace pocketmine\level\biome;
 
-use pocketmine\level\generator\populator\TallGrass;
+use pocketmine\block\Sapling;
+use pocketmine\level\generator\populator\Flower;
+use pocketmine\level\generator\populator\Tree;
 
 class IcePlainsBiome extends SnowyBiome{
 
 	public function __construct(){
 		parent::__construct();
 
-		$tallGrass = new TallGrass();
-		$tallGrass->setBaseAmount(5);
+		$trees = new Tree(Sapling::SPRUCE);
+		$trees->setBaseAmount(0);
+		$trees->setRandomAmount(2);
+		$this->addPopulator($trees);
 
-		$this->addPopulator($tallGrass);
+		// Register empty Flower populator so Biome::register() does not inject plains flowers on snow
+		$noFlowers = new Flower();
+		$noFlowers->setBaseAmount(0);
+		$noFlowers->setRandomAmount(0);
+		$this->addPopulator($noFlowers);
 
 		$this->setElevation(63, 74);
 

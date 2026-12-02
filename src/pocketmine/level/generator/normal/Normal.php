@@ -27,14 +27,18 @@ use pocketmine\level\generator\object\OreType;
 use pocketmine\level\generator\populator\Cave;
 use pocketmine\level\generator\populator\Ore;
 use pocketmine\level\generator\populator\Populator;
+use pocketmine\level\generator\populator\StructurePopulator;
 use pocketmine\level\generator\populator\VanillaDetailPopulator;
 use pocketmine\level\generator\populator\VillagePopulator;
 use pocketmine\math\Vector3;
 use pocketmine\utils\Random;
 use function abs;
+use function arsort;
 use function cos;
+use function floor;
 use function max;
 use function min;
+use function pow;
 use function round;
 use function sin;
 use function sqrt;
@@ -42,10 +46,13 @@ use function tanh;
 
 class Normal extends Generator{
 
-	/** Soft plateau threshold where mountain slopes begin smoothly compressing */
-	private const MOUNTAIN_SOFT_START = 100.0;
+	/** Soft plateau threshold where only rare extreme summit tips gently taper */
+	private const MOUNTAIN_SOFT_START = 104.0;
 	/** Hard upper asymptotic ceiling so peaks always stay buildable well below 128 in 0.15.10 */
-	private const MOUNTAIN_SOFT_CEILING = 114.5;
+	private const MOUNTAIN_SOFT_CEILING = 115.5;
+
+	/** @var array<int, self> Thread-local lookup by world seed for deterministic cross-chunk populators */
+	private static array $instancesBySeed = [];
 
 	/** @var Populator[] */
 	private $populators = [];
@@ -58,9 +65,13 @@ class Normal extends Generator{
 	/** @var Simplex */
 	private $noiseContinent;
 	/** @var Simplex */
+	private $noiseCoast;
+	/** @var Simplex */
 	private $noiseErosion;
 	/** @var Simplex */
 	private $noiseRidge;
+	/** @var Simplex */
+	private $noiseCrag;
 	/** @var Simplex */
 	private $noiseRiver;
 	/** @var Simplex */
@@ -82,6 +93,10 @@ class Normal extends Generator{
 
 	}
 
+	public static function forSeed(int $seed) : ?self{
+		return self::$instancesBySeed[$seed] ?? null;
+	}
+
 	public function getName() : string{
 		return "normal";
 	}
@@ -94,25 +109,28 @@ class Normal extends Generator{
 		parent::init($level, $random);
 
 		$seed = $random->getSeed();
+		self::$instancesBySeed[$seed] = $this;
 
 		// Large-scale domain warp for smooth, sweeping climate & geological borders
-		$this->noiseWarpX = new Simplex(new Random($seed ^ 0x1A2B3C4D), 2, 0.45, 1 / 240);
-		$this->noiseWarpZ = new Simplex(new Random($seed ^ 0x4D3C2B1A), 2, 0.45, 1 / 240);
+		$this->noiseWarpX = new Simplex(new Random($seed ^ 0x1A2B3C4D), 2, 0.45, 1 / 280);
+		$this->noiseWarpZ = new Simplex(new Random($seed ^ 0x4D3C2B1A), 2, 0.45, 1 / 280);
 
-		// Macro landforms: expansive continents, coastal shelves, oceans
-		$this->noiseContinent = new Simplex(new Random($seed ^ 0x1F2E3D4C), 4, 0.48, 1 / 880);
-		$this->noiseErosion   = new Simplex(new Random($seed ^ 0x5A6B7C8D), 4, 0.46, 1 / 380);
-		$this->noiseUplift    = new Simplex(new Random($seed ^ 0x2B4C6D8E), 2, 0.45, 1 / 840);
-		$this->noiseRidge     = new Simplex(new Random($seed ^ 0x9E8D7C6B), 4, 0.48, 1 / 210);
-		$this->noiseRiver     = new Simplex(new Random($seed ^ 0x3C4D5E6F), 3, 0.45, 1 / 560);
+		// Macro landforms: broad connected continents with sweeping bays & coastal variety
+		$this->noiseContinent = new Simplex(new Random($seed ^ 0x1F2E3D4C), 4, 0.48, 1 / 1900);
+		$this->noiseCoast     = new Simplex(new Random($seed ^ 0x6E5D4C3B), 3, 0.46, 1 / 540);
+		$this->noiseErosion   = new Simplex(new Random($seed ^ 0x5A6B7C8D), 4, 0.46, 1 / 620);
+		$this->noiseUplift    = new Simplex(new Random($seed ^ 0x2B4C6D8E), 3, 0.46, 1 / 680);
+		$this->noiseRidge     = new Simplex(new Random($seed ^ 0x9E8D7C6B), 4, 0.50, 1 / 290);
+		$this->noiseCrag      = new Simplex(new Random($seed ^ 0x7C6B5A49), 3, 0.48, 1 / 95);
+		$this->noiseRiver     = new Simplex(new Random($seed ^ 0x3C4D5E6F), 3, 0.45, 1 / 640);
 
-		// Macro climate: cohesive warm/temperate/cold & dry/wet zones (zero small speckles)
-		$this->noiseTemperature = new Simplex(new Random($seed ^ 0x71625344), 3, 0.45, 1 / 1220);
-		$this->noiseRainfall    = new Simplex(new Random($seed ^ 0x44352617), 3, 0.45, 1 / 1140);
+		// Macro climate: large, well-separated temperature & moisture regions
+		$this->noiseTemperature = new Simplex(new Random($seed ^ 0x71625344), 3, 0.45, 1 / 1450);
+		$this->noiseRainfall    = new Simplex(new Random($seed ^ 0x44352617), 3, 0.45, 1 / 1350);
 
-		// Coherent local micro variation & surface floor patches (never overrides biome type!)
-		$this->noiseDetail = new Simplex(new Random($seed ^ 0x13572468), 3, 0.45, 1 / 78);
-		$this->noiseFloor  = new Simplex(new Random($seed ^ 0x86427531), 2, 0.45, 1 / 40);
+		// Coherent local micro variation & surface floor patches (never fragments biomes)
+		$this->noiseDetail = new Simplex(new Random($seed ^ 0x13572468), 3, 0.45, 1 / 82);
+		$this->noiseFloor  = new Simplex(new Random($seed ^ 0x86427531), 2, 0.45, 1 / 42);
 
 		$ores = new Ore();
 		$ores->setOreTypes([
@@ -136,7 +154,10 @@ class Normal extends Generator{
 		$detail = new VanillaDetailPopulator();
 		$this->populators[] = $detail;
 
-		$village = new VillagePopulator();
+		$structures = new StructurePopulator($this);
+		$this->populators[] = $structures;
+
+		$village = new VillagePopulator($this);
 		$this->populators[] = $village;
 	}
 
@@ -158,130 +179,160 @@ class Normal extends Generator{
 			return $h;
 		}
 		$span = $ceiling - $start;
-		return $start + $span * tanh(($h - $start) / ($span * 1.45));
+		return $start + $span * tanh(($h - $start) / ($span * 1.35));
 	}
 
 	/**
-	 * Evaluate continuous TerraForged-inspired column properties at world coordinates.
+	 * Public deterministic terrain query used by cross-chunk structure & village populators.
+	 *
+	 * @return array{0:int,1:int} [surfaceY, biomeId]
+	 */
+	public function sampleSurfaceInfo(int $wx, int $wz) : array{
+		$col = $this->sampleColumn($wx, $wz);
+		return [(int) round($col[0]), $col[1]];
+	}
+
+	/**
+	 * Evaluate continuous TerraForged/Larion-inspired column properties at world coordinates.
 	 *
 	 * @return array{0:float,1:int,2:float,3:float,4:float,5:float,6:float,7:float}
-	 *         [height, biomeId, detail, floorPatch, riverMask, temp, rain, duneMask]
+	 *         [height, biomeId, detail, floorPatch, channelMask, temp, rain, desertWeight]
 	 */
 	private function sampleColumn(int $wx, int $wz) : array{
-		// Domain-warp coordinates for natural, sweeping borders instead of grid artifacts
-		$warpX = $this->noiseWarpX->noise2D($wx, $wz, true) * 22.0;
-		$warpZ = $this->noiseWarpZ->noise2D($wx, $wz, true) * 22.0;
+		// Domain-warp coordinates for sweeping organic coastlines & biome curves
+		$warpX = $this->noiseWarpX->noise2D($wx, $wz, true) * 26.0;
+		$warpZ = $this->noiseWarpZ->noise2D($wx, $wz, true) * 26.0;
 		$cwx = $wx + $warpX;
 		$cwz = $wz + $warpZ;
 
-		// Smaller secondary warp for landmass coastlines
-		$lwx = $wx + $warpX * 0.55;
-		$lwz = $wz + $warpZ * 0.55;
+		$lwx = $wx + $warpX * 0.60;
+		$lwz = $wz + $warpZ * 0.60;
 
-		$continent = $this->noiseContinent->noise2D($lwx, $lwz, true);
-		$erosion   = $this->noiseErosion->noise2D($lwx, $lwz, true);
+		// Broad connected continents (+0.125 bias yields ~70-75% contiguous land, ~25-30% ocean/bays)
+		$rawContinent = $this->noiseContinent->noise2D($lwx, $lwz, true);
+		$coastNoise   = $this->noiseCoast->noise2D($lwx, $lwz, true);
+		$continent    = $rawContinent + 0.125 + $coastNoise * 0.14;
+
+		$erosion   = $this->noiseErosion->noise2D($cwx, $cwz, true);
 		$upliftRaw = $this->noiseUplift->noise2D($cwx, $cwz, true);
 		$temp      = $this->noiseTemperature->noise2D($cwx, $cwz, true);
 		$rain      = $this->noiseRainfall->noise2D($cwx, $cwz, true);
 		$detail    = $this->noiseDetail->noise2D($wx, $wz, true);
 		$floor     = $this->noiseFloor->noise2D($wx, $wz, true);
 
-		// Ridged noise for natural mountain chains (smoothly folded, zero spiky artifacts)
-		$ridgeRaw   = $this->noiseRidge->noise2D($wx + $warpX * 0.35, $wz + $warpZ * 0.35, true);
-		$ridgeFold  = 1.0 - abs($ridgeRaw);
-		$ridgeShape = $ridgeFold * $ridgeFold;
+		// Multi-scale ridged skeleton: primary mountain spines + fine up-close crag spurs
+		$ridgeRaw   = $this->noiseRidge->noise2D($wx + $warpX * 0.45, $wz + $warpZ * 0.45, true);
+		$ridgeFold  = self::clamp(1.0 - abs($ridgeRaw), 0.0, 1.0);
+		$ridgeShape = pow($ridgeFold, 1.35);
 
-		// Pure macro uplift belt without high-freq jitter so foothills & peaks form broad clean ranges
-		$upliftBelt = self::clamp(1.0 - abs($upliftRaw) * 2.05, 0.0, 1.0);
-		$upliftBelt = $upliftBelt * $upliftBelt;
+		$cragRaw    = $this->noiseCrag->noise2D($wx + $warpX * 0.20, $wz + $warpZ * 0.20, true);
+		$cragFold   = self::clamp(1.0 - abs($cragRaw), 0.0, 1.0);
+		$cragShape  = $cragFold * $cragFold;
 
-		// Inland mask ensures mountain chains rise smoothly inland rather than forming abrupt ocean walls
-		$inlandMask = self::smoothstep(-0.16, 0.12, $continent);
+		// Regional uplift distributed smoothly across continents (no centered ring artifact)
+		$upliftMass = self::smoothstep(-0.14, 0.38, $upliftRaw + 0.08);
+		$inlandMask = self::smoothstep(-0.08, 0.16, $continent);
 
-		// Terrain regime weights
-		$hillWeight     = self::smoothstep(0.18, 0.54, $upliftBelt) * $inlandMask;
-		$mountainWeight = self::smoothstep(0.46, 0.78, $upliftBelt) * self::smoothstep(-0.02, 0.16, $continent);
+		// Low erosion sharpens peaks; high erosion softens land into valleys & plains
+		$ruggedness     = self::smoothstep(0.28, -0.24, $erosion);
+		$hillWeight     = self::smoothstep(0.16, 0.56, $upliftMass * 0.72 + $ridgeShape * 0.28) * $inlandMask;
+		$mountainWeight = self::smoothstep(0.42, 0.80, $upliftMass * (0.55 + 0.45 * $ruggedness))
+			* self::smoothstep(0.02, 0.22, $continent);
 
-		// Wetland factor: lush low basins in humid temperate zones away from hills
-		$swampWeight = self::smoothstep(0.16, 0.42, $rain)
-			* self::smoothstep(-0.16, 0.14, $temp)
-			* (1.0 - self::smoothstep(0.08, 0.34, $upliftBelt))
-			* self::smoothstep(-0.18, -0.02, $continent)
-			* (1.0 - self::smoothstep(0.16, 0.44, $continent));
+		// Wetland factor: low coastal/inland humid temperate basins
+		$swampWeight = self::smoothstep(0.14, 0.38, $rain)
+			* self::smoothstep(-0.10, 0.16, $temp)
+			* (1.0 - self::smoothstep(0.10, 0.36, $upliftMass))
+			* self::smoothstep(-0.10, 0.04, $continent)
+			* (1.0 - self::smoothstep(0.22, 0.50, $continent));
 
-		// Desert dune factor: arid warm regions with gentle rotated curving ergs
-		$desertWeight = self::smoothstep(0.14, 0.34, $temp)
-			* self::smoothstep(0.06, -0.18, $rain)
-			* $inlandMask
-			* (1.0 - $mountainWeight * 0.85);
+		// Desert dune factor: arid warm inland zones
+		$desertWeight = self::smoothstep(0.16, 0.34, $temp)
+			* self::smoothstep(0.02, -0.20, $rain)
+			* $inlandMask;
 
-		// 1. Base continental land vs ocean shelf
-		$oceanFloor = 41.0 + ($continent + 0.5) * 18.0 + $erosion * 3.5 + $detail * 1.4;
-		$coastalShelf = 60.5 + ($continent + 0.16) * 20.0 + $erosion * 2.2 + $detail * 1.2;
-		$plainsBase = 64.2 + self::clamp($continent, 0.0, 1.0) * 4.5 + $erosion * 2.8 + $detail * 1.6;
+		// 1. Continental shelf -> coastal beach -> rolling plains
+		$oceanFloor   = 40.0 + self::clamp($continent + 0.45, 0.0, 0.5) * 24.0 + $erosion * 3.0 + $detail * 1.4;
+		$coastalShelf = 60.5 + ($continent + 0.09) * 18.0 + $erosion * 2.0 + $detail * 1.1;
+		$plainsBase   = 64.4 + self::clamp($continent, 0.0, 0.8) * 5.2 + $erosion * 2.4 + $detail * 1.5;
 
-		$landBlend = self::smoothstep(-0.28, -0.11, $continent);
-		$shoreBlend = self::smoothstep(-0.16, 0.04, $continent);
+		$landBlend  = self::smoothstep(-0.22, -0.06, $continent);
+		$shoreBlend = self::smoothstep(-0.10, 0.08, $continent);
 		$baseHeight = self::lerp($oceanFloor, $coastalShelf, $landBlend);
 		$baseHeight = self::lerp($baseHeight, $plainsBase, $shoreBlend);
 
-		// 2. Smooth wetland basins (gentle shallow water pools + raised dry banks)
+		// 2. Swamp basins (shallow pools & dry islands)
 		if($swampWeight > 0.001){
-			$swampPool = 61.2 + $detail * 1.45 + $floor * 1.1;
-			$baseHeight = self::lerp($baseHeight, $swampPool, $swampWeight * 0.82);
+			$swampPool  = 61.3 + $detail * 1.45 + $floor * 1.1;
+			$baseHeight = self::lerp($baseHeight, $swampPool, $swampWeight * 0.84);
 		}
 
-		// 3. Diagonal curving desert dunes (never axis-aligned!)
+		// 3. Diagonal desert dunes & arid sandstone mesas
 		if($desertWeight > 0.001){
-			$rotCoord = ($wx * 0.71 + $wz * 0.70) * 0.048 + $erosion * 2.4 + $floor * 1.2;
-			$duneWave = sin($rotCoord) * 0.65 + cos($rotCoord * 0.43 + $detail) * 0.35;
-			$duneHeight = 66.0 + $duneWave * 4.2 + max(0.0, $continent) * 4.0;
-			$baseHeight = self::lerp($baseHeight, $duneHeight, $desertWeight * 0.78);
+			$rotCoord   = ($wx * 0.71 + $wz * 0.70) * 0.045 + $erosion * 2.2 + $floor * 1.1;
+			$duneWave   = sin($rotCoord) * 0.65 + cos($rotCoord * 0.43 + $detail) * 0.35;
+			$duneHeight = 66.2 + $duneWave * 4.2 + max(0.0, $continent) * 3.5;
+			$baseHeight = self::lerp($baseHeight, $duneHeight, $desertWeight * 0.76);
 		}
 
-		// 4. Rolling hills (smoothly undulating foothills)
-		$hillHeight = $baseHeight + $hillWeight * (10.0 + $ridgeShape * 12.0 + max(0.0, $erosion) * 5.0);
+		// 4. Rolling foothills with subtle geological strata benches
+		$hillBoost  = $hillWeight * (6.0 + $ridgeShape * 9.5 + $cragShape * 3.0 + max(0.0, -$erosion) * 3.0);
+		$hillHeight = $baseHeight + $hillBoost;
 
-		// 5. Mountain chains (dramatic ridges capped softly well under 128)
-		$mountainHeight = $hillHeight + $mountainWeight * (20.0 + $ridgeShape * 34.0 + abs($erosion) * 6.0);
+		// Subtle 4.5-block geological benching on mid-erosion foothills for crisp close-up shape
+		if($hillWeight > 0.15 and $mountainWeight < 0.85){
+			$stepSize = 4.5;
+			$stepIdx  = floor($hillHeight / $stepSize);
+			$frac     = ($hillHeight / $stepSize) - $stepIdx;
+			$terraced = ($stepIdx + self::smoothstep(0.18, 0.82, $frac)) * $stepSize;
+			$benchMix = 0.22 * $hillWeight * (1.0 - $mountainWeight * 0.5);
+			$hillHeight = self::lerp($hillHeight, $terraced, $benchMix);
+		}
 
-		// 6. Continuous meandering rivers (fade out gracefully in high alpine peaks & deep ocean)
-		$riverVal = abs($this->noiseRiver->noise2D($cwx * 0.92, $cwz * 0.92, true) + $detail * 0.014);
-		$riverTerrainFade = $inlandMask * (1.0 - self::smoothstep(0.45, 0.78, $upliftBelt));
-		// Outer floodplain depression & inner river channel
-		$floodplain = (1.0 - self::smoothstep(0.030, 0.095, $riverVal)) * $riverTerrainFade;
-		$channel    = (1.0 - self::smoothstep(0.016, 0.038, $riverVal)) * $riverTerrainFade;
+		// 5. Mountain chains: sculpted crests + crag ridges + valleys without marshmallow flattening
+		$peakPower      = 8.5 + $ridgeShape * 15.5 + $cragShape * 7.0 + $ruggedness * 4.0;
+		$mountainHeight = $hillHeight + $mountainWeight * $peakPower;
+
+		// 6. Continuous meandering rivers across continents (fade in deep ocean & high peaks)
+		$riverVal         = abs($this->noiseRiver->noise2D($cwx * 0.92, $cwz * 0.92, true) + $detail * 0.012);
+		$riverTerrainFade = $inlandMask * (1.0 - self::smoothstep(0.45, 0.78, $mountainWeight));
+		$floodplain       = (1.0 - self::smoothstep(0.028, 0.092, $riverVal)) * $riverTerrainFade;
+		$channel          = (1.0 - self::smoothstep(0.015, 0.036, $riverVal)) * $riverTerrainFade;
 
 		$height = $mountainHeight;
 		if($floodplain > 0.001){
-			$bankTarget = min($height, 64.5 + $detail * 0.8);
-			$height = self::lerp($height, $bankTarget, $floodplain * 0.68);
+			$bankTarget = min($height, 64.4 + $detail * 0.8);
+			$height     = self::lerp($height, $bankTarget, $floodplain * 0.70);
 		}
 		if($channel > 0.001){
-			$bedDepth = 55.2 + $detail * 1.3;
-			$height = self::lerp($height, min($height, $bedDepth), $channel * 0.96);
+			$bedDepth = 55.2 + $detail * 1.25;
+			$height   = self::lerp($height, min($height, $bedDepth), $channel * 0.96);
 		}
 
-		// Apply soft ceiling so zero peaks ever flatten/clip against 128 in 0.15.10
+		// Only rare extreme tips above 107 taper gently toward 115.5 so 0.15.10 Y<128 is always respected
 		$height = self::softCap($height, self::MOUNTAIN_SOFT_START, self::MOUNTAIN_SOFT_CEILING);
-		$height = self::clamp($height, 36.0, 115.0);
+		$height = self::clamp($height, 36.0, 115.5);
 
-		// Cohesive Biome Selection (NO high-frequency $detail confetti inside biomes!)
-		if($continent < -0.175){
+		// Climate-consistent cohesive biome selection (no mixed climates inside mountains/hills)
+		if($continent < -0.105){
 			$biomeId = Biome::OCEAN;
 		}elseif($channel > 0.56 and $height < 64.5){
 			$biomeId = Biome::RIVER;
-		}elseif($mountainWeight > 0.30){
-			$biomeId = Biome::MOUNTAINS;
-		}elseif($hillWeight > 0.58 and $upliftBelt > 0.36){
-			$biomeId = Biome::SMALL_MOUNTAINS;
-		}elseif($swampWeight > 0.22){
-			$biomeId = Biome::SWAMP;
-		}elseif($temp < -0.22){
-			$biomeId = $rain > 0.02 ? Biome::TAIGA : Biome::ICE_PLAINS;
-		}elseif($temp > 0.18 and $rain < -0.02){
+		}elseif($temp > 0.19 and $rain < -0.03){
+			// Arid warm regions stay Desert even over dunes/mesas
 			$biomeId = Biome::DESERT;
-		}elseif($temp > 0.00 and $temp <= 0.18 and $rain > 0.02){
+		}elseif($temp < -0.24){
+			// Cold arctic regions stay Ice Plains (even over snowy hills/mountains)
+			$biomeId = Biome::ICE_PLAINS;
+		}elseif($mountainWeight > 0.38){
+			$biomeId = Biome::MOUNTAINS;
+		}elseif($hillWeight > 0.54 and $upliftMass > 0.40){
+			$biomeId = Biome::SMALL_MOUNTAINS;
+		}elseif($swampWeight > 0.24){
+			$biomeId = Biome::SWAMP;
+		}elseif($temp < -0.05 and $rain > -0.05){
+			$biomeId = Biome::TAIGA;
+		}elseif($rain > 0.16 and $temp <= 0.20){
 			$biomeId = Biome::BIRCH_FOREST;
 		}elseif($rain > 0.02){
 			$biomeId = Biome::FOREST;
@@ -313,21 +364,21 @@ class Normal extends Generator{
 			for($z = 0; $z < 16; ++$z){
 				$gz = $z + 1;
 
-				$center = $grid[$gx][$gz];
-				$hFloat = $center[0];
-				$biomeId = $center[1];
-				$detail = $center[2];
-				$floor = $center[3];
-				$temp = $center[5];
-				$rain = $center[6];
+				$center       = $grid[$gx][$gz];
+				$hFloat       = $center[0];
+				$biomeId      = $center[1];
+				$detail       = $center[2];
+				$floor        = $center[3];
+				$temp         = $center[5];
+				$rain         = $center[6];
 				$desertWeight = $center[7];
 
 				$surfaceY = (int) round($hFloat);
 				$surfaceY = max(36, min(115, $surfaceY));
 
-				// Smooth 2D Euclidean finite-difference gradient across seamless neighbor grid
-				$dx = ($grid[$gx + 1][$gz][0] - $grid[$gx - 1][$gz][0]) * 0.5;
-				$dz = ($grid[$gx][$gz + 1][0] - $grid[$gx][$gz - 1][0]) * 0.5;
+				// Smooth 2D finite-difference gradient across seamless neighbor grid
+				$dx    = ($grid[$gx + 1][$gz][0] - $grid[$gx - 1][$gz][0]) * 0.5;
+				$dz    = ($grid[$gx][$gz + 1][0] - $grid[$gx][$gz - 1][0]) * 0.5;
 				$slope = sqrt($dx * $dx + $dz * $dz);
 
 				$chunk->setBiomeId($x, $z, $biomeId);
@@ -341,21 +392,21 @@ class Normal extends Generator{
 					$chunk->setBlockId($x, $y, $z, Block::BEDROCK);
 				}
 
-				// 2. Natural lithology: resolve top cover & subsurface without pixel checkerboard noise
-				$topBlock = Block::GRASS;
-				$topData = 0;
-				$subBlock = Block::DIRT;
-				$subData = 0;
+				// 2. Natural lithology & geological strata (coherent, never salt-and-pepper noise)
+				$topBlock   = Block::GRASS;
+				$topData    = 0;
+				$subBlock   = Block::DIRT;
+				$subData    = 0;
 				$coverDepth = 3;
-				$snowCap = false;
+				$snowCap    = false;
 
-				$snowThreshold = 97.5 + $detail * 4.5 - max(0.0, $rain) * 3.0;
-				$beachTop = $this->waterHeight + 2.2 + $detail * 1.1;
+				$snowThreshold = 95.0 + $detail * 4.0 - max(0.0, $rain) * 2.5;
+				$beachTop      = $this->waterHeight + 2.2 + $detail * 1.1;
 
 				if($surfaceY < $this->waterHeight - 1){
 					// Underwater ocean / lake / riverbeds: cohesive patches of sand, gravel, and clay
 					$coverDepth = 3;
-					$subBlock = Block::SANDSTONE;
+					$subBlock   = Block::SANDSTONE;
 					if($floor > 0.36){
 						$topBlock = Block::CLAY_BLOCK;
 						$subBlock = Block::CLAY_BLOCK;
@@ -366,56 +417,79 @@ class Normal extends Generator{
 						$topBlock = Block::SAND;
 						$subBlock = $biomeId === Biome::DESERT ? Block::SANDSTONE : Block::DIRT;
 					}
-				}elseif($slope >= 2.15 + $detail * 0.30){
-					// Steep mountain crags & cliff walls: clean exposed natural stone (NO cobble noise!)
-					$topBlock = Block::STONE;
-					$subBlock = Block::STONE;
-					$coverDepth = 0;
-				}elseif($biomeId === Biome::DESERT or ($desertWeight > 0.58 and $slope < 1.75)){
-					// True arid dune sand with thick underlying sandstone strata
-					$topBlock = Block::SAND;
-					$subBlock = Block::SANDSTONE;
-					$coverDepth = 4;
-				}elseif($surfaceY <= (int) round($beachTop) and $biomeId !== Biome::SWAMP){
-					// Organic beaches & gentle riverbanks (rocky headlands keep grass/stone on steeper slopes!)
-					if($slope < 1.10){
-						$topBlock = Block::SAND;
-						$subBlock = $floor > 0.40 ? Block::CLAY_BLOCK : Block::SANDSTONE;
+				}elseif($biomeId === Biome::DESERT){
+					// Desert dunes with exposed sandstone strata on steep canyon/mesa slopes
+					if($slope >= 1.65){
+						$topBlock   = Block::SANDSTONE;
+						$topData    = ($surfaceY % 5 === 0) ? 2 : 0;
+						$subBlock   = Block::SANDSTONE;
 						$coverDepth = 3;
-					}elseif($slope >= 1.55){
-						$topBlock = Block::GRAVEL;
-						$subBlock = Block::STONE;
+					}else{
+						$topBlock   = Block::SAND;
+						$subBlock   = Block::SANDSTONE;
+						$coverDepth = 4;
+					}
+				}elseif($slope >= 2.05 + $detail * 0.25){
+					// Steep mountain crags & cliff walls: layered stone + subtle andesite strata
+					$strataBand = ($surfaceY + (int) round($floor * 3.0)) % 9;
+					$topBlock   = Block::STONE;
+					$topData    = ($strataBand === 0 or $strataBand === 4) ? Stone::ANDESITE : 0;
+					$subBlock   = Block::STONE;
+					$coverDepth = 0;
+				}elseif($surfaceY <= (int) round($beachTop) and $biomeId !== Biome::SWAMP){
+					// Organic beaches & gentle riverbanks (rocky headlands keep grass/gravel on steeper slopes)
+					if($slope < 1.12){
+						$topBlock   = Block::SAND;
+						$subBlock   = $floor > 0.40 ? Block::CLAY_BLOCK : Block::SANDSTONE;
+						$coverDepth = 3;
+					}elseif($slope >= 1.50){
+						$topBlock   = Block::GRAVEL;
+						$subBlock   = Block::STONE;
 						$coverDepth = 2;
 					}
-				}elseif($surfaceY >= $snowThreshold and ($biomeId === Biome::MOUNTAINS or $biomeId === Biome::SMALL_MOUNTAINS or $temp < -0.20)){
-					// Alpine summits: gentle slopes accumulate real snow; steeper ridges stay dark stone
-					if($surfaceY >= $snowThreshold + 6.0 and $slope < 1.25){
-						$topBlock = Block::SNOW_BLOCK;
-						$subBlock = $slope < 0.75 ? Block::SNOW_BLOCK : Block::STONE;
+				}elseif($biomeId === Biome::ICE_PLAINS){
+					// Snowy plains & frozen highlands: clean snow cover, deeper snowdrifts on hills
+					if($surfaceY >= 90 and $slope < 1.35){
+						$topBlock   = Block::SNOW_BLOCK;
+						$subBlock   = $slope < 0.85 ? Block::SNOW_BLOCK : Block::STONE;
 						$coverDepth = 2;
-					}elseif($biomeId === Biome::ICE_PLAINS){
-						$topBlock = Block::GRASS;
-						$snowCap = true;
-					}elseif($slope >= 1.45){
-						$topBlock = Block::GRAVEL;
-						$subBlock = Block::STONE;
+					}elseif($slope >= 1.50){
+						$topBlock   = Block::GRAVEL;
+						$subBlock   = Block::STONE;
 						$coverDepth = 1;
 					}else{
 						$topBlock = Block::GRASS;
-						$snowCap = true;
+						$snowCap  = $surfaceY >= $this->waterHeight;
 					}
-				}elseif($biomeId === Biome::ICE_PLAINS){
-					$topBlock = Block::GRASS;
-					$snowCap = $surfaceY >= $this->waterHeight;
+				}elseif($surfaceY >= $snowThreshold and ($biomeId === Biome::MOUNTAINS or $biomeId === Biome::SMALL_MOUNTAINS)){
+					// Alpine summits: gentle shoulders accumulate snow; steeper faces show talus/stone
+					if($surfaceY >= $snowThreshold + 5.5 and $slope < 1.30){
+						$topBlock   = Block::SNOW_BLOCK;
+						$subBlock   = $slope < 0.80 ? Block::SNOW_BLOCK : Block::STONE;
+						$coverDepth = 2;
+					}elseif($slope >= 1.48){
+						$topBlock   = Block::GRAVEL;
+						$subBlock   = Block::STONE;
+						$coverDepth = 1;
+					}else{
+						$topBlock = Block::GRASS;
+						$snowCap  = true;
+					}
+				}elseif(($biomeId === Biome::MOUNTAINS or $biomeId === Biome::SMALL_MOUNTAINS) and $slope >= 1.55){
+					// Mountain scree / talus aprons below cliff bands
+					$topBlock   = $floor > 0.10 ? Block::GRAVEL : Block::STONE;
+					$topData    = ($topBlock === Block::STONE and $floor < -0.15) ? Stone::ANDESITE : 0;
+					$subBlock   = Block::STONE;
+					$coverDepth = 1;
 				}elseif($biomeId === Biome::TAIGA){
-					// Cohesive broad taiga podzol & coarse-dirt carpets (no micro salt-and-pepper)
-					if($floor > 0.28 and $slope < 1.15){
+					// Cohesive broad taiga podzol & coarse-dirt carpets
+					if($floor > 0.24 and $slope < 1.20){
 						$topBlock = Block::PODZOL;
-					}elseif($floor > 0.08 and $floor <= 0.22 and $slope < 1.25){
+					}elseif($floor > 0.06 and $floor <= 0.20 and $slope < 1.25){
 						$topBlock = Block::DIRT;
-						$topData = 1; // Coarse dirt
+						$topData  = 1; // Coarse dirt
 					}
-					if($temp < -0.46 and $surfaceY > 78 and $slope < 1.15){
+					if($temp < -0.20 and $surfaceY > 82 and $slope < 1.20){
 						$snowCap = true;
 					}
 				}elseif($biomeId === Biome::FOREST or $biomeId === Biome::BIRCH_FOREST){
@@ -423,11 +497,11 @@ class Normal extends Generator{
 						$topBlock = Block::PODZOL;
 					}elseif($floor > 0.14 and $slope < 1.15 and $detail > 0.15){
 						$topBlock = Block::DIRT;
-						$topData = 1; // Coarse dirt
+						$topData  = 1; // Coarse dirt
 					}
-				}elseif($biomeId === Biome::SWAMP and $surfaceY <= $this->waterHeight + 1 and $floor > 0.22){
-					$topBlock = Block::CLAY_BLOCK;
-					$subBlock = Block::DIRT;
+				}elseif($biomeId === Biome::SWAMP and $surfaceY <= $this->waterHeight + 1 and $floor > 0.20){
+					$topBlock   = Block::CLAY_BLOCK;
+					$subBlock   = Block::DIRT;
 					$coverDepth = 2;
 				}
 
@@ -443,12 +517,12 @@ class Normal extends Generator{
 
 				$chunk->setBlock($x, $surfaceY, $z, $topBlock, $topData);
 
-				// 4. Fill water up to seaLevel & thin seasonal ice/snow layers cleanly
+				// 4. Fill water up to seaLevel & seasonal ice/snow layers
 				if($surfaceY < $this->waterHeight){
 					for($y = $surfaceY + 1; $y <= $this->waterHeight; ++$y){
 						$chunk->setBlockId($x, $y, $z, Block::STILL_WATER);
 					}
-					if($biomeId === Biome::ICE_PLAINS and $temp < -0.34){
+					if($biomeId === Biome::ICE_PLAINS){
 						$chunk->setBlockId($x, $this->waterHeight, $z, Block::ICE);
 					}
 				}elseif($snowCap and $surfaceY + 1 < 126){
@@ -467,30 +541,46 @@ class Normal extends Generator{
 	public function populateChunk(int $chunkX, int $chunkZ) : void{
 		$this->random->setSeed(0xdeadbeef ^ ($chunkX << 8) ^ $chunkZ ^ $this->level->getSeed());
 
-		// 1. Ores & Caves first, then biome vegetation, detail micro-features, and finally settlements
 		$chunk = $this->level->getChunk($chunkX, $chunkZ);
-		$biome = Biome::getBiome($chunk->getBiomeId(7, 7));
 
-		$ranBiome = false;
+		// Count columns per biome in this chunk so border chunks never mix or drop biome flora
+		$biomeCounts = [];
+		for($x = 0; $x < 16; ++$x){
+			for($z = 0; $z < 16; ++$z){
+				$bid = $chunk->getBiomeId($x, $z);
+				$biomeCounts[$bid] = ($biomeCounts[$bid] ?? 0) + 1;
+			}
+		}
+		arsort($biomeCounts);
+
+		$ranBiomes = false;
 		foreach($this->populators as $populator){
-			if(!$ranBiome and $populator instanceof VanillaDetailPopulator){
-				$biome->populateChunk($this->level, $chunkX, $chunkZ, $this->random);
-				$ranBiome = true;
+			if(!$ranBiomes and $populator instanceof VanillaDetailPopulator){
+				foreach($biomeCounts as $bid => $colCount){
+					if($colCount >= 8){
+						Biome::getBiome($bid)->populateChunk($this->level, $chunkX, $chunkZ, $this->random);
+					}
+				}
+				$ranBiomes = true;
 			}
 			$populator->populate($this->level, $chunkX, $chunkZ, $this->random);
 		}
-		if(!$ranBiome){
-			$biome->populateChunk($this->level, $chunkX, $chunkZ, $this->random);
+		if(!$ranBiomes){
+			foreach($biomeCounts as $bid => $colCount){
+				if($colCount >= 8){
+					Biome::getBiome($bid)->populateChunk($this->level, $chunkX, $chunkZ, $this->random);
+				}
+			}
 		}
 	}
 
 	public function getSpawn() : Vector3{
 		// Deterministic scan near world origin for dry, gentle ground above sea level
-		for($r = 0; $r <= 192; $r += 16){
-			$pts = $r === 0 ? [[0, 0]] : [[$r, 0], [-$r, 0], [0, $r], [0, -$r], [$r, $r], [-$r, $r]];
+		for($r = 0; $r <= 256; $r += 16){
+			$pts = $r === 0 ? [[0, 0]] : [[$r, 0], [-$r, 0], [0, $r], [0, -$r], [$r, $r], [-$r, $r], [$r, -$r], [-$r, -$r]];
 			foreach($pts as [$sx, $sz]){
-				$col = $this->sampleColumn($sx, $sz);
-				$y = (int) round($col[0]);
+				$col     = $this->sampleColumn($sx, $sz);
+				$y       = (int) round($col[0]);
 				$biomeId = $col[1];
 				if($y > $this->waterHeight + 1 and $y <= 88 and $biomeId !== Biome::OCEAN and $biomeId !== Biome::RIVER){
 					return new Vector3($sx + 0.5, $y + 1, $sz + 0.5);

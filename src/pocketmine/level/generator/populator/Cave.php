@@ -21,8 +21,10 @@ use function sin;
 class Cave extends Populator {
 	public function populate(ChunkManager $level, int $chunkX, int $chunkZ, Random $random){
 		$overLap = 8;
-		$firstSeed = $random->nextInt();
-		$secondSeed = $random->nextInt();
+		$worldSeed = $level->getSeed();
+		$worldRand = new Random($worldSeed);
+		$firstSeed = $worldRand->nextInt();
+		$secondSeed = $worldRand->nextInt();
 		for($cxx = 0; $cxx < 1; $cxx++){
 			for($czz = 0; $czz < 1; $czz++){
 				$dcx = $chunkX + $cxx;
@@ -31,7 +33,7 @@ class Cave extends Populator {
 					for($czzz = -$overLap; $czzz <= $overLap; $czzz++){
 						$dcxx = $dcx + $cxxx;
 						$dczz = $dcz + $czzz;
-						$this->pop($level, $dcxx, $dczz, $dcx, $dcz, new Random(($dcxx * $firstSeed) ^ ($dczz * $secondSeed) ^ $random->getSeed()));
+						$this->pop($level, $dcxx, $dczz, $dcx, $dcz, new Random(($dcxx * $firstSeed) ^ ($dczz * $secondSeed) ^ $worldSeed));
 					}
 				}
 			}
@@ -39,9 +41,8 @@ class Cave extends Populator {
 	}
 
 	private function pop(ChunkManager $level, int $x, int $z, int $chunkX, int $chunkZ, Random $random) : void{
-		$c = $level->getChunk($x, $z);
 		$oC = $level->getChunk($chunkX, $chunkZ);
-		if($c === null or $oC === null or ($c !== null and !$c->isGenerated()) or ($oC !== null and !$oC->isGenerated())){
+		if($oC === null or !$oC->isGenerated()){
 			return;
 		}
 		$chunk = new Vector3($x << 4, 0, $z << 4);

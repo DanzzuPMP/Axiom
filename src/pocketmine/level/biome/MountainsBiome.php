@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace pocketmine\level\biome;
 
+use pocketmine\block\Sapling;
 use pocketmine\level\generator\populator\TallGrass;
 use pocketmine\level\generator\populator\Tree;
 
@@ -17,8 +18,9 @@ class MountainsBiome extends GrassyBiome{
 	public function __construct(){
 		parent::__construct();
 
-		$trees = new Tree();
-		$trees->setBaseAmount(1);
+		$trees = new Tree(Sapling::SPRUCE);
+		$trees->setBaseAmount(0);
+		$trees->setRandomAmount(2);
 		$this->addPopulator($trees);
 
 		$tallGrass = new TallGrass();
