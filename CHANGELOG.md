@@ -2,6 +2,30 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.0-1
+
+Full bundle packaging & hosting ergonomics release shipping **`Axiom.zip`** (official PHP 8.3 `bin/` with built-in `ext-webrtc` + `PocketMine-MP.phar`) alongside standalone `PocketMine-MP.phar`, plus `server.properties` log visibility control and NetherNet/RakLib/Entity hardening.
+
+### Added
+
+- Official `Axiom.zip` distribution bundle containing Axiom's prebuilt PHP 8.3.37 `bin/` runtime (`ext-webrtc` + `libdatachannel`) and `PocketMine-MP.phar` so Bedrock `1.26.x` works out of the box on external hosts without relying on stock PocketMine-MP egg binaries.
+- `save-logs` setting in `server.properties` (`off` by default) hiding automatic `logs/` directory creation in host file managers until enabled (`save-logs=true` / `on`).
+
+### Fixed
+
+- Fixed `FallbackNetherNetNegotiator::beginNegotiation()` throwing undefined constant `ErrorCode::SESSION_NOT_FOUND` with reversed `NegotiationException` arguments when `ext-webrtc` is unavailable.
+- Disabled verbose default `SessionManager::$networkDebug` UDP logging in RakLib and made `MainLoggerThread` `*_raw.log` creation lazy so logs stay clean and compact when `save-logs=on`.
+- Added closed/null-level guards in `Entity::getBlocksAround()` and `Entity::checkBlockCollision()` preventing mid-tick disconnect crashes.
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4, 26.1 - 26.3 | Full live `Axiom.zip` (`bin/php7/bin/php PocketMine-MP.phar`) boot, `save-logs` toggle, and Java join verified (`AV1.2.0-1`) |
+| Bedrock | 0.15.10 | Supported (100% classic block IDs, biomes, and `Y < 128` buildable summits) |
+| Bedrock | 0.16.x - 1.21.x | Partial |
+| Bedrock | 1.26.60 - 1.26.62 | Supported with included `bin/` (`ext-webrtc`) inside `Axiom.zip` |
+
 ## AV1.2.0
 
 Major Overworld terrain generation overhaul replacing legacy blobby hills with a TerraForged/Geophilic-inspired Vanilla+ world generator engineered specifically for MCPE `0.15.10` (`Y < 128` buildable headroom) and cross-edition Java/Bedrock play: domain-warped macro continents & cohesive biomes, smoothly interpolated elevations capped naturally below `Y = 116`, organic surface materials, grounded vegetation, and rotated terrain-hugging villages.
