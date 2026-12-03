@@ -1479,13 +1479,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	public function setSwimming(bool $value = true) : void{
-		parent::setSwimming($value);
-
-		if($value){
-			$this->updateBoundingBox(0.6, 0.6);
-		}else{
-			$this->updateBoundingBox(1.8, 0.6);
-		}
+		// Classic 0.15.10 parity: keep swimming animation/prone pose disabled across all client versions.
+		parent::setSwimming(false);
+		$this->updateBoundingBox($this->isSneaking() ? 1.65 : 1.8, 0.6);
 	}
 
 	public function hasAchievement(string $achievementId) : bool{
@@ -1908,6 +1904,11 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			$this->broadcastMovement();
 
 			$distance = sqrt((($from->x - $to->x) ** 2) + (($from->z - $to->z) ** 2));
+			if($this->isSprinting() && $this->isUnderwater()){
+				// Prevent Java 1.13+ and Bedrock 1.4+ clients from entering prone sprint-swim animation underwater.
+				$this->setSprinting(false);
+				$this->sendData([$this]);
+			}
 			if($this->isSprinting()){
 				$this->exhaust(0.1 * $distance, PlayerExhaustEvent::CAUSE_SPRINTING);
 			}elseif($this->isSwimming()){
@@ -3263,14 +3264,19 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
                 $sprinting = true;
             }
             $swimming = $this->resolveOnOffInputFlags($inputFlags, PlayerAuthInputFlags::START_SWIMMING, PlayerAuthInputFlags::STOP_SWIMMING);
+            $crawling = $this->resolveOnOffInputFlags($inputFlags, PlayerAuthInputFlags::START_CRAWLING, PlayerAuthInputFlags::STOP_CRAWLING);
             $gliding = $this->resolveOnOffInputFlags($inputFlags, PlayerAuthInputFlags::START_GLIDING, PlayerAuthInputFlags::STOP_GLIDING);
             $flying = $this->resolveOnOffInputFlags($inputFlags, PlayerAuthInputFlags::START_FLYING, PlayerAuthInputFlags::STOP_FLYING);
             $mismatch =
                 ($sneaking !== null && !$this->toggleSneak($sneaking)) |
                 ($sprinting !== null && !$this->toggleSprint($sprinting)) |
-                ($swimming !== null && !$this->toggleSwim($swimming)) |
+                ($swimming === true) |
+                ($crawling === true) |
                 ($gliding !== null && !$this->toggleGlide($gliding)) |
                 ($flying !== null && !$this->toggleFlight($flying));
+            if($swimming !== null){
+                $this->setSwimming(false);
+            }
             if((bool) $mismatch){
                 $this->sendData([$this]);
             }
@@ -4468,13 +4474,11 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				
 				break;
 			case PlayerActionPacket::ACTION_START_SWIMMING:
-				if(!$this->isSwimming()){
-					$this->toggleSwim(true);
-				}
-				break;
 			case PlayerActionPacket::ACTION_STOP_SWIMMING:
-				if($this->isSwimming()){ 
-					$this->toggleSwim(false);
+				$this->setSwimming(false);
+				if($action === PlayerActionPacket::ACTION_START_SWIMMING){
+					$this->sendData([$this]);
+					$this->sendData($this->hasSpawned);
 				}
 				break;
 			case PlayerActionPacket::ACTION_INTERACT_BLOCK: 
@@ -4492,6 +4496,11 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
         	case PlayerActionPacket::ACTION_MISSED_SWING:
         	case PlayerActionPacket::ACTION_START_CRAWLING:
         	case PlayerActionPacket::ACTION_STOP_CRAWLING:
+				$this->setSwimming(false);
+				if($action === PlayerActionPacket::ACTION_START_CRAWLING){
+					$this->sendData([$this]);
+				}
+				break;
         	case PlayerActionPacket::ACTION_START_FLYING:
         	case PlayerActionPacket::ACTION_STOP_FLYING:
         	case PlayerActionPacket::ACTION_ACK_ACTOR_DATA:
@@ -4537,12 +4546,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	public function toggleSwim(bool $swimming) : void{
-		$ev = new PlayerToggleSwimEvent($this, $swimming);
-		$ev->call();
-		if($ev->isCancelled()){
-			$this->sendData($this);
-		}else{
-			$this->setSwimming($swimming);
+		// Suppress modern swim posture so 0.15.10 and newer clients see consistent upright classic movement.
+		$this->setSwimming(false);
+		if($swimming){
+			$this->sendData([$this]);
 		}
 	}
 

@@ -92,7 +92,12 @@ final class InboundTranslator{
 					if($action === 0){
 						$player->stopSleep();
 					}elseif($action === 1){
-						$player->setSprinting(true);
+						if(!$player->isUnderwater()){
+							$player->setSprinting(true);
+						}else{
+							$player->setSprinting(false);
+							$player->sendData([$player]);
+						}
 					}elseif($action === 2){
 						$player->setSprinting(false);
 					}
@@ -107,7 +112,12 @@ final class InboundTranslator{
 					}elseif($action === 2){
 						$player->stopSleep();
 					}elseif($action === 3){
-						$player->setSprinting(true);
+						if(!$player->isUnderwater()){
+							$player->setSprinting(true);
+						}else{
+							$player->setSprinting(false);
+							$player->sendData([$player]);
+						}
 					}elseif($action === 4){
 						$player->setSprinting(false);
 					}
@@ -125,7 +135,12 @@ final class InboundTranslator{
 						$player->dismountEntity();
 					}
 					if(($inputs & 0x40) !== 0){
-						$player->setSprinting(true);
+						if(!$player->isUnderwater()){
+							$player->setSprinting(true);
+						}else{
+							$player->setSprinting(false);
+							$player->sendData([$player]);
+						}
 					}
 				}
 				break;

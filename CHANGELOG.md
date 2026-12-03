@@ -24,6 +24,7 @@ Cross-edition crafting & skin parity, deep raw/HEX diagnostic logging, hardcoded
 - Fixed fatal `UUID::isValid()` error and `pieceTintColors` 4-color wire mismatch in `NetworkBinaryStream::getSkin()` / `putSkin()` (`>= PROTOCOL_2225`), slim arm size preservation in `SerializedSkin::fromSkin()`, and `alpha = 255` rounding in `Skin::skinResize()`.
 - Fixed Java `OutboundTranslator::sendAddPlayer()` and `sendPlayerList()` stripping player `properties` (`writeVarInt(0)`).
 - Relaxed strict return type constraints on `CommandExecutor::onCommand()`, `PluginBase::onCommand()`, and `AsyncTask::onRun()` so both classic untyped PMMP/Genisys plugins and modern strict PHP 8.3 plugins run side by side without declaration errors (documented in `docs/PLUGIN_DEV_GUIDE.md` and `README.md`).
+- Disabled Bedrock `1.4+` / `1.26.x` & Java `1.13+` prone swimming/crawling animations & `0.6x0.6` swim bounding box (`Player::setSwimming`, `toggleSwim`, `PlayerAuthInputFlags::START_SWIMMING`/`START_CRAWLING`, underwater sprint suppression) so all players maintain classic `0.15.10` upright movement POV across editions.
 
 ### Compatibility
 
