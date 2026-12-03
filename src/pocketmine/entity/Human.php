@@ -87,6 +87,9 @@ class Human extends Creature implements ProjectileSource, InventoryHolder{
 
 	protected $skin;
 
+	/** @var string Legacy 0.15.10 compatibility cache of Skin::$skinId */
+	protected $skinId = "Standard_Custom";
+
 	protected $foodTickTimer = 0;
 
 	protected $totalXp = 0;
@@ -102,6 +105,9 @@ class Human extends Creature implements ProjectileSource, InventoryHolder{
 				throw new InvalidStateException((new ReflectionClass($this))->getShortName() . " must have a valid skin set");
 			}
 			$this->skin = self::deserializeSkinNBT($skinTag); 
+		}
+		if($this->skin instanceof Skin){
+			$this->skinId = $this->skin->getSkinId();
 		}
 
 		parent::__construct($level, $nbt);
@@ -135,12 +141,21 @@ class Human extends Creature implements ProjectileSource, InventoryHolder{
 		return $this->skin;
 	}
 
+	public function getSkinId() : string{
+		return $this->skin instanceof Skin ? $this->skin->getSkinId() : $this->skinId;
+	}
+
+	public function getSkinData() : string{
+		return $this->skin instanceof Skin ? $this->skin->getSkinData() : "";
+	}
+
 	public function setSkin(Skin|string $skin, string $skinId = "Standard_Custom"){
 		if(is_string($skin)){
 			$skin = new Skin($skinId, $skin);
 		}
 		$skin->validate();
 		$this->skin = $skin;
+		$this->skinId = $this->skin->getSkinId();
 		$this->skin->debloatGeometryData();
 	}
 

@@ -128,6 +128,8 @@ interface EntityMetadataProperties{
     public const DATA_NO_AI = 201; 
 	public const DATA_SHOW_NAMETAG = 202; 
     public const DATA_SILENT = 203; 
+    public const DATA_LEAD_HOLDER = self::DATA_LEAD_HOLDER_EID;
+    public const DATA_LEAD = 204;
 }
 
 /* Based on PocketMine-MP (LGPL-3.0) */

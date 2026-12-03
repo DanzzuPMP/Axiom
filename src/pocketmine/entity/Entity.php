@@ -852,6 +852,41 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		return $this->propertyManager;
 	}
 
+	/**
+	 * Legacy 0.15.10 / PMMP2 compatibility accessor for entity data properties.
+	 */
+	public function getDataProperty(int $id){
+		if($id === 2 && !$this->propertyManager->hasProperty(2)){
+			return $this->getNameTag();
+		}
+		if($id === 3 && !$this->propertyManager->hasProperty(3)){
+			return $this->isNameTagAlwaysVisible() ? 1 : 0;
+		}
+		if($id === 15 && !$this->propertyManager->hasProperty(15)){
+			return $this->isImmobile() ? 1 : 0;
+		}
+		return $this->propertyManager->getPropertyValue($id, -1);
+	}
+
+	/**
+	 * Legacy 0.15.10 / PMMP2 compatibility mutator that maps classic metadata IDs safely.
+	 */
+	public function setDataProperty(int $id, int $type, $value, bool $send = true){
+		if($id === 2 && $type === self::DATA_TYPE_STRING){
+			$this->setNameTag((string) $value);
+			return;
+		}
+		if($id === 3 && $type === self::DATA_TYPE_BYTE){
+			$this->setNameTagAlwaysVisible((bool) $value);
+			return;
+		}
+		if($id === 15 && $type === self::DATA_TYPE_BYTE){
+			$this->setImmobile((bool) $value);
+			return;
+		}
+		$this->propertyManager->setPropertyValue($id, $type, $value, true);
+	}
+
 	public function entityBaseTick(int $tickDiff = 1) : bool{
 		if($this->getRidingEntity() === null and $this->ridingEid !== null){
 			$this->ridingEid = null;
@@ -2055,7 +2090,8 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		}
 	}
 
-	public function despawnFrom(Player $player, bool $send = true){
+	public function despawnFrom(Player $player){
+		$send = \func_num_args() > 1 ? (bool) \func_get_arg(1) : true;
 		if(isset($this->hasSpawned[$player->getLoaderId()])){
 			if($send){
 				$pk = new RemoveActorPacket();

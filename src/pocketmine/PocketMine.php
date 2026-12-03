@@ -178,6 +178,12 @@ namespace pocketmine {
 
 		$version = new VersionString(BASE_VERSION, IS_DEVELOPMENT_BUILD, BUILD_NUMBER);
 		define('pocketmine\VERSION', $version->getFullVersion(true));
+		if(!defined('pocketmine\API_VERSION')){
+			define('pocketmine\API_VERSION', '2.0.0');
+		}
+		if(!defined('pocketmine\CODENAME')){
+			define('pocketmine\CODENAME', 'Axiom');
+		}
 
 		$gitHash = str_repeat("00", 20);
 

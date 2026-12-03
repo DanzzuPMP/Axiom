@@ -2,6 +2,20 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.2-3
+
+Full `0.15.10` / PMMP2–PMMP3 legacy plugin runtime compatibility update tested live against real multi-plugin packs (`BasicHUD`, `BlockSniper`, `ChatCensor`, `ClearChat`, `EconomyAPI`, `MagicWE`, `ManyWorlds`, `NPC`, `SimpleGamemode`, `Sit`, `Slapper`, `seat`) on PHP 8.3.
+
+### Fixed
+
+- **Relaxed `Entity::despawnFrom()` & `Plugin::__construct()` Inheritance:** Removed the trailing optional `$send` parameter requirement from `Entity::despawnFrom(Player $player)` (reading optional `$send` dynamically) so `SlapperEntity::despawnFrom(Player $player)` compiles without error while preserving `NPC::despawnFrom(Player $player, bool $send = true): void`, and removed `__construct(...)` from `interface Plugin` so helper subclasses extending `PluginBase` with custom constructors (`ChatCensor\Commands\Commands`) do not hit LSP fatal errors.
+- **Transparent PHP 5/7 Legacy Offset & Switch Syntax Support:** Added an AST/token-safe compatibility pass in `ThreadSafeClassLoader` rewriting deprecated/removed curly-brace array/string offsets (`$var{0}`, `$this->prop{0}`, `$arr[0]{$i}`) to square brackets (`[...]`) while preserving `__FILE__`, `__DIR__`, and exact line numbers (fixing `ChatCensor` & `MagicWE`), and ignored the PHP 7.3+ `"continue" targeting switch` compile warning in `Utils::errorExceptionHandler()` (fixing `ManyWorlds`).
+- **Legacy `pocketmine\network\protocol\*`, Entity Metadata, Constants & Namespace Aliases:**
+  - Defined `pocketmine\API_VERSION` (`"2.0.0"`) and `pocketmine\CODENAME` (`"Axiom"`) in `PocketMine.php` for legacy API checks (`ManyWorlds`, `BasicHUD`).
+  - Added legacy class aliases & case-insensitive `pocketmine\*` fallback loading in `ThreadSafeClassLoader` (`pocketmine\Permission`, `pocketmine\Item\Item`, `pocketmine\level\generator\biome\Biome`, `pocketmine\network\protocol\Info`).
+  - Added `EntityMetadataProperties::DATA_LEAD_HOLDER` & `DATA_LEAD`, safe legacy `Entity::getDataProperty()` / `setDataProperty()` mappings, `$skinId` / `getSkinId()` / `getSkinData()` on `Human`, and `PlayerInventory::sendArmorContents()`.
+  - Added `pocketmine\network\protocol\{Info, AddEntityPacket, AddPlayerPacket, AddItemEntityPacket, RemoveEntityPacket, SetEntityDataPacket, SetEntityLinkPacket, PlayerListPacket, PlayerActionPacket}` adapters translating `0.15.10` fields (`eid`, `x/y/z`, `speedX/Y/Z`, `from/to/type`, array `PlayerListPacket::$entries`, legacy metadata IDs `2/3/15/23/24`) for both Bedrock (`0.15.10`–`26.66+`) and Java (`1.21.4`–`26.3`).
+
 ## AV1.2.2-2
 
 Classic `0.15.10` / PMMP2–PMMP3 plugin compatibility hotfix resolving dynamic property deprecations, missing `Server::getScheduler()`, and strict `Entity` / `Living` / `Human` override signatures exposed when loading legacy plugin packs (`seat`, `BasicHUD`, `Slapper`, `NPC`, etc.) on PHP 8.3.

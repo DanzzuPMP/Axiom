@@ -193,6 +193,13 @@ class PlayerInventory extends BaseInventory{
 		}
 	}
 
+	public function sendArmorContents($target){
+		$holder = $this->getHolder();
+		if($holder instanceof Human){
+			$holder->getArmorInventory()->sendContents($target);
+		}
+	}
+
 	public function getHotbarSize() : int{
 		return 9;
 	}

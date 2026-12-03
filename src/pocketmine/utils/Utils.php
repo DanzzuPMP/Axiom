@@ -563,6 +563,9 @@ class Utils{
 		if(($severity & (\E_DEPRECATED | \E_USER_DEPRECATED)) !== 0){
 			return true;
 		}
+		if($severity === \E_WARNING && strpos($message, '"continue" targeting switch is equivalent to "break"') !== false){
+			return true;
+		}
 		if(error_reporting() & $severity){
 			throw new ErrorException($message, 0, $severity, $file, $line);
 		}
