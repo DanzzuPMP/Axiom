@@ -23,6 +23,7 @@ Cross-edition crafting & skin parity, deep raw/HEX diagnostic logging, hardcoded
 
 - Fixed fatal `UUID::isValid()` error and `pieceTintColors` 4-color wire mismatch in `NetworkBinaryStream::getSkin()` / `putSkin()` (`>= PROTOCOL_2225`), slim arm size preservation in `SerializedSkin::fromSkin()`, and `alpha = 255` rounding in `Skin::skinResize()`.
 - Fixed Java `OutboundTranslator::sendAddPlayer()` and `sendPlayerList()` stripping player `properties` (`writeVarInt(0)`).
+- Relaxed strict return type constraints on `CommandExecutor::onCommand()`, `PluginBase::onCommand()`, and `AsyncTask::onRun()` so both classic untyped PMMP/Genisys plugins and modern strict PHP 8.3 plugins run side by side without declaration errors (documented in `docs/PLUGIN_DEV_GUIDE.md` and `README.md`).
 
 ### Compatibility
 

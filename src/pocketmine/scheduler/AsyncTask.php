@@ -89,7 +89,7 @@ abstract class AsyncTask extends Runnable{
         return $this->submitted;
     }
 
-    abstract public function onRun() : void;
+    abstract public function onRun();
 
     public function onCompletion(Server $server){
 

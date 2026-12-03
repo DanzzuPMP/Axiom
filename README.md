@@ -5,11 +5,12 @@
 <h1 align="center">Axiom</h1>
 
 <p align="center">
-  An open-source cross-edition Minecraft server enabling classic Bedrock, modern Bedrock, and Minecraft: Java Edition players to play together in one world without external proxies.
+  An open-source cross-edition Minecraft server enabling classic Bedrock (<code>0.15.10</code>), modern Bedrock (<code>1.26.66.1+</code>), and Minecraft: Java Edition (<code>1.21.4</code>, <code>26.1 – 26.3</code>) players to play together in one world without external proxies.
 </p>
 
 <p align="center">
   <a href="https://axiommc.bond">Website &amp; Docs</a> |
+  <a href="docs/PLUGIN_DEV_GUIDE.md">Plugin Dev Guide</a> |
   <a href="https://axiommc.bond/#downloads">Downloads</a> |
   <a href="https://axiommc.bond/#changelog">Changelog</a> |
   <a href="https://github.com/DanzzuPMP/Axiom/issues">Report a Bug</a>
@@ -19,60 +20,57 @@
 
 ## What is Axiom?
 
-Axiom is a multi-protocol Minecraft server built to unite players across different client generations and editions inside a single world. Instead of deploying a separate translation proxy, Bedrock (RakNet &amp; NetherNet WebRTC) and Java Edition clients connect directly to one server runtime.
+Axiom is a high-performance multi-protocol Minecraft server running on **PHP 8.3 ZTS** (`Zend Engine v4.3`) designed to unite multiple client generations and editions inside a single world—without external translation proxies like Geyser or Waterdog.
 
-To keep multiplayer progression fair across client generations, gameplay rules follow a unified classic survival ruleset—combat knockback, consumables, projectiles, and item allowlists behave consistently regardless of which edition a player joins from.
+To keep multiplayer progression fair across client generations, gameplay rules follow a unified classic `0.15.10` survival ruleset—combat knockback, crafting recipes, skins, consumables, projectiles, Overworld height (`Y < 128`), and item allowlists behave consistently across editions.
 
-Full setup guides, configuration keys, commands, live release digests, and compatibility notes are available on the documentation portal at **[axiommc.bond](https://axiommc.bond)**.
+Full setup guides, configuration keys, commands, live release digests, and compatibility notes are available on **[axiommc.bond](https://axiommc.bond)** and in **[docs/PLUGIN_DEV_GUIDE.md](docs/PLUGIN_DEV_GUIDE.md)**.
+
+## Why Axiom? Modern PHP 8.3 + Classic Plugin Freedom
+
+Axiom gives server owners and plugin developers the best of both worlds—power and compatibility without forcing rewrites:
+
+- **Modern PHP 8.3 Engine Without Breaking Classic Plugin Style:** Core APIs ([PluginBase](src/pocketmine/plugin/PluginBase.php), [CommandExecutor](src/pocketmine/command/CommandExecutor.php), [Task](src/pocketmine/scheduler/Task.php), [AsyncTask](src/pocketmine/scheduler/AsyncTask.php), and [PluginManager](src/pocketmine/plugin/PluginManager.php) accepting APIs `1.0.0 – 3.x`) support **both** classic untyped signatures (`onEnable()`, `onCommand($s, $c, $l, $a)`) **and** modern strict PHP 8.3 syntax (`: void`, `: bool`, `match`, `enum`, typed properties, closures) side by side with zero declaration mismatch errors.
+- **Zero Client Restriction on Server Creativity:** Because Bedrock and Java clients only interact through Axiom's protocol translators, developers can freely use modern PHP 8.3 features, async HTTP/curl workers, `gd` image processing, and custom tasks server-side regardless of which game client players use (`0.15.10`, `1.26.66`, or Java `26.3`).
+- **Built-In Deep & HEX Diagnostics:** Switch live between `normal`, `deep`, and `hex` binary payload logging in `axiom.yml` or via `/netdebug <off|normal|deep|hex>` to inspect RakNet, NetherNet, and Java frames down to raw HEX + ASCII bytes.
 
 ## Supported Editions
 
-Axiom continuously expands protocol coverage across client generations rather than locking the project to a single release target:
-
 | Edition | Scope | Transport | Status |
 | --- | --- | --- | --- |
-| **Bedrock Classic** | Legacy Bedrock builds | RakNet UDP | Supported |
-| **Bedrock Intermediate** | Mid-era Bedrock builds | RakNet UDP | Partial (expanding coverage) |
-| **Bedrock Modern** | Current NetherNet Bedrock releases | NetherNet WebRTC + HTTP | Supported |
+| **Bedrock Classic** | `0.15.0 – 0.15.10` (and legacy PE) | RakNet UDP | Supported |
+| **Bedrock Intermediate** | `0.16.x – 1.21.130+` (protocols `90..999`) | RakNet UDP | Supported |
+| **Bedrock Modern** | `1.26.60 – 1.26.66.1+` (`2220+` & derivatives) | NetherNet WebRTC + HTTP | Supported (`Axiom.zip` `bin/` with `ext-webrtc`) |
 | **Java Edition** | `1.21.4`, `26.1 – 26.3` (Native PC clients) | TCP (Shared / Dedicated) | Supported |
 
-Check the live compatibility matrix and release notes on **[axiommc.bond](https://axiommc.bond/#editions)** and **[axiommc.bond/#changelog](https://axiommc.bond/#changelog)** for exact tested client versions in each build.
+Check **[axiommc.bond](https://axiommc.bond/#editions)** and **[CHANGELOG.md](CHANGELOG.md)** for full per-release notes.
 
 ## Features
 
 - **Proxy-free cross-play:** RakNet UDP, NetherNet HTTP/WebRTC signaling, and Java Edition TCP run inside one server process (shared port or optional dedicated `java-port`).
-- **Consistent gameplay parity:** Unified knockback, food/potions, bows, offhand rules, and creative item filtering keep gameplay balanced across editions.
-- **Built-in diagnostics &amp; commands:** Includes `/version`, `/credits`, `/status`, `/list`, `/help`, `/give`, and `/netdebug` (`network.debug` packet logging).
-- **Single-file or source deployment:** Run ready-to-use `Axiom.phar` / `PocketMine-MP.phar` releases with startup update checks and SHA-256 verification, or run directly from source.
+- **Cross-edition Crafting & Skin Sync:** Full crafting support for Bedrock (`0.15.10`–`26.66+`) and Java (`1.21.4`–`26.3`), plus automatic async Mojang & Bedrock-to-Java skin resolution.
+- **Overworld WorldGen (`Y < 128`):** Connected continents, sculpted mountain chains, balanced biome rarity, snowy Ice Plains trees, villages with full rotation, and deterministic `0.15.10`-safe structures.
+- **Flexible Diagnostics:** `save-logs` toggle in `server.properties`, `network.log-level` (`normal`/`deep`/`hex`) & `hex-dump` in `axiom.yml`, and `/netdebug`.
 
 ## Quick Start
 
 ### Requirements
 
-- **PHP 8.2 or newer** (64-bit ZTS CLI runtime)
-- Firewall ports forwarded: **UDP** for Bedrock game/WebRTC traffic and **TCP** for shared/Java &amp; HTTP signaling.
+- **PHP 8.2 / 8.3 (64-bit ZTS CLI)** — pre-bundled inside **`Axiom.zip`** (`bin/php7/bin/php`, including built-in `ext-webrtc` + `libdatachannel` for Bedrock `1.26.x`)
+- Firewall ports forwarded: **UDP** (`19132` + `19133` WebRTC) and **TCP** (`19132` shared HTTP/Java + optional `25565` dedicated Java).
 
-<details>
-<summary>Required &amp; optional PHP extensions</summary>
+### Option 1: Run from Official Bundle (`Axiom.zip`, Recommended)
 
-- **Required (`PocketMine.php` / core runtime):** `bcmath`, `chunkutils2` (`^0.3.0`), `ctype`, `curl`, `date`, `gmp`, `hash`, `igbinary`, `json`, `mbstring`, `openssl`, `pcre`, `phar`, `pmmpthread` (`^6.0.4`), `reflection`, `sockets`, `spl`, `yaml`, `zip`, `zlib`
-- **Optional:** `leveldb` (`>= 0.2.1`, for LevelDB worlds), `ext-webrtc` (required for full modern NetherNet WebRTC sessions)
-
-</details>
-
-### Option 1: Run from Release PHAR
-
-1. Download `Axiom.phar` (or `PocketMine-MP.phar`) from **[axiommc.bond](https://axiommc.bond/#downloads)**.
-2. Verify the download against the published **SHA-256** checksum.
-3. Place the `.phar` inside an empty folder alongside your PHP ZTS binary and start the server:
+1. Download **`Axiom.zip`** (or standalone `PocketMine-MP.phar` for updates) from **[axiommc.bond/#downloads](https://axiommc.bond/#downloads)**.
+2. Extract `Axiom.zip` (preserving symlinks on Linux: `unzip` keeps symlinks automatically), verify the `PocketMine-MP.phar` SHA-256 checksum if updating standalone, and start the server:
 
 ```bash
-php Axiom.phar
+./start.sh
+# or directly:
+./bin/php7/bin/php PocketMine-MP.phar
 ```
 
 ### Option 2: Run from Source
-
-Clone the repository and run the server entry point with PHP 8.2+ ZTS:
 
 ```bash
 git clone https://github.com/DanzzuPMP/Axiom.git
@@ -80,34 +78,17 @@ cd Axiom
 php src/pocketmine/PocketMine.php
 ```
 
-> See **[axiommc.bond/#configuration](https://axiommc.bond/#configuration)** for `server.properties` and `pocketmine.yml` keys (`server-port`, `transport`, `enable-java`, `java-port`, `java-online-mode`, `java-username-prefix`, `xbox-auth`, `network.debug`) and plugin edition-detection methods (`$player->isJavaClient()`, `$player->isBedrockClient()`, `$player->getClientEdition()`).
+> See **[docs/PLUGIN_DEV_GUIDE.md](docs/PLUGIN_DEV_GUIDE.md)** and **[axiommc.bond/#configuration](https://axiommc.bond/#configuration)** for server keys (`server-port`, `transport`, `enable-java`, `java-port`, `java-online-mode`, `xbox-auth`, `save-logs`, `network.log-level`) and plugin helper methods (`$player->isJavaClient()`, `$player->isBedrockClient()`, `$player->getClientEdition()`).
 
-## Roadmap
+## Contributing & Community
 
-- [x] Classic and modern NetherNet Bedrock cross-play
-- [x] Built-in Java Edition (`1.21.4`, `26.1 – 26.3`) join, chunk streaming, spawn stability, and respawn flow
-- [x] Public open-source repository and documentation portal (`axiommc.bond`)
-- [ ] Broader live testing across intermediate Bedrock versions
-- [ ] Expanded Java Edition gameplay parity and future version support (`26.4+`)
-
-## Known Limitations
-
-- Vanilla Java Edition renders creative tabs client-side, so newer item icons remain visible in the creative menu; selecting, placing, or dropping unsupported items is blocked and cleared on the server.
-- Offhand slots are disabled for Java players on the server to maintain combat and inventory parity across editions.
-- Classic Bedrock clients cannot hear remote block placements by other players because older protocols lack remote world sound events.
-- Intermediate Bedrock versions and Mojang Java `online-mode` authentication remain under active cross-play validation.
-
-## Contributing &amp; Community
-
-Pull requests, bug reports, and cross-edition testing feedback are welcome now that the repository is open to the public:
-
-- **Bug Reports &amp; Suggestions:** Open an issue on **[GitHub Issues](https://github.com/DanzzuPMP/Axiom/issues)** with your client edition/version, Axiom release tag, and reproduction steps.
-- **Website &amp; Docs:** **[axiommc.bond](https://axiommc.bond)**
+- **Bug Reports & Suggestions:** Open an issue on **[GitHub Issues](https://github.com/DanzzuPMP/Axiom/issues)** with your client edition/version, Axiom release tag, and `/netdebug hex` diagnostics.
+- **Website & Docs:** **[axiommc.bond](https://axiommc.bond)**
 - **Discord:** `danzupmp`
 
 If you fork or modify Axiom, please retain Axiom's built-in project credits and respect the **LGPL-3.0** license.
 
-## Credits &amp; License
+## Credits & License
 
 - **Axiom** ([axiommc.bond](https://axiommc.bond)) — Maintained by **DanzzuPMP** (Discord: `danzupmp`).
 - Core server architecture and runtime components are derived from **PocketMine-MP** and distributed under the **LGPL-3.0** license.

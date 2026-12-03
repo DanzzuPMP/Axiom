@@ -41,7 +41,7 @@ class PluginCommand extends Command implements PluginIdentifiableCommand{
 			throw new InvalidCommandSyntaxException();
 		}
 
-		return $success;
+		return (bool) $success;
 	}
 
 	public function getExecutor() : CommandExecutor{
