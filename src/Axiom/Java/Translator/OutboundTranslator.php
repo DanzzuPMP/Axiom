@@ -14,6 +14,7 @@ use Axiom\Java\Protocol\JavaProtocol;
 use Axiom\Java\Protocol\Protocol1214;
 use Axiom\Java\Registry\JavaMappings;
 use Axiom\Java\Session\JavaSession;
+use Axiom\Java\Skin\JavaSkinHelper;
 use pocketmine\entity\Attribute;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Living;
@@ -496,12 +497,13 @@ final class OutboundTranslator{
 		}
 		$protocol = $session->getProtocolVersion();
 		$uuidBin = $packet->uuid->toBinary();
+		$targetPlayer = Server::getInstance()->getPlayerByUUID($packet->uuid);
 		$info = new JavaBinaryStream();
 		$info->writeByte(0x0d);
 		$info->writeVarInt(1);
 		$info->writeUuidBinary($uuidBin);
 		$info->writeString($packet->username);
-		$info->writeVarInt(0);
+		self::writeProfileProperties($info, $uuidBin, $targetPlayer);
 		$info->writeVarInt($packet->gameMode & 0x03);
 		$info->writeVarInt(1);
 		$session->sendPlayPacket("player_info_update", $info->getBuffer());
@@ -1057,6 +1059,10 @@ final class OutboundTranslator{
 		$out->writeVarInt($menuType);
 		$out->writeTextComponentNbt($title);
 		$session->sendPlayPacket("open_screen", $out->getBuffer());
+
+		if($packet->type === WindowTypes::WORKBENCH){
+			self::sendWorkbenchWindow($session, $player, $packet->windowId);
+		}
 	}
 
 	/**
@@ -1100,6 +1106,49 @@ final class OutboundTranslator{
 		self::sendLegacyWindowContent($session, $player, $windowId, $items);
 	}
 
+	public static function computeCraftingOutput(Player $player) : ?Item{
+		$grid = $player->getCraftingGrid();
+		if($grid === null){
+			return null;
+		}
+		$recipe = $player->getServer()->getCraftingManager()->matchGridRecipe($grid, $player->getCraftingProtocol());
+		if($recipe === null){
+			return null;
+		}
+		$results = $recipe->getResultsFor($grid);
+		if(!isset($results[0])){
+			return null;
+		}
+		$output = clone $results[0];
+		if($output->isNull() || !ItemFactory::isAllowedItemIn015($output)){
+			return null;
+		}
+		return $output;
+	}
+
+	public static function sendWorkbenchWindow(JavaSession $session, Player $player, int $windowId) : void{
+		$protocol = $session->getProtocolVersion();
+		$grid = $player->getCraftingGrid();
+		$inv = $player->getInventory();
+		$out = new JavaBinaryStream();
+		$out->writeVarInt($windowId);
+		$out->writeVarInt($session->nextWindowStateId());
+		$out->writeVarInt(46);
+		self::writeItemSlot($out, self::computeCraftingOutput($player), $protocol);
+		for($i = 0; $i < 9; $i++){
+			$item = ($grid !== null && $i < $grid->getSize()) ? $grid->getItem($i) : null;
+			self::writeItemSlot($out, $item, $protocol);
+		}
+		for($i = 9; $i <= 35; $i++){
+			self::writeItemSlot($out, $inv->getItem($i), $protocol);
+		}
+		for($i = 0; $i < 9; $i++){
+			self::writeItemSlot($out, $inv->getItem($i), $protocol);
+		}
+		self::writeItemSlot($out, $player->getCursorInventory()->getItem(0), $protocol);
+		$session->sendPlayPacket("container_set_content", $out->getBuffer());
+	}
+
 	/**
 	 * @param Item[] $slots
 	 */
@@ -1107,7 +1156,7 @@ final class OutboundTranslator{
 		$protocol = $session->getProtocolVersion();
 		$javaSlots = [];
 		$grid = $player->getCraftingGrid();
-		$javaSlots[0] = null;
+		$javaSlots[0] = self::computeCraftingOutput($player);
 		for($i = 0; $i < 4; $i++){
 			$javaSlots[1 + $i] = $grid !== null ? $grid->getItem($i) : null;
 		}
@@ -1275,16 +1324,90 @@ final class OutboundTranslator{
 		$out->writeByte(0x1d);
 		$out->writeVarInt(count($packet->entries));
 		foreach($packet->entries as $entry){
-			$out->writeUuidBinary($entry->uuid->toBinary());
-			$out->writeString($entry->username !== "" ? $entry->username : "Player");
-			$out->writeVarInt(0);
+			$uuidBin = $entry->uuid->toBinary();
 			$targetPlayer = Server::getInstance()->getPlayerByUUID($entry->uuid);
+			$out->writeUuidBinary($uuidBin);
+			$out->writeString($entry->username !== "" ? $entry->username : "Player");
+			self::writeProfileProperties($out, $uuidBin, $targetPlayer);
 			$gm = $targetPlayer !== null ? ($targetPlayer->getGamemode() & 0x03) : 0;
 			$out->writeVarInt($gm);
 			$out->writeVarInt(1);
 			$out->writeVarInt($targetPlayer !== null ? max(0, $targetPlayer->getPing()) : 0);
 		}
 		$session->sendPlayPacket("player_info_update", $out->getBuffer());
+	}
+
+	private static function writeProfileProperties(JavaBinaryStream $out, string $uuidBin, ?Player $player) : void{
+		$props = JavaSkinHelper::getPropertiesForUuid($uuidBin, $player);
+		$out->writeVarInt(count($props));
+		foreach($props as $prop){
+			$out->writeString((string) ($prop["name"] ?? ""));
+			$out->writeString((string) ($prop["value"] ?? ""));
+			$sig = $prop["signature"] ?? null;
+			if(is_string($sig) && $sig !== ""){
+				$out->writeBool(true);
+				$out->writeString($sig);
+			}else{
+				$out->writeBool(false);
+			}
+		}
+	}
+
+	public static function broadcastJavaPlayerSkin(Player $target) : void{
+		$uuidBin = $target->getUniqueId()->toBinary();
+		$props = JavaSkinHelper::getPropertiesForUuid($uuidBin, $target);
+		if(count($props) === 0){
+			return;
+		}
+		$username = $target->getDisplayName() !== "" ? $target->getDisplayName() : $target->getName();
+		$gm = $target->getGamemode() & 0x03;
+		$ping = max(0, $target->getPing());
+
+		$info = new JavaBinaryStream();
+		$info->writeByte(0x1d);
+		$info->writeVarInt(1);
+		$info->writeUuidBinary($uuidBin);
+		$info->writeString($username);
+		self::writeProfileProperties($info, $uuidBin, $target);
+		$info->writeVarInt($gm);
+		$info->writeVarInt(1);
+		$info->writeVarInt($ping);
+		$infoPayload = $info->getBuffer();
+
+		foreach(Server::getInstance()->getOnlinePlayers() as $viewer){
+			if(!$viewer->isJavaClient() || $viewer === $target){
+				continue;
+			}
+			$session = \Axiom\Java\JavaInterface::getSessionForPlayer($viewer);
+			if($session === null || $session->isClosed()){
+				continue;
+			}
+			$session->sendPlayPacket("player_info_update", $infoPayload);
+			$tracked = $session->getTrackedEntity($target->getId());
+			if($tracked !== null){
+				// Re-spawn tracked player entity so Java client reloads the updated player texture immediately
+				$remove = new JavaBinaryStream();
+				$remove->writeVarInt(1);
+				$remove->writeVarInt($target->getId());
+				$session->sendPlayPacket("remove_entities", $remove->getBuffer());
+				$session->untrackEntity($target->getId());
+				self::emitSpawnEntityPacket(
+					$session,
+					$target->getId(),
+					$uuidBin,
+					JavaMappings::playerEntityJavaType($session->getProtocolVersion()),
+					(float) $target->x,
+					(float) $target->y,
+					(float) $target->z,
+					(float) $target->yaw,
+					(float) $target->headYaw,
+					(float) $target->pitch
+				);
+				$target->sendData([$viewer]);
+				$target->getInventory()->sendHeldItem($viewer);
+				$target->getArmorInventory()->sendContents($viewer);
+			}
+		}
 	}
 
 	private static function sendAbilities(JavaSession $session, Player $player, AdventureSettingsPacket $packet) : void{

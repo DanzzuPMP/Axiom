@@ -86,6 +86,20 @@ class MainLogger extends AttachableThreadSafeLogger{
 		$this->logToFile = $logToFile && $this->logWriterThread !== null;
 	}
 
+	/**
+	 * Writes a detail/HEX entry straight to the raw log file (*_raw.log) without printing to console.
+	 */
+	public function writeRawOnly(string $message) : void{
+		if(!$this->logToFile || $this->logWriterThread === null){
+			return;
+		}
+		$time = new DateTime('now', new DateTimeZone($this->timezone));
+		$clean = TextFormat::clean($message);
+		$this->synchronized(function() use ($time, $clean) : void{
+			$this->logWriterThread->write($time->format("Y-m-d H:i:s") . " | RAW   > " . $clean . PHP_EOL, false);
+		});
+	}
+
 	public function logException(\Throwable $e, $trace = null) : void{
 		$this->critical(implode("\n", Utils::printableExceptionInfo($e, $trace)));
 	}

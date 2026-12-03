@@ -16,11 +16,14 @@ use Axiom\Java\Session\JavaSession;
 use pocketmine\entity\Vehicle;
 use pocketmine\entity\vehicle\Boat;
 use pocketmine\event\player\PlayerInteractEvent;
+use pocketmine\inventory\CraftingGrid;
+use pocketmine\inventory\CraftingRecipe;
 use pocketmine\inventory\Inventory;
 use pocketmine\item\Item;
 use pocketmine\item\ItemFactory;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\AnimatePacket;
+use pocketmine\network\mcpe\protocol\types\WindowTypes;
 use pocketmine\Player;
 use function fmod;
 use function max;
@@ -548,6 +551,12 @@ final class InboundTranslator{
 			return;
 		}
 
+		$winInfo = $windowId === 0 ? null : $session->getOpenWindowInfo($windowId);
+		if($slot === 0 && ($windowId === 0 || ($winInfo !== null && $winInfo["type"] === WindowTypes::WORKBENCH))){
+			self::handleCraftOutputClick($session, $player, $windowId, $mode, $button);
+			return;
+		}
+
 		$resolved = self::resolveAnyWindowSlot($session, $player, $windowId, $slot);
 		if($resolved === null){
 			self::resyncWindow($session, $player, $windowId);
@@ -555,6 +564,14 @@ final class InboundTranslator{
 		}
 		[$inv, $invSlot] = $resolved;
 		$slotItem = clone $inv->getItem($invSlot);
+
+		if($mode === 1){
+			if(!$slotItem->isNull()){
+				self::handleShiftClickTransfer($session, $player, $windowId, $slot, $inv, $invSlot, $slotItem);
+			}
+			self::resyncWindow($session, $player, $windowId);
+			return;
+		}
 
 		if($mode === 0){
 			if($button === 0){
@@ -622,6 +639,215 @@ final class InboundTranslator{
 		self::resyncWindow($session, $player, $windowId);
 	}
 
+	private static function handleCraftOutputClick(JavaSession $session, Player $player, int $windowId, int $mode, int $button) : void{
+		$grid = $player->getCraftingGrid();
+		if($grid === null){
+			self::resyncWindow($session, $player, $windowId);
+			return;
+		}
+		$craftingManager = $player->getServer()->getCraftingManager();
+		$proto = $player->getCraftingProtocol();
+		$recipe = $craftingManager->matchGridRecipe($grid, $proto);
+		if($recipe === null){
+			self::resyncWindow($session, $player, $windowId);
+			return;
+		}
+
+		$results = $recipe->getResultsFor($grid);
+		$primary = isset($results[0]) ? clone $results[0] : null;
+		if($primary === null || $primary->isNull() || !ItemFactory::isAllowedItemIn015($primary)){
+			self::resyncWindow($session, $player, $windowId);
+			return;
+		}
+
+		$cursorInv = $player->getCursorInventory();
+		$cursor = clone $cursorInv->getItem(0);
+
+		if($mode === 0){
+			if($cursor->isNull()){
+				if(self::consumeRecipeOnce($grid, $recipe)){
+					$cursorInv->setItem(0, $primary, false);
+				}
+			}elseif($cursor->equals($primary, true, true) && ($cursor->getCount() + $primary->getCount()) <= $cursor->getMaxStackSize()){
+				if(self::consumeRecipeOnce($grid, $recipe)){
+					$cursor->setCount($cursor->getCount() + $primary->getCount());
+					$cursorInv->setItem(0, $cursor, false);
+				}
+			}
+		}elseif($mode === 1){
+			$inv = $player->getInventory();
+			for($iter = 0; $iter < 64; $iter++){
+				$currentRecipe = $craftingManager->matchGridRecipe($grid, $proto);
+				if($currentRecipe === null){
+					break;
+				}
+				$curResults = $currentRecipe->getResultsFor($grid);
+				$curPrimary = isset($curResults[0]) ? clone $curResults[0] : null;
+				if($curPrimary === null || $curPrimary->isNull() || !ItemFactory::isAllowedItemIn015($curPrimary)){
+					break;
+				}
+				if(!$curPrimary->equals($primary, true, true)){
+					break;
+				}
+				if(!$inv->canAddItem($curPrimary)){
+					break;
+				}
+				if(!self::consumeRecipeOnce($grid, $currentRecipe)){
+					break;
+				}
+				$inv->addItem($curPrimary);
+			}
+		}elseif($mode === 2 && $button >= 0 && $button <= 8){
+			$inv = $player->getInventory();
+			$hotbarItem = clone $inv->getItem($button);
+			if($hotbarItem->isNull()){
+				if(self::consumeRecipeOnce($grid, $recipe)){
+					$inv->setItem($button, $primary, false);
+				}
+			}elseif($hotbarItem->equals($primary, true, true) && ($hotbarItem->getCount() + $primary->getCount()) <= $hotbarItem->getMaxStackSize()){
+				if(self::consumeRecipeOnce($grid, $recipe)){
+					$hotbarItem->setCount($hotbarItem->getCount() + $primary->getCount());
+					$inv->setItem($button, $hotbarItem, false);
+				}
+			}
+		}elseif($mode === 4){
+			if(self::consumeRecipeOnce($grid, $recipe)){
+				$player->dropItem($primary);
+			}
+		}
+
+		self::resyncWindow($session, $player, $windowId);
+	}
+
+	private static function consumeRecipeOnce(CraftingGrid $grid, CraftingRecipe $recipe) : bool{
+		$needed = $recipe->getIngredientList();
+		$toConsume = [];
+		$remainingSlots = [];
+		for($i = 0; $i < $grid->getSize(); $i++){
+			$item = $grid->getItem($i);
+			if(!$item->isNull()){
+				$remainingSlots[$i] = clone $item;
+			}
+		}
+
+		foreach($needed as $req){
+			if($req->isNull()){
+				continue;
+			}
+			$matched = false;
+			foreach($remainingSlots as $slotIdx => $have){
+				if($have->equals($req, !$req->hasAnyDamageValue(), $req->hasCompoundTag()) && $have->getCount() >= $req->getCount()){
+					$toConsume[$slotIdx] = ($toConsume[$slotIdx] ?? 0) + $req->getCount();
+					$have->setCount($have->getCount() - $req->getCount());
+					if($have->getCount() <= 0){
+						unset($remainingSlots[$slotIdx]);
+					}else{
+						$remainingSlots[$slotIdx] = $have;
+					}
+					$matched = true;
+					break;
+				}
+			}
+			if(!$matched){
+				return false;
+			}
+		}
+
+		foreach($toConsume as $slotIdx => $amount){
+			$item = clone $grid->getItem($slotIdx);
+			$newCount = $item->getCount() - $amount;
+			if($newCount <= 0){
+				$grid->setItem($slotIdx, ItemFactory::get(Item::AIR, 0, 0), false);
+			}else{
+				$item->setCount($newCount);
+				$grid->setItem($slotIdx, $item, false);
+			}
+		}
+		return true;
+	}
+
+	private static function handleShiftClickTransfer(JavaSession $session, Player $player, int $windowId, int $javaSlot, Inventory $sourceInv, int $sourceSlot, Item $item) : void{
+		$playerInv = $player->getInventory();
+		$moving = clone $item;
+		$leftover = clone $item;
+
+		if($windowId === 0){
+			if($javaSlot >= 1 && $javaSlot <= 8){
+				$targetRanges = [[9, 35], [0, 8]];
+				$leftover = self::moveItemIntoRanges($moving, $playerInv, $targetRanges);
+			}elseif($javaSlot >= 9 && $javaSlot <= 35){
+				$leftover = self::moveItemIntoRanges($moving, $playerInv, [[0, 8]]);
+			}elseif($javaSlot >= 36 && $javaSlot <= 44){
+				$leftover = self::moveItemIntoRanges($moving, $playerInv, [[9, 35]]);
+			}
+		}else{
+			$info = $session->getOpenWindowInfo($windowId);
+			if($info === null){
+				return;
+			}
+			if($info["type"] === WindowTypes::WORKBENCH){
+				if($javaSlot >= 1 && $javaSlot <= 9){
+					$leftover = self::moveItemIntoRanges($moving, $playerInv, [[9, 35], [0, 8]]);
+				}elseif($javaSlot >= 10 && $javaSlot <= 36){
+					$leftover = self::moveItemIntoRanges($moving, $playerInv, [[0, 8]]);
+				}elseif($javaSlot >= 37 && $javaSlot <= 45){
+					$leftover = self::moveItemIntoRanges($moving, $playerInv, [[9, 35]]);
+				}
+			}else{
+				$container = $player->getWindow($windowId);
+				if($container === null){
+					return;
+				}
+				$size = max(1, $info["size"]);
+				if($javaSlot < $size){
+					$leftover = self::moveItemIntoRanges($moving, $playerInv, [[0, 8], [9, 35]]);
+				}else{
+					$leftover = self::moveItemIntoRanges($moving, $container, [[0, $size - 1]]);
+				}
+			}
+		}
+
+		if($leftover->getCount() !== $item->getCount()){
+			$sourceInv->setItem($sourceSlot, $leftover->getCount() > 0 ? $leftover : ItemFactory::get(Item::AIR, 0, 0), false);
+		}
+	}
+
+	/**
+	 * @param array<int, array{0: int, 1: int}> $ranges
+	 */
+	private static function moveItemIntoRanges(Item $item, Inventory $destInv, array $ranges) : Item{
+		$remaining = clone $item;
+		// First pass: merge into existing matching stacks
+		foreach($ranges as [$start, $end]){
+			for($s = $start; $s <= $end; $s++){
+				$existing = $destInv->getItem($s);
+				if(!$existing->isNull() && $existing->equals($remaining, true, true)){
+					$space = max(0, $existing->getMaxStackSize() - $existing->getCount());
+					if($space > 0){
+						$add = min($space, $remaining->getCount());
+						$updated = clone $existing;
+						$updated->setCount($existing->getCount() + $add);
+						$destInv->setItem($s, $updated, false);
+						$remaining->setCount($remaining->getCount() - $add);
+						if($remaining->getCount() <= 0){
+							return ItemFactory::get(Item::AIR, 0, 0);
+						}
+					}
+				}
+			}
+		}
+		// Second pass: fill empty slots
+		foreach($ranges as [$start, $end]){
+			for($s = $start; $s <= $end; $s++){
+				if($destInv->getItem($s)->isNull()){
+					$destInv->setItem($s, clone $remaining, false);
+					return ItemFactory::get(Item::AIR, 0, 0);
+				}
+			}
+		}
+		return $remaining;
+	}
+
 	/**
 	 * @return array{0: Inventory, 1: int}|null
 	 */
@@ -630,8 +856,27 @@ final class InboundTranslator{
 			return self::resolveJavaPlayerSlot($player, $slot);
 		}
 		$info = $session->getOpenWindowInfo($windowId);
+		if($info === null){
+			return null;
+		}
+		if($info["type"] === WindowTypes::WORKBENCH){
+			if($slot >= 1 && $slot <= 9){
+				$grid = $player->getCraftingGrid();
+				if($grid !== null && ($slot - 1) < $grid->getSize()){
+					return [$grid, $slot - 1];
+				}
+				return null;
+			}
+			if($slot >= 10 && $slot <= 36){
+				return [$player->getInventory(), $slot - 1];
+			}
+			if($slot >= 37 && $slot <= 45){
+				return [$player->getInventory(), $slot - 37];
+			}
+			return null;
+		}
 		$container = $player->getWindow($windowId);
-		if($info === null || $container === null){
+		if($container === null){
 			return null;
 		}
 		$size = max(1, $info["size"]);
@@ -676,9 +921,15 @@ final class InboundTranslator{
 			$player->getArmorInventory()->sendContents($player);
 			self::clearOffhand($session, $player);
 		}else{
-			$win = $player->getWindow($windowId);
-			if($win !== null){
-				$win->sendContents($player);
+			$info = $session->getOpenWindowInfo($windowId);
+			if($info !== null && $info["type"] === WindowTypes::WORKBENCH){
+				OutboundTranslator::sendWorkbenchWindow($session, $player, $windowId);
+				$player->getInventory()->sendContents($player);
+			}else{
+				$win = $player->getWindow($windowId);
+				if($win !== null){
+					$win->sendContents($player);
+				}
 			}
 		}
 		$cursorOut = new JavaBinaryStream();

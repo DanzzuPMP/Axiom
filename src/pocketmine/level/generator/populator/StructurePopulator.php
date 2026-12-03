@@ -117,6 +117,9 @@ class StructurePopulator extends Populator{
 		$this->tryDesertFeature($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryWitchHut($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->trySnowyIgloo($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryTaigaCabin($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryForestShrine($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryMountainOutpost($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryStoneRuinOrCamp($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryDungeon($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 	}
@@ -210,7 +213,7 @@ class StructurePopulator extends Populator{
 			return;
 		}
 		$stats = $this->measureFootprint($level, $ox, $oz, $w, $d, $gen);
-		if($stats === null or $stats[2] > 7){
+		if($stats === null or $stats[2] > 5){
 			return;
 		}
 		$gy = (int) round(($stats[0] + $stats[1]) * 0.5);
@@ -228,7 +231,7 @@ class StructurePopulator extends Populator{
 				if(!$out->contains($wx, $wz)){
 					continue;
 				}
-				$this->groundColumn($out, $wx, $gy, $wz, Block::SANDSTONE, 0, 8);
+				$this->groundColumn($out, $wx, $gy, $wz, Block::SANDSTONE, 0, 12);
 				$this->setBlock($out, $wx, $gy, $wz, Block::SANDSTONE, 0);
 			}
 		}
@@ -810,5 +813,251 @@ class StructurePopulator extends Populator{
 		if(($h & 1) === 0){
 			$this->setBlock($out, $cx, $dy + 1, $cz + $hd - 1, Block::CHEST, 2);
 		}
+	}
+
+	/**
+	 * 7. Taiga Hunter Cabin (7x7, grounded stone base, spruce walls, hearth, chest & crafting bench).
+	 */
+	private function tryTaigaCabin(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
+		$region = 14;
+		$rx = self::floorDiv($chunkX, $region);
+		$rz = self::floorDiv($chunkZ, $region);
+		$h = self::regionHash($rx, $rz, $seed, 0x77CDEF);
+
+		$ccx = $rx * $region + 3 + (abs($h) % ($region - 6));
+		$ccz = $rz * $region + 3 + (abs($h >> 8) % ($region - 6));
+		if(abs($chunkX - $ccx) > 1 or abs($chunkZ - $ccz) > 1){
+			return;
+		}
+		if(VillagePopulator::hasVillageInRegion($ccx, $ccz, $seed)){
+			return;
+		}
+
+		$ox = ($ccx << 4) + 4;
+		$oz = ($ccz << 4) + 4;
+		$w = 7;
+		$d = 7;
+		if(!$this->overlapsChunk($ox, $oz, $w, $d, $chunkX, $chunkZ)){
+			return;
+		}
+
+		[, $biome] = $this->sampleSurface($level, $ox + 3, $oz + 3, $gen);
+		if($biome !== Biome::TAIGA and $biome !== Biome::ICE_PLAINS){
+			return;
+		}
+		$stats = $this->measureFootprint($level, $ox, $oz, $w, $d, $gen);
+		if($stats === null or $stats[2] > 4){
+			return;
+		}
+		$gy = $stats[0];
+		if($gy < 64 or $gy > 90){
+			return;
+		}
+
+		$this->clearVegetatedSpace($out, $ox, $gy, $oz, $w, 9, $d);
+
+		for($lx = 0; $lx < $w; ++$lx){
+			for($lz = 0; $lz < $d; ++$lz){
+				$wx = $ox + $lx;
+				$wz = $oz + $lz;
+				if(!$out->contains($wx, $wz)){
+					continue;
+				}
+				$this->groundColumn($out, $wx, $gy, $wz, Block::COBBLESTONE, 0, 12);
+				$isEdge = ($lx === 0 or $lx === $w - 1 or $lz === 0 or $lz === $d - 1);
+				$this->setBlock($out, $wx, $gy, $wz, $isEdge ? Block::COBBLESTONE : Block::PLANKS, $isEdge ? 0 : 1);
+
+				$isCorner = (($lx === 0 or $lx === $w - 1) and ($lz === 0 or $lz === $d - 1));
+				for($ly = 1; $ly <= 3; ++$ly){
+					if($isCorner){
+						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::LOG, 1);
+					}elseif($isEdge){
+						if($lz === 0 and $lx === 3 and $ly <= 2){
+							$this->setBlock($out, $wx, $gy + $ly, $wz, Block::AIR, 0);
+						}elseif($ly === 2 and (($lx === 3 and $lz === $d - 1) or ($lz === 3 and ($lx === 0 or $lx === $w - 1)))){
+							$this->setBlock($out, $wx, $gy + $ly, $wz, Block::GLASS_PANE, 0);
+						}else{
+							$this->setBlock($out, $wx, $gy + $ly, $wz, Block::PLANKS, 1);
+						}
+					}else{
+						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::AIR, 0);
+					}
+				}
+			}
+		}
+
+		// Pitched spruce stair roof + stone chimney
+		for($lx = 0; $lx < $w; ++$lx){
+			for($lz = 0; $lz < $d; ++$lz){
+				$wx = $ox + $lx;
+				$wz = $oz + $lz;
+				if($lx === 0 or $lx === $w - 1){
+					$this->setBlock($out, $wx, $gy + 4, $wz, Block::SPRUCE_WOOD_STAIRS, $lx === 0 ? 0 : 1);
+				}elseif($lx === 1 or $lx === $w - 2){
+					$this->setBlock($out, $wx, $gy + 4, $wz, Block::PLANKS, 1);
+					$this->setBlock($out, $wx, $gy + 5, $wz, Block::SPRUCE_WOOD_STAIRS, $lx === 1 ? 0 : 1);
+				}elseif($lx === 2 or $lx === $w - 3){
+					$this->setBlock($out, $wx, $gy + 5, $wz, Block::PLANKS, 1);
+					$this->setBlock($out, $wx, $gy + 6, $wz, Block::SPRUCE_WOOD_STAIRS, $lx === 2 ? 0 : 1);
+				}else{
+					$this->setBlock($out, $wx, $gy + 6, $wz, Block::WOODEN_SLAB, 1);
+				}
+			}
+		}
+		for($cy = 1; $cy <= 7; ++$cy){
+			$this->setBlock($out, $ox + $w - 2, $gy + $cy, $oz + $d - 2, Block::COBBLESTONE, 0);
+		}
+		$this->setBlock($out, $ox + 3, $gy + 1, $oz, Block::WOODEN_DOOR_BLOCK, 1);
+		$this->setBlock($out, $ox + 3, $gy + 2, $oz, Block::WOODEN_DOOR_BLOCK, 8);
+		$this->setBlock($out, $ox + 1, $gy + 1, $oz + $d - 2, Block::CHEST, 2);
+		$this->setBlock($out, $ox + 2, $gy + 1, $oz + $d - 2, Block::CRAFTING_TABLE, 0);
+		$this->setBlock($out, $ox + $w - 3, $gy + 1, $oz + $d - 2, Block::FURNACE, 2);
+		$this->setBlock($out, $ox + 3, $gy + 3, $oz + 1, Block::TORCH, 3);
+	}
+
+	/**
+	 * 8. Forest Mossy Shrine (7x7 overgrown stone brick ruins with brazier & buried chest).
+	 */
+	private function tryForestShrine(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
+		$region = 14;
+		$rx = self::floorDiv($chunkX, $region);
+		$rz = self::floorDiv($chunkZ, $region);
+		$h = self::regionHash($rx, $rz, $seed, 0x88E1F2);
+
+		$ccx = $rx * $region + 3 + (abs($h) % ($region - 6));
+		$ccz = $rz * $region + 3 + (abs($h >> 8) % ($region - 6));
+		if(abs($chunkX - $ccx) > 1 or abs($chunkZ - $ccz) > 1){
+			return;
+		}
+		if(VillagePopulator::hasVillageInRegion($ccx, $ccz, $seed)){
+			return;
+		}
+
+		$ox = ($ccx << 4) + 4;
+		$oz = ($ccz << 4) + 4;
+		$w = 7;
+		$d = 7;
+		if(!$this->overlapsChunk($ox, $oz, $w, $d, $chunkX, $chunkZ)){
+			return;
+		}
+
+		[, $biome] = $this->sampleSurface($level, $ox + 3, $oz + 3, $gen);
+		if($biome !== Biome::FOREST and $biome !== Biome::BIRCH_FOREST and $biome !== Biome::PLAINS){
+			return;
+		}
+		$stats = $this->measureFootprint($level, $ox, $oz, $w, $d, $gen);
+		if($stats === null or $stats[2] > 4){
+			return;
+		}
+		$gy = $stats[0];
+		if($gy < 64 or $gy > 88){
+			return;
+		}
+
+		$this->clearVegetatedSpace($out, $ox, $gy, $oz, $w, 8, $d);
+
+		for($lx = 0; $lx < $w; ++$lx){
+			for($lz = 0; $lz < $d; ++$lz){
+				$wx = $ox + $lx;
+				$wz = $oz + $lz;
+				if(!$out->contains($wx, $wz)){
+					continue;
+				}
+				$this->groundColumn($out, $wx, $gy, $wz, Block::COBBLESTONE, 0, 12);
+				$mh = abs($wx * 11 + $wz * 23 + $h);
+				$floorMeta = ($mh % 4 === 0) ? 1 : (($mh % 3 === 0) ? 2 : 0); // mossy / cracked / normal brick
+				$this->setBlock($out, $wx, $gy, $wz, Block::STONE_BRICK, $floorMeta);
+			}
+		}
+
+		// Corner pillars with carved caps
+		foreach([[1, 1], [5, 1], [1, 5], [5, 5]] as [$px, $pz]){
+			$wx = $ox + $px;
+			$wz = $oz + $pz;
+			$this->setBlock($out, $wx, $gy + 1, $wz, Block::STONE_BRICK, 1);
+			$this->setBlock($out, $wx, $gy + 2, $wz, Block::STONE_BRICK, 2);
+			$this->setBlock($out, $wx, $gy + 3, $wz, Block::STONE_BRICK, 3);
+			$this->setBlock($out, $wx, $gy + 4, $wz, Block::STONE_SLAB, 5);
+		}
+		// Central altar & hidden mossy treasure underneath
+		$cx = $ox + 3;
+		$cz = $oz + 3;
+		$this->setBlock($out, $cx, $gy - 1, $cz, Block::CHEST, 2);
+		$this->setBlock($out, $cx, $gy, $cz, Block::MOSSY_COBBLESTONE, 0);
+		$this->setBlock($out, $cx, $gy + 1, $cz, Block::STONE_BRICK, 3);
+		$this->setBlock($out, $cx, $gy + 2, $cz, Block::TORCH, 5);
+	}
+
+	/**
+	 * 9. Mountain Miner Outpost (7x7 ore-prospector camp on high foothills & mountain shelves).
+	 */
+	private function tryMountainOutpost(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
+		$region = 12;
+		$rx = self::floorDiv($chunkX, $region);
+		$rz = self::floorDiv($chunkZ, $region);
+		$h = self::regionHash($rx, $rz, $seed, 0x99F3A4);
+
+		$ccx = $rx * $region + 2 + (abs($h) % ($region - 4));
+		$ccz = $rz * $region + 2 + (abs($h >> 8) % ($region - 4));
+		if(abs($chunkX - $ccx) > 1 or abs($chunkZ - $ccz) > 1){
+			return;
+		}
+
+		$ox = ($ccx << 4) + 4;
+		$oz = ($ccz << 4) + 4;
+		$w = 7;
+		$d = 7;
+		if(!$this->overlapsChunk($ox, $oz, $w, $d, $chunkX, $chunkZ)){
+			return;
+		}
+
+		[, $biome] = $this->sampleSurface($level, $ox + 3, $oz + 3, $gen);
+		if($biome !== Biome::MOUNTAINS and $biome !== Biome::SMALL_MOUNTAINS){
+			return;
+		}
+		$stats = $this->measureFootprint($level, $ox, $oz, $w, $d, $gen);
+		if($stats === null or $stats[2] > 5){
+			return;
+		}
+		$gy = $stats[0];
+		if($gy < 72 or $gy > 106){
+			return;
+		}
+
+		$this->clearVegetatedSpace($out, $ox, $gy, $oz, $w, 7, $d);
+
+		for($lx = 0; $lx < $w; ++$lx){
+			for($lz = 0; $lz < $d; ++$lz){
+				$wx = $ox + $lx;
+				$wz = $oz + $lz;
+				if(!$out->contains($wx, $wz)){
+					continue;
+				}
+				$this->groundColumn($out, $wx, $gy, $wz, Block::COBBLESTONE, 0, 12);
+				$mh = abs($wx * 17 + $wz * 13 + $h);
+				$this->setBlock($out, $wx, $gy, $wz, ($mh % 3 === 0) ? Block::GRAVEL : Block::COBBLESTONE, 0);
+			}
+		}
+
+		// Timber support canopy
+		foreach([[1, 1], [5, 1], [1, 5], [5, 5]] as [$px, $pz]){
+			for($ly = 1; $ly <= 3; ++$ly){
+				$this->setBlock($out, $ox + $px, $gy + $ly, $oz + $pz, Block::FENCE, 0);
+			}
+		}
+		for($lx = 1; $lx <= 5; ++$lx){
+			for($lz = 1; $lz <= 5; ++$lz){
+				$this->setBlock($out, $ox + $lx, $gy + 4, $oz + $lz, Block::WOODEN_SLAB, 0);
+			}
+		}
+		// Rails, furnace, chest, torch
+		for($rxOff = 0; $rxOff <= 4; ++$rxOff){
+			$this->setBlock($out, $ox + 1 + $rxOff, $gy + 1, $oz + 3, Block::RAIL, 1);
+		}
+		$this->setBlock($out, $ox + 2, $gy + 1, $oz + 1, Block::FURNACE, 3);
+		$this->setBlock($out, $ox + 3, $gy + 1, $oz + 1, Block::CHEST, 3);
+		$this->setBlock($out, $ox + 4, $gy + 1, $oz + 1, Block::CRAFTING_TABLE, 0);
+		$this->setBlock($out, $ox + 1, $gy + 2, $oz + 1, Block::TORCH, 5);
+		$this->setBlock($out, $ox + 5, $gy + 2, $oz + 5, Block::TORCH, 5);
 	}
 }

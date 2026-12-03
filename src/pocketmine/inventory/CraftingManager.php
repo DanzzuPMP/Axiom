@@ -160,34 +160,32 @@ class CraftingManager{
         BlockFactory::init();
 
         $pk = new CraftingDataPacket();
-        $pk->cleanRecipes = $protocol >= ProtocolInfo::PROTOCOL_2225 ? false : true;
-        if($protocol < ProtocolInfo::PROTOCOL_2225){
-            foreach($this->getShapelessRecipes($protocol) as $list){
-                foreach($list as $recipe){
-                    $pk->addShapelessRecipe($recipe);
-                }
+        $pk->cleanRecipes = true;
+        foreach($this->getShapelessRecipes($protocol) as $list){
+            foreach($list as $recipe){
+                $pk->addShapelessRecipe($recipe);
             }
-            foreach($this->getShapedRecipes($protocol) as $list){
-                foreach($list as $recipe){
-                    $pk->addShapedRecipe($recipe);
-                }
+        }
+        foreach($this->getShapedRecipes($protocol) as $list){
+            foreach($list as $recipe){
+                $pk->addShapedRecipe($recipe);
             }
-            foreach($this->furnaceRecipes as $recipe){
-                $pk->addFurnaceRecipe($recipe);
-            }
-            foreach($this->brewingRecipes as $recipe){
-                $input = $recipe->getPotion();
-                $ingredient = $recipe->getInput();
-                $output = $recipe->getResult();
-                $pk->potionTypeRecipes[] = new PotionTypeRecipe(
-                    $input->getId(),
-                    $input->getDamage(),
-                    $ingredient->getId(),
-                    $ingredient->getDamage(),
-                    $output->getId(),
-                    $output->getDamage()
-                );
-            }
+        }
+        foreach($this->furnaceRecipes as $recipe){
+            $pk->addFurnaceRecipe($recipe);
+        }
+        foreach($this->brewingRecipes as $recipe){
+            $input = $recipe->getPotion();
+            $ingredient = $recipe->getInput();
+            $output = $recipe->getResult();
+            $pk->potionTypeRecipes[] = new PotionTypeRecipe(
+                $input->getId(),
+                $input->getDamage(),
+                $ingredient->getId(),
+                $ingredient->getDamage(),
+                $output->getId(),
+                $output->getDamage()
+            );
         }
         $pk->setProtocol($protocol);
         $pk->encode();
@@ -322,6 +320,35 @@ class CraftingManager{
 			foreach($this->shapelessRecipes[$shapelessKey][$outputHash] as $recipe){
 				if($recipe->matchesCraftingGrid($grid)){
 					return $recipe;
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Finds the first crafting recipe whose ingredients match the current grid contents.
+	 */
+	public function matchGridRecipe(CraftingGrid $grid, int $protocol) : ?CraftingRecipe{
+		$shapedKey = $this->getShapedRecipesListKey($protocol);
+		if(isset($this->shapedRecipes[$shapedKey])){
+			foreach($this->shapedRecipes[$shapedKey] as $list){
+				foreach($list as $recipe){
+					if($recipe->matchesCraftingGrid($grid)){
+						return $recipe;
+					}
+				}
+			}
+		}
+
+		$shapelessKey = $this->getShapelessRecipesListKey($protocol);
+		if(isset($this->shapelessRecipes[$shapelessKey])){
+			foreach($this->shapelessRecipes[$shapelessKey] as $list){
+				foreach($list as $recipe){
+					if($recipe->matchesCraftingGrid($grid)){
+						return $recipe;
+					}
 				}
 			}
 		}

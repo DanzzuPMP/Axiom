@@ -75,5 +75,10 @@ redstone:
  pulse-frequency: 1
 
 network:
- # Deep packet and connection logging for diagnostics
+ # Deep packet, raw log, and HEX diagnostic settings
  debug: true
+ # Levels: "normal", "deep", "hex"
+ log-level: "normal"
+ hex-dump: false
+ hex-max-bytes: 512
+ raw-log: true

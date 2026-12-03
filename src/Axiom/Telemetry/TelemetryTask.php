@@ -29,15 +29,15 @@ final class TelemetryTask extends AsyncTask{
 	private const CONFIG_URL = "https://axiommc.bond/data/telemetry.json";
 
 	public function __construct(
-		private string $supabaseUrl,
-		private string $supabaseAnonKey,
+		private string $endpointUrl,
+		private string $endpointKey,
 		private string $payloadJson,
 		private bool $allowRemoteConfigLookup = true
 	){}
 
 	public function onRun() : void{
-		$url = rtrim(trim($this->supabaseUrl), "/");
-		$key = trim($this->supabaseAnonKey);
+		$url = rtrim(trim($this->endpointUrl), "/");
+		$key = trim($this->endpointKey);
 
 		if($url === "" || $key === ""){
 			if(!$this->allowRemoteConfigLookup){

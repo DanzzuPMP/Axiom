@@ -2,6 +2,37 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.2
+
+Cross-edition crafting & skin parity, deep raw/HEX diagnostic logging, hardcoded Axiom telemetry, and Overworld biome/structure polish across Bedrock (`0.15.10 - 1.26.66.1+`) and Java (`1.21.4`, `26.1 - 26.3`).
+
+### Added
+
+- **Bedrock `26.66+` (`PROTOCOL_2225`) Crafting Wire Support:** Implemented `CraftingDataPacket::encodePayload2225()`, `NetworkBinaryStream::putRecipeIngredient2225()`, and `CraftingManager` caching for `>= 2225` (`shaped`, `shapeless`, `furnace`, `potionType`, `potionContainer`, `cleanRecipes = true`, palette-safe filtering).
+- **Java Edition (`1.21.4` & `26.1 - 26.3`) Full Crafting:** Added `CraftingManager::matchGridRecipe()`, dynamic crafting result slot (`0`) evaluation in `OutboundTranslator` (`sendFullPlayerWindow`, `sendWorkbenchWindow`), and click/shift-click/hotbar/drop execution + `consumeRecipeOnce()` in `InboundTranslator` for both 2x2 inventory and 3x3 Crafting Table windows.
+- **Cross-Edition Skin Sync (`JavaSkinHelper`, `MojangSkinFetchTask`, `BedrockSkinUploadTask`):** Async Mojang signed `textures` fetch + PNG->RGBA Bedrock skin conversion for offline/online Java joins, plus async MineSkin upload (cached by SHA-256 with Mojang username fallback) & live `player_info_update` broadcasts so Java and Bedrock players (`0.15.10`–`26.66+`) see each other's skins instead of default Steve.
+- **Deep / Raw / HEX Server Diagnostics:** Added `network.log-level` (`normal`, `deep`, `hex`), `network.hex-dump`, `network.hex-max-bytes`, and `network.raw-log` settings in `axiom.yml` / `pocketmine.yml`, formatted 16-byte HEX+ASCII dumps across RakLib, NetherNet, MCPE, and Java transports (`MainLogger::writeRawOnly()` into `*_raw.log` + `logs/debug/`), and upgraded `/netdebug [off|normal|deep|hex|hexbytes <n>|raw <on|off>]`.
+- **3 New `0.15.10`-Safe WorldGen Structures:** Added **Taiga Hunter Cabin**, **Forest Mossy Shrine**, and **Mountain Miner Outpost** in `StructurePopulator` with deeper `12`-block foundation grounding and stricter slope validation.
+
+### Changed
+
+- **Telemetry Hardcoded to Axiom Only:** Removed user-facing `telemetry:` / `supabase-url` / `supabase-anon-key` overrides from `pocketmine.yml`; `TelemetryManager` and `TelemetryTask` now resolve Axiom telemetry configuration strictly internally.
+- **Balanced Overworld Biome Rarity:** Rebalanced climate thresholds in `Normal` so `Plains`, `Forest`, `Birch Forest`, `Taiga`, `Ice Plains`, `Desert`, `Swamp`, `Mountains`, `Small Mountains`, `River`, and `Ocean` appear in natural proportions (`0` illegal blocks, `0` blocks `>= Y 126`).
+
+### Fixed
+
+- Fixed fatal `UUID::isValid()` error and `pieceTintColors` 4-color wire mismatch in `NetworkBinaryStream::getSkin()` / `putSkin()` (`>= PROTOCOL_2225`), slim arm size preservation in `SerializedSkin::fromSkin()`, and `alpha = 255` rounding in `Skin::skinResize()`.
+- Fixed Java `OutboundTranslator::sendAddPlayer()` and `sendPlayerList()` stripping player `properties` (`writeVarInt(0)`).
+
+### Compatibility
+
+| Client | Version | Tested |
+| --- | --- | --- |
+| Java | 1.21.4, 26.1 - 26.3 | Crafting & packet/mapping sweep (`missingS2C=NONE` across `769/775/776/777`), `LOGIN_S2C_SUCCESS` + `player_info_update` properties verified |
+| Bedrock | 0.15.10 | Full `CraftingDataPacket` + `PlayerListPacket`/`PlayerSkinPacket` encoding & worldgen compliance verified |
+| Bedrock | 0.16.x - 1.21.x+ | Verified across all `151/151` Bedrock protocols (`81..2225+`) |
+| Bedrock | 1.26.60 - 1.26.66.1+ | `2225` `CraftingDataPacket` (`shaped=760`, `shapeless=782`, `potionType=182`, `unread=0`), `Persona` skin roundtrip (`unread=0`), and live `PocketMine-MP.phar` boot verified |
+
 ## AV1.2.1-1
 
 Bedrock Edition `26.66.1` (`1.26.66.1`) & forward/derivative protocol compatibility update ensuring hotfixes, minor revisions, and future Bedrock protocol versions connect cleanly without protocol downgrade or rejection.

@@ -16,7 +16,9 @@ use Axiom\Java\Network\JavaCipher;
 use Axiom\Java\Protocol\JavaProtocol;
 use Axiom\Java\Protocol\Protocol1214;
 use Axiom\Java\Registry\JavaRegistry;
+use Axiom\Java\Skin\JavaSkinHelper;
 use Axiom\Java\Translator\InboundTranslator;
+use pocketmine\entity\Skin;
 use pocketmine\level\Level;
 use pocketmine\level\Position;
 use pocketmine\network\NetworkDebugger;
@@ -56,6 +58,7 @@ final class JavaSession{
 	private string $rawUuid = "";
 	/** @var array<int, array{name: string, value: string, signature: ?string}> */
 	private array $properties = [];
+	private ?Skin $bedrockSkin = null;
 
 	private string $verifyToken = "";
 	private bool $awaitingEncryption = false;
@@ -133,6 +136,21 @@ final class JavaSession{
 
 	public function isClosed() : bool{
 		return $this->closed;
+	}
+
+	public function getRawUuid() : string{
+		return $this->rawUuid;
+	}
+
+	/**
+	 * @return array<int, array{name: string, value: string, signature: ?string}>
+	 */
+	public function getProperties() : array{
+		return $this->properties;
+	}
+
+	public function getBedrockSkin() : ?Skin{
+		return $this->bedrockSkin;
 	}
 
 	public function nextWindowStateId() : int{
@@ -368,6 +386,15 @@ final class JavaSession{
 		if($this->closed){
 			return;
 		}
+		if(NetworkDebugger::isDeepEnabled()){
+			$pname = ($this->state === Protocol1214::STATE_PLAY)
+				? (JavaProtocol::playC2sName($this->protocolVersion, $packetId) ?? sprintf("0x%02x", $packetId))
+				: sprintf("state%d:0x%02x", $this->state, $packetId);
+			NetworkDebugger::log("JAVA-RECV", $this->username . " state=" . $this->state . " proto=" . $this->protocolVersion . " pkt=" . $pname . " (" . sprintf("0x%02x", $packetId) . ") len=" . strlen($payload));
+			if(NetworkDebugger::isHexEnabled()){
+				NetworkDebugger::logHex("HEX-JAVA-C2S", $this->username . " $pname (" . sprintf("0x%02x", $packetId) . ")", $payload);
+			}
+		}
 		try{
 			$stream = new JavaBinaryStream($payload);
 			match($this->state){
@@ -379,6 +406,7 @@ final class JavaSession{
 				default => $this->disconnect("Invalid connection state")
 			};
 		}catch(Throwable $e){
+			NetworkDebugger::logHex("HEX-JAVA-ERR", $this->username . " error handling state=" . $this->state . " id=" . sprintf("0x%02x", $packetId) . ": " . $e->getMessage(), $payload, true);
 			$this->disconnect("Protocol error: " . $e->getMessage());
 		}
 	}
@@ -388,6 +416,9 @@ final class JavaSession{
 			return;
 		}
 		$this->closed = true;
+		if($this->rawUuid !== ""){
+			JavaSkinHelper::clearPlayer($this->rawUuid);
+		}
 		if($this->player !== null){
 			$player = $this->player;
 			$this->player = null;
@@ -414,6 +445,9 @@ final class JavaSession{
 			}
 		}
 		$this->closed = true;
+		if($this->rawUuid !== ""){
+			JavaSkinHelper::clearPlayer($this->rawUuid);
+		}
 		$player = $this->player;
 		$this->player = null;
 		if($player !== null && !$player->isClosed()){
@@ -509,7 +543,19 @@ final class JavaSession{
 			}
 
 			$this->rawUuid = self::offlineUuidBinary($this->rawUsername);
-			$this->finishLoginSuccess();
+			JavaSkinHelper::fetchMojangSkinForJavaSession(
+				$this,
+				$this->rawUsername,
+				[],
+				function(array $props, ?Skin $bedrockSkin) : void{
+					if($this->closed){
+						return;
+					}
+					$this->properties = $props;
+					$this->bedrockSkin = $bedrockSkin;
+					$this->finishLoginSuccess();
+				}
+			);
 			return;
 		}
 
@@ -577,7 +623,23 @@ final class JavaSession{
 				];
 			}
 		}
-		$this->finishLoginSuccess();
+		JavaSkinHelper::setPlayerProperties($this->rawUuid, $this->properties);
+		JavaSkinHelper::fetchMojangSkinForJavaSession(
+			$this,
+			$this->rawUsername,
+			$this->properties,
+			function(array $props, ?Skin $bedrockSkin) : void{
+				if($this->closed){
+					return;
+				}
+				if(count($props) > 0){
+					$this->properties = $props;
+					JavaSkinHelper::setPlayerProperties($this->rawUuid, $this->properties);
+				}
+				$this->bedrockSkin = $bedrockSkin;
+				$this->finishLoginSuccess();
+			}
+		);
 	}
 
 	private function finishLoginSuccess() : void{
@@ -665,6 +727,12 @@ final class JavaSession{
 			return;
 		}
 		$this->player = $player;
+		if(count($this->properties) > 0){
+			JavaSkinHelper::setPlayerProperties($this->rawUuid, $this->properties);
+		}
+		if($this->bedrockSkin !== null){
+			$player->setSkin($this->bedrockSkin);
+		}
 		$server = $this->interface->getServer();
 		$level = $player->getLevelNonNull();
 		$spawn = $player->getSpawn();
@@ -942,6 +1010,12 @@ final class JavaSession{
 	public function sendPlayPacket(string $name, string $payload) : void{
 		$packetId = JavaProtocol::playS2cId($this->protocolVersion, $name);
 		if($packetId !== null){
+			if(NetworkDebugger::isDeepEnabled()){
+				NetworkDebugger::log("JAVA-SEND", $this->username . " proto=" . $this->protocolVersion . " pkt=$name (" . sprintf("0x%02x", $packetId) . ") len=" . strlen($payload));
+				if(NetworkDebugger::isHexEnabled()){
+					NetworkDebugger::logHex("HEX-JAVA-S2C", $this->username . " $name (" . sprintf("0x%02x", $packetId) . ")", $payload);
+				}
+			}
 			$this->sendPacket($packetId, $payload);
 		}
 	}

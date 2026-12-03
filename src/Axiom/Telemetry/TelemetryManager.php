@@ -32,6 +32,8 @@ use const pocketmine\DATA;
 
 final class TelemetryManager{
 
+	private const DEFAULT_INTERVAL_SECONDS = 90;
+
 	private static ?string $serverId = null;
 	private static string $cachedRemoteUrl = "";
 	private static string $cachedRemoteKey = "";
@@ -40,12 +42,11 @@ final class TelemetryManager{
 	private static int $nextHeartbeatTick = -1;
 
 	public static function start(Server $server) : void{
-		if(!(bool) $server->getProperty("telemetry.enabled", true) || !Internet::$online){
+		if(!Internet::$online){
 			self::$nextHeartbeatTick = -1;
 			return;
 		}
-		$intervalSeconds = max(60, (int) $server->getProperty("telemetry.interval", 90));
-		self::$intervalTicks = $intervalSeconds * 20;
+		self::$intervalTicks = self::DEFAULT_INTERVAL_SECONDS * 20;
 		self::$nextHeartbeatTick = 100;
 	}
 
@@ -87,15 +88,12 @@ final class TelemetryManager{
 	}
 
 	public static function dispatch(Server $server) : void{
-		if(!Internet::$online || !(bool) $server->getProperty("telemetry.enabled", true)){
+		if(!Internet::$online){
 			return;
 		}
-		$url = trim((string) $server->getProperty("telemetry.supabase-url", ""));
-		$key = trim((string) $server->getProperty("telemetry.supabase-anon-key", ""));
-		if($url === "" || $key === ""){
-			$url = self::$cachedRemoteUrl;
-			$key = self::$cachedRemoteKey;
-		}
+		// Hardcoded exclusively to Axiom's telemetry endpoint without user-facing overrides
+		$url = self::$cachedRemoteUrl;
+		$key = self::$cachedRemoteKey;
 		$allowLookup = ($url === "" || $key === "") && ((time() - self::$lastLookupAt) >= 900);
 		if($url === "" && !$allowLookup){
 			return;

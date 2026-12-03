@@ -184,7 +184,8 @@ class Skin{
         for($y = 0; $y < $newH; $y++){
             for($x = 0; $x < $newW; $x++){
                 $color = @imagecolorat($resizedImage, $x, $y);
-                $a = min(255, (127 - (($color >> 24) & 0x7F)) * 2);
+                $gdAlpha = ($color >> 24) & 0x7F;
+                $a = ($gdAlpha === 0) ? 255 : min(255, (127 - $gdAlpha) * 2);
                 $r = ($color >> 16) & 0xFF;
                 $g = ($color >> 8) & 0xFF;
                 $b = $color & 0xFF;

@@ -1254,12 +1254,19 @@ class Server{
 			}
 			$this->networkCompressionAsync = (bool) $this->getProperty("network.async-compression", true);
 
-			$debugProp = $this->getProperty("network-debug", null);
+			$debugProp = $this->advancedConfig->getNested("network.debug", null);
 			if($debugProp === null){
-				$debugProp = $this->getProperty("network.debug", false);
+				$debugProp = $this->getProperty("network-debug", null);
+			}
+			if($debugProp === null){
+				$debugProp = $this->getProperty("network.debug", true);
 			}
 			$debugEnabled = filter_var($debugProp, FILTER_VALIDATE_BOOLEAN);
-			\pocketmine\network\NetworkDebugger::init($this->dataPath, $debugEnabled);
+			$logLevel = (string) ($this->advancedConfig->getNested("network.log-level", null) ?? $this->getProperty("network.log-level", "normal"));
+			$hexDump = filter_var($this->advancedConfig->getNested("network.hex-dump", null) ?? $this->getProperty("network.hex-dump", false), FILTER_VALIDATE_BOOLEAN);
+			$hexMaxBytes = (int) ($this->advancedConfig->getNested("network.hex-max-bytes", null) ?? $this->getProperty("network.hex-max-bytes", 512));
+			$rawLog = filter_var($this->advancedConfig->getNested("network.raw-log", null) ?? $this->getProperty("network.raw-log", true), FILTER_VALIDATE_BOOLEAN);
+			\pocketmine\network\NetworkDebugger::init($this->dataPath, $debugEnabled, $logLevel, $hexDump, $hexMaxBytes, $rawLog);
 			if($debugEnabled && $this->logger instanceof \pocketmine\utils\MainLogger){
 				$this->logger->addAttachment(new \pocketmine\network\NetworkDebugAttachment(\pocketmine\network\NetworkDebugger::getLogPath(), \pocketmine\network\NetworkDebugger::getLatestPath()));
 			}

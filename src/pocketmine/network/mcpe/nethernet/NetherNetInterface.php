@@ -370,6 +370,9 @@ class NetherNetInterface implements AdvancedSourceInterface, ServerEventListener
 		if(NetworkDebugger::isEnabled()){
 			$firstByte = strlen($payload) > 0 ? ord($payload[0]) : 0;
 			NetworkDebugger::log("NETHERNET-RECV", "From " . $player->getName() . " (" . $player->getAddress() . ") | Len: " . strlen($payload) . " | 1st Byte: " . sprintf("0x%02x", $firstByte) . " | Channel: " . $reliability->name);
+			if(NetworkDebugger::isHexEnabled()){
+				NetworkDebugger::logHex("HEX-NETHERNET-C2S", "From " . $player->getName() . " channel=" . $reliability->name, $payload);
+			}
 		}
 
 		$player->getPacketBatchLimiter()->decrement();
@@ -431,6 +434,9 @@ class NetherNetInterface implements AdvancedSourceInterface, ServerEventListener
 			if(NetworkDebugger::isEnabled()){
 				$firstByte = strlen($payload) > 0 ? ord($payload[0]) : 0;
 				NetworkDebugger::log("NETHERNET-SEND", "To " . $player->getName() . " (" . $player->getAddress() . ") | Len: " . strlen($payload) . " | 1st Byte: " . sprintf("0x%02x", $firstByte));
+				if(NetworkDebugger::isHexEnabled()){
+					NetworkDebugger::logHex("HEX-NETHERNET-S2C", "To " . $player->getName() . " proto=" . $player->getProtocol(), $payload);
+				}
 			}
 			$this->netherNetServer->sendPacket($sessionId, $payload, Reliability::RELIABLE);
 			return null;

@@ -125,7 +125,10 @@ class PlayerNetworkSessionAdapter extends NetworkSession{
 
 		if(\pocketmine\network\NetworkDebugger::isEnabled()){
 			$pidHex = sprintf("0x%02x", $packet->pid());
-			\pocketmine\network\NetworkDebugger::log("MCPE-RECV", "From " . $this->player->getName() . " (" . $this->player->getAddress() . ") | " . $packet->getName() . " (PID: $pidHex, Len: " . strlen($packet->buffer) . ")");
+			\pocketmine\network\NetworkDebugger::log("MCPE-RECV", "From " . $this->player->getName() . " (" . $this->player->getAddress() . ", proto=" . $this->player->getProtocol() . ") | " . $packet->getName() . " (PID: $pidHex, Len: " . strlen($packet->buffer) . ")");
+			if(\pocketmine\network\NetworkDebugger::isHexEnabled()){
+				\pocketmine\network\NetworkDebugger::logHex("HEX-MCPE-C2S", "From " . $this->player->getName() . " proto=" . $this->player->getProtocol() . " " . $packet->getName() . " ($pidHex)", $packet->buffer);
+			}
 		}
 
         if($this->player->getProtocol() < ProtocolInfo::PROTOCOL_130){
@@ -149,6 +152,7 @@ class PlayerNetworkSessionAdapter extends NetworkSession{
 				}
 			}catch(\Throwable $e){
 				$this->server->getLogger()->error("Error decoding " . $packet->getName() . " from " . $this->player->getName() . ": " . $e->getMessage());
+				\pocketmine\network\NetworkDebugger::logHex("HEX-DECODE-ERR", "Decode failure " . $packet->getName() . " from " . $this->player->getName() . " proto=" . $this->player->getProtocol() . ": " . $e->getMessage(), $packet->buffer, true);
 				$timings->stopTiming();
 				return;
 			}

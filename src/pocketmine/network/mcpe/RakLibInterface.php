@@ -187,6 +187,9 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 					if(\pocketmine\network\NetworkDebugger::isEnabled()){
 						$firstByte = ord($packet->buffer[0]);
 						\pocketmine\network\NetworkDebugger::log("RAKNET-ENCAPSULATED", "From $identifier (" . $player->getName() . ") | Len: " . strlen($packet->buffer) . " | 1st Byte: " . sprintf("0x%02x", $firstByte));
+						if(\pocketmine\network\NetworkDebugger::isHexEnabled()){
+							\pocketmine\network\NetworkDebugger::logHex("HEX-RAKNET-C2S", "From $identifier (" . $player->getName() . ")", $packet->buffer);
+						}
 					}
 					$player->getPacketBatchLimiter()->decrement();
 
@@ -297,6 +300,9 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 				$pk->orderChannel = 0;
 
 				$this->interface->sendEncapsulated($identifier, $pk, ($needACK ? RakLib::FLAG_NEED_ACK : 0) | ($immediate ? RakLib::PRIORITY_IMMEDIATE : RakLib::PRIORITY_NORMAL));
+				if(\pocketmine\network\NetworkDebugger::isHexEnabled()){
+					\pocketmine\network\NetworkDebugger::logHex("HEX-RAKNET-S2C", "To $identifier (" . $player->getName() . ") proto=" . $player->getProtocol(), $buffer);
+				}
 				return $pk->identifierACK;
 			}else{
 				$this->server->batchPackets([$player], [$packet], true, $immediate);

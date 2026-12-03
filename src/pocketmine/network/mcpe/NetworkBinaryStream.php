@@ -144,9 +144,8 @@ class NetworkBinaryStream extends BinaryStream{
 			$pieceTintColors = [];
 			for($i = 0; $i < $pieceTintColorCount; ++$i){
 				$pieceType = $this->getString();
-				$colorCount = $this->getUnsignedVarInt();
 				$colors = [];
-				for($j = 0; $j < $colorCount; ++$j){
+				for($j = 0; $j < 4; ++$j){
 					$colors[] = Color::fromARGB($this->getLInt())->toHexString();
 				}
 				$pieceTintColors[] = new PersonaPieceTintColor($pieceType, $colors);
@@ -270,13 +269,31 @@ class NetworkBinaryStream extends BinaryStream{
 			$armSizeOrdinal = ($skin->getArmSize() === "slim") ? 1 : 0;
 			$this->putByte($armSizeOrdinal);
 			$this->putLInt($skin->getSkinColor()->toARGB());
+			$pieceTypeOrdinals = [
+				"persona_unknown" => 0, "persona_skeleton" => 1, "persona_body" => 2, "persona_skin" => 3,
+				"persona_bottom" => 4, "persona_feet" => 5, "persona_dress" => 6, "persona_top" => 7,
+				"persona_high_pants" => 8, "persona_hand" => 9, "persona_outerwear" => 10,
+				"persona_facial_hair" => 11, "persona_mouth" => 12, "persona_eyes" => 13,
+				"persona_hair" => 14, "persona_hood" => 15, "persona_back" => 16,
+				"persona_face_accessory" => 17, "persona_head" => 18, "persona_legs" => 19,
+				"persona_left_leg" => 20, "persona_right_leg" => 21, "persona_arms" => 22,
+				"persona_left_arm" => 23, "persona_right_arm" => 24, "persona_capes" => 25,
+				"persona_classic_skin" => 26, "persona_emote" => 27, "persona_coco" => 28,
+				"persona_unsupported" => 29
+			];
 			$personaPieces = $skin->getPersonaPieces();
 			$this->putUnsignedVarInt(count($personaPieces));
 			foreach($personaPieces as $piece){
 				$this->putString($piece->getPieceId());
-				$this->putLInt(0);
+				$pt = $piece->getPieceType();
+				$this->putLInt(is_numeric($pt) ? (int) $pt : ($pieceTypeOrdinals[$pt] ?? 0));
 				$packId = $piece->getPackId();
-				$this->putUUID(UUID::isValid($packId) ? UUID::fromString($packId) : UUID::fromRandom());
+				try{
+					$uuid = ($packId !== "") ? UUID::fromString($packId) : UUID::fromRandom();
+				}catch(\Throwable $e){
+					$uuid = UUID::fromRandom();
+				}
+				$this->putUUID($uuid);
 				$this->putBool($piece->isDefaultPiece());
 				$this->putString($piece->getProductId());
 			}
@@ -285,9 +302,15 @@ class NetworkBinaryStream extends BinaryStream{
 			foreach($pieceTintColors as $tint){
 				$this->putString($tint->getPieceType());
 				$colors = $tint->getColors();
-				$this->putUnsignedVarInt(count($colors));
-				foreach($colors as $color){
-					$this->putLInt($color->toARGB());
+				for($j = 0; $j < 4; ++$j){
+					$color = $colors[$j] ?? null;
+					if($color instanceof Color){
+						$this->putLInt($color->toARGB());
+					}elseif(is_string($color) && $color !== ""){
+						$this->putLInt(Color::fromHexString($color)->toARGB());
+					}else{
+						$this->putLInt(0);
+					}
 				}
 			}
 			$this->putBool($skin->isPremiumSkin());
@@ -1022,6 +1045,55 @@ class NetworkBinaryStream extends BinaryStream{
 			    }
 			}
 		}
+	}
+
+	/**
+	 * Encodes a RecipeIngredient using Protocol 2225+ (1.26.60+) StringIdMeta/Tag descriptor format.
+	 * Returns false if the item does not map cleanly into ItemPalette2225.
+	 */
+	public function putRecipeIngredient2225(Item $item) : bool{
+		if($item->isNull()){
+			$this->putByte(0);
+			$this->putVarInt(32767);
+			$this->putVarInt(0);
+			return true;
+		}
+		if($item->getId() === ItemIds::PLANKS && $item->hasAnyDamageValue()){
+			$this->putByte(1);
+			$this->putString("item_tag");
+			$this->putString("minecraft:planks");
+			$this->putVarInt(32767);
+			$this->putVarInt($item->getCount());
+			return true;
+		}
+
+		$palette = ItemPalette::getPalette($this->getProtocol());
+		$meta = $item->hasAnyDamageValue() ? 0 : $item->getDamage();
+		$mapped = $palette::getRuntimeFromLegacyIdQuiet($item->getId(), $meta);
+		if($mapped === null && !$item->hasAnyDamageValue()){
+			$mapped = $palette::getRuntimeFromLegacyIdQuiet($item->getId(), 0);
+			$wild = true;
+		}else{
+			$wild = $item->hasAnyDamageValue();
+		}
+		if($mapped === null){
+			return false;
+		}
+		[$netId, $netData] = $mapped;
+		if(!method_exists($palette, "getStringFromRuntimeId")){
+			return false;
+		}
+		$stringId = $palette::getStringFromRuntimeId($netId);
+		if($stringId === "" || $stringId === "minecraft:unknown"){
+			return false;
+		}
+
+		$this->putByte(1);
+		$this->putString("name");
+		$this->putString($stringId);
+		$this->putVarInt($wild ? 32767 : $netData);
+		$this->putVarInt($item->getCount());
+		return true;
 	}
 
 	public function getEntityMetadata(bool $types = true) : array{

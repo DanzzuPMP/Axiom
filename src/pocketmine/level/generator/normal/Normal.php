@@ -240,15 +240,15 @@ class Normal extends Generator{
 			* self::smoothstep(0.02, 0.22, $continent);
 
 		// Wetland factor: low coastal/inland humid temperate basins
-		$swampWeight = self::smoothstep(0.14, 0.38, $rain)
-			* self::smoothstep(-0.10, 0.16, $temp)
-			* (1.0 - self::smoothstep(0.10, 0.36, $upliftMass))
-			* self::smoothstep(-0.10, 0.04, $continent)
-			* (1.0 - self::smoothstep(0.22, 0.50, $continent));
+		$swampWeight = self::smoothstep(0.02, 0.28, $rain)
+			* self::smoothstep(-0.16, 0.12, $temp)
+			* (1.0 - self::smoothstep(0.10, 0.38, $upliftMass))
+			* self::smoothstep(-0.12, 0.02, $continent)
+			* (1.0 - self::smoothstep(0.26, 0.56, $continent));
 
 		// Desert dune factor: arid warm inland zones
-		$desertWeight = self::smoothstep(0.16, 0.34, $temp)
-			* self::smoothstep(0.02, -0.20, $rain)
+		$desertWeight = self::smoothstep(0.14, 0.32, $temp)
+			* self::smoothstep(0.03, -0.18, $rain)
 			* $inlandMask;
 
 		// 1. Continental shelf -> coastal beach -> rolling plains
@@ -313,28 +313,28 @@ class Normal extends Generator{
 		$height = self::softCap($height, self::MOUNTAIN_SOFT_START, self::MOUNTAIN_SOFT_CEILING);
 		$height = self::clamp($height, 36.0, 115.5);
 
-		// Climate-consistent cohesive biome selection (no mixed climates inside mountains/hills)
+		// Climate-consistent cohesive balanced biome selection
 		if($continent < -0.105){
 			$biomeId = Biome::OCEAN;
 		}elseif($channel > 0.56 and $height < 64.5){
 			$biomeId = Biome::RIVER;
-		}elseif($temp > 0.19 and $rain < -0.03){
+		}elseif($temp > 0.17 and $rain < 0.01){
 			// Arid warm regions stay Desert even over dunes/mesas
 			$biomeId = Biome::DESERT;
-		}elseif($temp < -0.24){
+		}elseif($temp < -0.27){
 			// Cold arctic regions stay Ice Plains (even over snowy hills/mountains)
 			$biomeId = Biome::ICE_PLAINS;
-		}elseif($mountainWeight > 0.38){
+		}elseif($mountainWeight > 0.30){
 			$biomeId = Biome::MOUNTAINS;
-		}elseif($hillWeight > 0.54 and $upliftMass > 0.40){
+		}elseif($hillWeight > 0.46 and $upliftMass > 0.32){
 			$biomeId = Biome::SMALL_MOUNTAINS;
-		}elseif($swampWeight > 0.24){
+		}elseif($swampWeight > 0.12){
 			$biomeId = Biome::SWAMP;
-		}elseif($temp < -0.05 and $rain > -0.05){
+		}elseif($temp < 0.00 and $rain > -0.06){
 			$biomeId = Biome::TAIGA;
-		}elseif($rain > 0.16 and $temp <= 0.20){
+		}elseif($rain > 0.08 and $temp <= 0.22){
 			$biomeId = Biome::BIRCH_FOREST;
-		}elseif($rain > 0.02){
+		}elseif($rain > -0.04){
 			$biomeId = Biome::FOREST;
 		}else{
 			$biomeId = Biome::PLAINS;

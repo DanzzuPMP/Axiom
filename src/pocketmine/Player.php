@@ -1957,6 +1957,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
         parent::setSkin($skin);
         if ($this->spawned) {
             $this->server->updatePlayerListData($this->getUniqueId(), $this->getId(), $this->getDisplayName(), $this->getSkin(), $this->getXuid());
+            if(!$this->javaClient){
+                \Axiom\Java\Skin\JavaSkinHelper::requestBedrockPlayerJavaSkin($this);
+            }
         }
     }
 
@@ -2636,12 +2639,17 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			return false;
 		}
 
-		$skinPath = \pocketmine\RESOURCE_PATH . "vanilla/skins/steve.skindata";
-		$skinBytes = is_file($skinPath) ? file_get_contents($skinPath) : false;
-		if(!is_string($skinBytes) || strlen($skinBytes) !== 16384){
-			$skinBytes = str_repeat("\x00", 16384);
+		$javaSess = \Axiom\Java\JavaInterface::getSessionForPlayer($this);
+		if($javaSess !== null && $javaSess->getBedrockSkin() !== null){
+			$this->setSkin($javaSess->getBedrockSkin());
+		}else{
+			$skinPath = \pocketmine\RESOURCE_PATH . "vanilla/skins/steve.skindata";
+			$skinBytes = is_file($skinPath) ? file_get_contents($skinPath) : false;
+			if(!is_string($skinBytes) || strlen($skinBytes) !== 16384){
+				$skinBytes = str_repeat("\x00", 16384);
+			}
+			$this->setSkin(new Skin("Standard_Steve", $skinBytes));
 		}
-		$this->setSkin(new Skin("Standard_Steve", $skinBytes));
 
 		$ev = new PlayerPreLoginEvent($this, "Plugin reason");
 		$ev->call();
@@ -2922,6 +2930,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 		$this->server->addOnlinePlayer($this);
 		$this->server->sendFullPlayerListData($this);
+		if(!$this->javaClient){
+			\Axiom\Java\Skin\JavaSkinHelper::requestBedrockPlayerJavaSkin($this);
+		}
     }
 
 	public function chat(string $message) : bool{
@@ -5044,6 +5055,12 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			if(\pocketmine\network\NetworkDebugger::isEnabled()){
 				$pidHex = sprintf("0x%02x", $packet->pid());
 				\pocketmine\network\NetworkDebugger::log("MCPE-SEND", "To " . $this->getName() . " (" . $this->ip . ":" . $this->port . ") | " . $packet->getName() . " (PID: $pidHex, Protocol: {$this->protocol})");
+				if(\pocketmine\network\NetworkDebugger::isHexEnabled()){
+					if(!$packet->isEncoded){
+						$packet->encode();
+					}
+					\pocketmine\network\NetworkDebugger::logHex("HEX-MCPE-S2C", "To " . $this->getName() . " proto={$this->protocol} " . $packet->getName() . " ($pidHex)", $packet->getBuffer());
+				}
 			}
 
 			$ev = new DataPacketSendEvent($this, $packet);

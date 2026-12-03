@@ -15,6 +15,7 @@ use pocketmine\inventory\ShapelessRecipe;
 use pocketmine\item\Item;
 use pocketmine\item\ItemFactory;
 use pocketmine\network\mcpe\multiversion\inventory\ItemPalette;
+use pocketmine\network\mcpe\multiversion\inventory\palettes\ItemPalette2225;
 use pocketmine\network\mcpe\NetworkBinaryStream;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\network\mcpe\protocol\types\PotionContainerChangeRecipe;
@@ -23,7 +24,10 @@ use pocketmine\network\mcpe\protocol\types\recipe\MaterialReducerRecipe;
 use pocketmine\network\mcpe\protocol\types\recipe\MaterialReducerRecipeOutput;
 use pocketmine\utils\Binary;
 use UnexpectedValueException;
+use function chr;
 use function count;
+use function md5;
+use function ord;
 use function pack;
 use function str_repeat;
 use function strlen;
@@ -439,13 +443,7 @@ class CraftingDataPacket extends DataPacket{
 
 	protected function encodePayload(){
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
-			// Protocol 2225 (Bedrock 1.26.60+)
-			
-			
-			for($i = 0; $i < 11; ++$i){
-				$this->putUnsignedVarInt(0);
-			}
-			$this->putBool(false);
+			$this->encodePayload2225();
 			return;
 		}
 
@@ -536,6 +534,183 @@ class CraftingDataPacket extends DataPacket{
 		}
 
         $this->putBool($this->cleanRecipes);
+	}
+
+	private function encodePayload2225() : void{
+		$writer = new NetworkBinaryStream();
+		$writer->setProtocol($this->getProtocol());
+		$palette = ItemPalette::getPalette($this->getProtocol());
+		$netId = 1;
+
+		$shapedBuffers = [];
+		$shapelessBuffers = [];
+
+		$makeUuid = static function(string $recipeId) : string{
+			$raw = md5("AxiomRecipe:" . $recipeId, true);
+			$raw[6] = chr((ord($raw[6]) & 0x0f) | 0x40);
+			$raw[8] = chr((ord($raw[8]) & 0x3f) | 0x80);
+			return $raw;
+		};
+
+		foreach($this->entries as $d){
+			if($d instanceof ShapedRecipe){
+				$results = $d->getResults();
+				if(count($results) === 0){
+					continue;
+				}
+				foreach($results as $res){
+					if(!$res->isNull() && $palette::getRuntimeFromLegacyIdQuiet($res->getId(), $res->getDamage()) === null){
+						continue 2;
+					}
+				}
+				$writer->reset();
+				$idStr = "axiom:shaped_" . $netId;
+				$writer->putString($idStr);
+				$w = $d->getWidth();
+				$h = $d->getHeight();
+				$writer->putVarInt($w);
+				$writer->putVarInt($h);
+				$writer->putUnsignedVarInt($w * $h);
+				for($z = 0; $z < $h; ++$z){
+					for($x = 0; $x < $w; ++$x){
+						if(!$writer->putRecipeIngredient2225($d->getIngredient($x, $z))){
+							continue 3;
+						}
+					}
+				}
+				$writer->putUnsignedVarInt(count($results));
+				foreach($results as $res){
+					$writer->putSlot($res, false);
+				}
+				$writer->put($makeUuid($idStr));
+				$writer->putString("crafting_table");
+				$writer->putVarInt($d->getPriority());
+				$writer->putBool(true); // symmetric
+				$writer->putBool(true); // has unlocking requirement
+				$writer->putVarInt(1); // RecipeUnlockingContext::ALWAYS_UNLOCKED
+				$writer->putBool(false); // no specific unlocking ingredient list
+				$writer->writeRecipeNetId($netId++);
+				$shapedBuffers[] = $writer->getBuffer();
+			}elseif($d instanceof ShapelessRecipe){
+				$results = $d->getResults();
+				if(count($results) === 0){
+					continue;
+				}
+				foreach($results as $res){
+					if(!$res->isNull() && $palette::getRuntimeFromLegacyIdQuiet($res->getId(), $res->getDamage()) === null){
+						continue 2;
+					}
+				}
+				$ingredients = $d->getIngredientList();
+				if(count($ingredients) === 0){
+					continue;
+				}
+				$writer->reset();
+				$idStr = "axiom:shapeless_" . $netId;
+				$writer->putString($idStr);
+				$writer->putUnsignedVarInt(count($ingredients));
+				foreach($ingredients as $ing){
+					if(!$writer->putRecipeIngredient2225($ing)){
+						continue 2;
+					}
+				}
+				$writer->putUnsignedVarInt(count($results));
+				foreach($results as $res){
+					$writer->putSlot($res, false);
+				}
+				$writer->put($makeUuid($idStr));
+				$writer->putString("crafting_table");
+				$writer->putVarInt($d->getPriority());
+				$writer->putBool(true); // has unlocking requirement
+				$writer->putVarInt(1); // RecipeUnlockingContext::ALWAYS_UNLOCKED
+				$writer->putBool(false);
+				$writer->writeRecipeNetId($netId++);
+				$shapelessBuffers[] = $writer->getBuffer();
+			}elseif($d instanceof FurnaceRecipe){
+				$in = $d->getInput();
+				$res = $d->getResult();
+				if($res->isNull() || $palette::getRuntimeFromLegacyIdQuiet($res->getId(), $res->getDamage()) === null){
+					continue;
+				}
+				$writer->reset();
+				$idStr = "axiom:furnace_" . $netId;
+				$writer->putString($idStr);
+				$writer->putUnsignedVarInt(1);
+				if(!$writer->putRecipeIngredient2225($in)){
+					continue;
+				}
+				$writer->putUnsignedVarInt(1);
+				$writer->putSlot($res, false);
+				$writer->put($makeUuid($idStr));
+				$writer->putString("furnace");
+				$writer->putVarInt(0);
+				$writer->putBool(true);
+				$writer->putVarInt(1);
+				$writer->putBool(false);
+				$writer->writeRecipeNetId($netId++);
+				$shapelessBuffers[] = $writer->getBuffer();
+			}
+		}
+
+		// 1. Shaped recipes
+		$this->putUnsignedVarInt(count($shapedBuffers));
+		foreach($shapedBuffers as $buf){
+			$this->put($buf);
+		}
+		// 2. Shapeless recipes
+		$this->putUnsignedVarInt(count($shapelessBuffers));
+		foreach($shapelessBuffers as $buf){
+			$this->put($buf);
+		}
+		// 3-8: multi, userDataShapeless, shapelessChemistry, shapedChemistry, smithingTransform, smithingTrim
+		for($i = 0; $i < 6; ++$i){
+			$this->putUnsignedVarInt(0);
+		}
+		// 9. Potion type recipes
+		$potionTypeBuffers = [];
+		foreach($this->potionTypeRecipes as $recipe){
+			$in = $palette::getRuntimeFromLegacyIdQuiet($recipe->getInputItemId(), $recipe->getInputItemMeta());
+			$ing = $palette::getRuntimeFromLegacyIdQuiet($recipe->getIngredientItemId(), $recipe->getIngredientItemMeta());
+			$out = $palette::getRuntimeFromLegacyIdQuiet($recipe->getOutputItemId(), $recipe->getOutputItemMeta());
+			if($in === null || $ing === null || $out === null){
+				continue;
+			}
+			$writer->reset();
+			$writer->putVarInt($in[0]);
+			$writer->putVarInt($in[1]);
+			$writer->putVarInt($ing[0]);
+			$writer->putVarInt($ing[1]);
+			$writer->putVarInt($out[0]);
+			$writer->putVarInt($out[1]);
+			$potionTypeBuffers[] = $writer->getBuffer();
+		}
+		$this->putUnsignedVarInt(count($potionTypeBuffers));
+		foreach($potionTypeBuffers as $buf){
+			$this->put($buf);
+		}
+		// 10. Potion container change recipes
+		$potionContainerBuffers = [];
+		foreach($this->potionContainerRecipes as $recipe){
+			$in = $palette::getRuntimeFromLegacyIdQuiet($recipe->getInputItemId(), 0);
+			$ing = $palette::getRuntimeFromLegacyIdQuiet($recipe->getIngredientItemId(), 0);
+			$out = $palette::getRuntimeFromLegacyIdQuiet($recipe->getOutputItemId(), 0);
+			if($in === null || $ing === null || $out === null){
+				continue;
+			}
+			$writer->reset();
+			$writer->putVarInt($in[0]);
+			$writer->putVarInt($ing[0]);
+			$writer->putVarInt($out[0]);
+			$potionContainerBuffers[] = $writer->getBuffer();
+		}
+		$this->putUnsignedVarInt(count($potionContainerBuffers));
+		foreach($potionContainerBuffers as $buf){
+			$this->put($buf);
+		}
+		// 11. Material reducer recipes
+		$this->putUnsignedVarInt(0);
+		// 12. cleanRecipes
+		$this->putBool($this->cleanRecipes);
 	}
 
 	public function handle(NetworkSession $session) : bool{
