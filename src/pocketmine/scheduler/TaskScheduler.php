@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace pocketmine\scheduler;
 
 use InvalidStateException;
+use pocketmine\plugin\Plugin;
+use pocketmine\Server;
 use pocketmine\utils\ReversePriorityQueue;
 
 class TaskScheduler{
@@ -44,6 +46,27 @@ class TaskScheduler{
 
 	public function scheduleDelayedRepeatingTask(Task $task, int $delay, int $period){
 		return $this->addTask($task, $delay, $period);
+	}
+
+	public function scheduleAsyncTask(AsyncTask $task) : void{
+		Server::getInstance()->getAsyncPool()->submitTask($task);
+	}
+
+	public function scheduleAsyncTaskToWorker(AsyncTask $task, int $worker) : void{
+		Server::getInstance()->getAsyncPool()->submitTaskToWorker($task, $worker);
+	}
+
+	public function getAsyncTaskPoolSize() : int{
+		return Server::getInstance()->getAsyncPool()->getSize();
+	}
+
+	public function cancelTasks(Plugin $plugin) : void{
+		foreach($this->tasks as $id => $handler){
+			$task = $handler->getTask();
+			if($task instanceof PluginTask && $task->getOwner() === $plugin){
+				$this->cancelTask($id);
+			}
+		}
 	}
 
 	public function cancelTask(int $taskId){

@@ -123,6 +123,7 @@ use function reset;
 use function sin;
 use const M_PI_2;
 
+#[\AllowDynamicProperties]
 abstract class Entity extends Location implements Metadatable, EntityIds, EntityMetadataProperties, EntityMetadataFlags{
 
 	public const MOTION_THRESHOLD = 0.00001;
@@ -434,7 +435,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 
 	}
 
-	public function getNameTag() : string{
+	public function getNameTag(){
 		return $this->propertyManager->getString(self::DATA_NAMETAG);
 	}
 
@@ -446,15 +447,15 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		return $this->getGenericFlag(self::DATA_FLAG_ALWAYS_SHOW_NAMETAG);
 	}
 
-	public function setNameTag(string $name) : void{
+	public function setNameTag(string $name){
 		$this->propertyManager->setString(self::DATA_NAMETAG, $name);
 	}
 
-	public function setNameTagVisible(bool $value = true) : void{
+	public function setNameTagVisible(bool $value = true){
 		$this->setGenericFlag(self::DATA_FLAG_CAN_SHOW_NAMETAG, $value);
 	}
 
-	public function setNameTagAlwaysVisible(bool $value = true) : void{
+	public function setNameTagAlwaysVisible(bool $value = true){
 	    $this->setGenericFlag(self::DATA_FLAG_ALWAYS_SHOW_NAMETAG, $value);
 	}
 
@@ -706,7 +707,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		return current(self::$saveNames[static::class]);
 	}
 
-	public function saveNBT() : void{
+	public function saveNBT(){
 		if(!($this instanceof Player)){
 			$this->namedtag->setString("id", $this->getSaveId(), true);
 
@@ -744,7 +745,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		$this->namedtag->setFloat("Scale", $this->getScale());
 	}
 
-	protected function initEntity() : void{
+	protected function initEntity(){
 		assert($this->namedtag instanceof CompoundTag);
 
 		if($this->namedtag->hasTag("CustomName", StringTag::class)){
@@ -772,7 +773,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 
 	}
 
-	public function attack(EntityDamageEvent $source) : void{
+	public function attack(EntityDamageEvent $source){
 		$source->call();
 		if($source->isCancelled()){
 			return;
@@ -792,7 +793,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		$this->setHealth($this->getHealth() + $source->getAmount());
 	}
 
-	public function kill() : void{
+	public function kill(){
 		$this->health = 0;
 		$this->dismountEntity(true);
 		$this->scheduleUpdate();
@@ -810,7 +811,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		return $this->health;
 	}
 
-	public function setHealth(float $amount) : void{
+	public function setHealth(float $amount){
 		if($amount == $this->health){
 			return;
 		}
@@ -1214,7 +1215,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		return (new Vector2(-cos(deg2rad($this->yaw) - M_PI_2), -sin(deg2rad($this->yaw) - M_PI_2)))->normalize();
 	}
 
-	public function onUpdate(int $currentTick) : bool{
+	public function onUpdate(int $currentTick){
 		if($this->closed){
 			return false;
 		}
@@ -1996,7 +1997,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		return $this->hasSpawned;
 	}
 
-	protected function sendSpawnPacket(Player $player) : void{
+	protected function sendSpawnPacket(Player $player){
 		$pk = new AddActorPacket();
 		$pk->entityRuntimeId = $this->getId();
 		$pk->type = static::NETWORK_ID;
@@ -2023,7 +2024,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		$player->dataPacket($pk);
 	}
 
-	public function spawnTo(Player $player) : void{
+	public function spawnTo(Player $player){
 		if(
             !isset($this->hasSpawned[$player->getLoaderId()]) and
             $this->chunk !== null and
@@ -2054,7 +2055,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		}
 	}
 
-	public function despawnFrom(Player $player, bool $send = true) : void{
+	public function despawnFrom(Player $player, bool $send = true){
 		if(isset($this->hasSpawned[$player->getLoaderId()])){
 			if($send){
 				$pk = new RemoveActorPacket();
@@ -2084,7 +2085,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		return $this->closed;
 	}
 
-	public function close() : void{
+	public function close(){
 		if($this->closeInFlight){
 			return;
 		}

@@ -18,6 +18,7 @@ use pocketmine\thread\NonThreadSafeValue;
 use Throwable;
 use function is_scalar;
 
+#[\AllowDynamicProperties]
 abstract class AsyncTask extends Runnable{
     private static array $threadLocalStorage = [];
 

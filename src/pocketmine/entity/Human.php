@@ -135,7 +135,10 @@ class Human extends Creature implements ProjectileSource, InventoryHolder{
 		return $this->skin;
 	}
 
-	public function setSkin(Skin $skin) : void{
+	public function setSkin(Skin|string $skin, string $skinId = "Standard_Custom"){
+		if(is_string($skin)){
+			$skin = new Skin($skinId, $skin);
+		}
 		$skin->validate();
 		$this->skin = $skin;
 		$this->skin->debloatGeometryData();
@@ -472,7 +475,7 @@ class Human extends Creature implements ProjectileSource, InventoryHolder{
 		$this->uuid = UUID::fromData((string) $this->getId(), $this->skin->getSkinData(), $this->getNameTag());
 	}
 
-	protected function initEntity() : void{
+	protected function initEntity(){
 		parent::initEntity();
 
 		$this->setPlayerFlag(self::DATA_PLAYER_FLAG_SLEEP, false);
@@ -599,7 +602,7 @@ class Human extends Creature implements ProjectileSource, InventoryHolder{
 		}
 	}
 
-	public function getName() : string{
+	public function getName(){
 		return $this->getNameTag();
 	}
 
@@ -646,7 +649,7 @@ class Human extends Creature implements ProjectileSource, InventoryHolder{
 		}
 	}
 
-	public function getDrops() : array{
+	public function getDrops(){
 		return array_filter(array_merge(
 			$this->inventory !== null ? array_values($this->inventory->getContents()) : [],
 			$this->offHandInventory !== null ? array_values($this->offHandInventory->getContents()) : [],
@@ -654,7 +657,7 @@ class Human extends Creature implements ProjectileSource, InventoryHolder{
 		), function(Item $item) : bool{ return !$item->hasEnchantment(Enchantment::VANISHING); });
 	}
 
-	public function saveNBT() : void{
+	public function saveNBT(){
 		parent::saveNBT();
 
 		$this->namedtag->setInt("foodLevel", (int) $this->getFood(), true);
@@ -719,13 +722,13 @@ class Human extends Creature implements ProjectileSource, InventoryHolder{
 		}
 	}
 
-	public function spawnTo(Player $player) : void{
+	public function spawnTo(Player $player){
 		if($player !== $this){
 			parent::spawnTo($player);
 		}
 	}
 
-	protected function sendSpawnPacket(Player $player) : void{
+	protected function sendSpawnPacket(Player $player){
 		$this->skin->validate();
 
 		if(!($this instanceof Player)){
@@ -776,7 +779,7 @@ class Human extends Creature implements ProjectileSource, InventoryHolder{
 		}
 	}
 
-	public function close() : void{
+	public function close(){
 		if(!$this->closed){
 			if($this->inventory !== null){
 				$this->inventory->removeAllViewers(true);

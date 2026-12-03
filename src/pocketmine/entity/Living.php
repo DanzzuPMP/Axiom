@@ -145,9 +145,9 @@ abstract class Living extends Entity implements Damageable{
 		return $this->leashed;
 	}
 
-	abstract public function getName() : string;
+	abstract public function getName();
 
-	protected function initEntity() : void{
+	protected function initEntity(){
 		parent::initEntity();
 
 		$this->armorInventory = new ArmorInventory($this);
@@ -231,7 +231,7 @@ abstract class Living extends Entity implements Damageable{
 		return $this->attributeMap->getAttribute(Attribute::FOLLOW_RANGE)->getValue();
 	}
 
-	public function setHealth(float $amount) : void{
+	public function setHealth(float $amount){
 		$wasAlive = $this->isAlive();
 		parent::setHealth($amount);
 		$this->attributeMap->getAttribute(Attribute::HEALTH)->setValue(ceil($this->getHealth()), true);
@@ -256,7 +256,7 @@ abstract class Living extends Entity implements Damageable{
 		$this->attributeMap->getAttribute(Attribute::ABSORPTION)->setValue($absorption);
 	}
 
-	public function saveNBT() : void{
+	public function saveNBT(){
 		parent::saveNBT();
 		$this->namedtag->setFloat("Health", $this->getHealth(), true);
 
@@ -553,7 +553,7 @@ abstract class Living extends Entity implements Damageable{
 
 	}
 
-	public function attack(EntityDamageEvent $source) : void{
+	public function attack(EntityDamageEvent $source){
 		if($this->noDamageTicks > 0){
 			$source->setCancelled();
 		}elseif($this->attackTime > 0){
@@ -717,7 +717,7 @@ abstract class Living extends Entity implements Damageable{
 		$this->setMotion(new Vector3($motionX, $motionY, $motionZ));
 	}
 
-	public function kill() : void{
+	public function kill(){
 		parent::kill();
 		$this->onDeath();
 		$this->startDeathAnimation();
@@ -754,7 +754,7 @@ abstract class Living extends Entity implements Damageable{
 		$this->despawnFromAll();
 	}
 
-	public function onUpdate(int $currentTick) : bool{
+	public function onUpdate(int $currentTick){
 		if($this->closed) return false;
 
 		$this->updateLeashedState();
@@ -878,7 +878,7 @@ abstract class Living extends Entity implements Damageable{
 		$this->attack($ev);
 	}
 
-	public function getDrops() : array{
+	public function getDrops(){
 		return [];
 	}
 
@@ -945,13 +945,13 @@ abstract class Living extends Entity implements Damageable{
 		}
 	}
 
-	protected function sendSpawnPacket(Player $player) : void{
+	protected function sendSpawnPacket(Player $player){
 		parent::sendSpawnPacket($player);
 
 		$this->armorInventory->sendContents($player);
 	}
 
-	public function close() : void{
+	public function close(){
 		if(!$this->closed){
 			if($this->armorInventory !== null){
 				$this->armorInventory->removeAllViewers(true);

@@ -2,6 +2,16 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.2-2
+
+Classic `0.15.10` / PMMP2–PMMP3 plugin compatibility hotfix resolving dynamic property deprecations, missing `Server::getScheduler()`, and strict `Entity` / `Living` / `Human` override signatures exposed when loading legacy plugin packs (`seat`, `BasicHUD`, `Slapper`, `NPC`, etc.) on PHP 8.3.
+
+### Fixed
+
+- **Dynamic Properties & PHP 8 Deprecations:** Ignored `E_DEPRECATED` / `E_USER_DEPRECATED` in `Utils::errorExceptionHandler()` so legacy plugins aren't aborted on PHP 8.2+ deprecation notices, and added `#[\AllowDynamicProperties]` to `PluginBase`, `Task`, `AsyncTask`, `Command`, `Block`, `Item`, and `Entity`.
+- **Legacy `Server::getScheduler()` Support:** Added `Server::getScheduler()` returning a `TaskScheduler` ticked via `PluginManager::tickSchedulers()`, plus `scheduleAsyncTask()`, `scheduleAsyncTaskToWorker()`, `getAsyncTaskPoolSize()`, and `cancelTasks(Plugin $plugin)` in `TaskScheduler` so classic plugins using `$this->getServer()->getScheduler()` (`BasicHUD`, etc.) load and schedule tasks seamlessly.
+- **Classic Custom Entity Plugin Signatures (`Slapper`, `NPC`):** Relaxed strict `: void` / `: string` / `: array` / `: bool` return types on overrideable methods (`initEntity`, `saveNBT`, `spawnTo`, `despawnFrom`, `sendSpawnPacket`, `close`, `kill`, `attack`, `setHealth`, `getName`, `getDrops`, `onUpdate`, `setNameTag`, `getNameTag`) across `Entity`, `Living`, and `Human` (while preserving modern PHP 8 child covariance), plus dual `Skin|string` support on `Human::setSkin()` / `Player::setSkin()`.
+
 ## AV1.2.2-1
 
 Classic `0.15.10` POV swimming parity patch disabling modern prone swimming and crawling animations across Bedrock (`1.4+`–`1.26.66.1+`) and Java (`1.13+` / `1.21.4`–`26.3`).

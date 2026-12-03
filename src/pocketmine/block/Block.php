@@ -26,6 +26,7 @@ use function array_merge;
 use function get_class;
 use const PHP_INT_MAX;
 
+#[\AllowDynamicProperties]
 class Block extends Position implements BlockIds, Metadatable{
 	public const INTERNAL_METADATA_BITS = 4;
 	public const INTERNAL_METADATA_MASK = ~(~0 << self::INTERNAL_METADATA_BITS);

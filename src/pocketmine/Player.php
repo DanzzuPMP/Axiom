@@ -1953,8 +1953,11 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 	}
 
-    public function setSkin(Skin $skin): void
+    public function setSkin(Skin|string $skin, string $skinId = "Standard_Custom"): void
     {
+        if(is_string($skin)){
+            $skin = new Skin($skinId, $skin);
+        }
         parent::setSkin($skin);
         if ($this->spawned) {
             $this->server->updatePlayerListData($this->getUniqueId(), $this->getId(), $this->getDisplayName(), $this->getSkin(), $this->getXuid());

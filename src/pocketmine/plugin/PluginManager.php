@@ -507,6 +507,7 @@ class PluginManager{
 	}
 
 	public function tickSchedulers(int $currentTick) : void{
+		$this->server->getScheduler()->mainThreadHeartbeat($currentTick);
 		foreach($this->enabledPlugins as $p){
 			$p->getScheduler()->mainThreadHeartbeat($currentTick);
 		}

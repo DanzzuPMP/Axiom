@@ -45,6 +45,7 @@ use function scandir;
 use const DIRECTORY_SEPARATOR;
 use const pocketmine\RESOURCE_PATH;
 
+#[\AllowDynamicProperties]
 class Item implements ItemIds, JsonSerializable{
 	public const TAG_ENCH = "ench";
 	public const TAG_DISPLAY = "display";

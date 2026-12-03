@@ -11,6 +11,7 @@ namespace pocketmine\scheduler;
 
 use pocketmine\utils\Utils;
 
+#[\AllowDynamicProperties]
 abstract class Task{
 
 	private $taskHandler = null;

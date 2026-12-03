@@ -24,6 +24,7 @@ use pocketmine\utils\TextFormat;
 use function explode;
 use function str_replace;
 
+#[\AllowDynamicProperties]
 abstract class Command{
 
     private $commandData;

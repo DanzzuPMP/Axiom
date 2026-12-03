@@ -34,6 +34,7 @@ use function substr;
 use function trim;
 use const DIRECTORY_SEPARATOR;
 
+#[\AllowDynamicProperties]
 abstract class PluginBase implements Plugin{
 
 	private $loader;
