@@ -64,6 +64,7 @@ use function max;
 use function min;
 use function mt_rand;
 use function random_int;
+use function str_repeat;
 use function strlen;
 use const INT32_MAX;
 use const INT32_MIN;
@@ -114,9 +115,21 @@ class Human extends Creature implements ProjectileSource, InventoryHolder{
 	}
 
 	protected static function deserializeSkinNBT(CompoundTag $skinTag) : Skin{
+		$name = $skinTag->getString("Name", "Standard_Custom");
+		$data = $skinTag->hasTag("Data", StringTag::class) ? $skinTag->getString("Data") : $skinTag->getByteArray("Data", "");
+		// Legacy 0.15.10 plugins (e.g. NPC_v1) sometimes store skin bytes under Name and skinId under Data
+		if(!in_array(strlen($data), Skin::ACCEPTED_SKIN_SIZES, true) && in_array(strlen($name), Skin::ACCEPTED_SKIN_SIZES, true)){
+			[$name, $data] = [$data, $name];
+		}
+		if(!in_array(strlen($data), Skin::ACCEPTED_SKIN_SIZES, true)){
+			$data = str_repeat("\x00", 64 * 32 * 4);
+		}
+		if($name === ""){
+			$name = "Standard_Custom";
+		}
 		$skin = new Skin(
-			$skinTag->getString("Name"),
-			$skinTag->hasTag("Data", StringTag::class) ? $skinTag->getString("Data") : $skinTag->getByteArray("Data"), 
+			$name,
+			$data,
 			$skinTag->getByteArray("CapeData", ""),
 			$skinTag->getString("GeometryName", ""),
 			$skinTag->getByteArray("GeometryData", "")

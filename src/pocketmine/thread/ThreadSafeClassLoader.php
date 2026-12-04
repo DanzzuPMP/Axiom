@@ -189,14 +189,31 @@ class ThreadSafeClassLoader extends ThreadSafe{
 			return $path;
 		}
 		$code = @file_get_contents($path);
-		if($code === false || strpos($code, "{") === false){
+		if($code === false){
 			return $path;
 		}
-		if(preg_match('/(?:\$[a-zA-Z0-9_\x80-\xff]+|\]|->\s*[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*)\s*\{/', $code) !== 1){
+		$needBraceFix = strpos($code, "{") !== false && preg_match('/(?:\$[a-zA-Z0-9_\x80-\xff]+|\]|->\s*[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*)\s*\{/', $code) === 1;
+		$needAsyncTaskFix = preg_match('/\bextends\s+[\\\\A-Za-z0-9_]*AsyncTask\b/', $code) === 1 && strpos($code, "compatThreadSafe(") === false;
+		if(!$needBraceFix && !$needAsyncTaskFix){
 			return $path;
 		}
-		$rewritten = self::rewriteLegacyOffsetBraces($code, $path);
-		if($rewritten === null){
+		$rewritten = $code;
+		$changed = false;
+		if($needBraceFix){
+			$braceRes = self::rewriteLegacyOffsetBraces($rewritten, $path);
+			if($braceRes !== null){
+				$rewritten = $braceRes;
+				$changed = true;
+			}
+		}
+		if($needAsyncTaskFix){
+			$asyncRes = self::rewriteLegacyAsyncTaskProps($rewritten, $path);
+			if($asyncRes !== null){
+				$rewritten = $asyncRes;
+				$changed = true;
+			}
+		}
+		if(!$changed){
 			return $path;
 		}
 		$cacheDir = rtrim(sys_get_temp_dir(), "\\/") . DIRECTORY_SEPARATOR . "axiom_phpcompat";
@@ -211,6 +228,99 @@ class ThreadSafeClassLoader extends ThreadSafe{
 			}
 		}
 		return is_file($cacheFile) ? $cacheFile : $path;
+	}
+
+	/**
+	 * Wraps simple $this->prop = <expr>; assignments in legacy plugin AsyncTask subclasses
+	 * so PHP arrays / non-ThreadSafe values become pmmpthread-compatible automatically.
+	 */
+	private static function rewriteLegacyAsyncTaskProps(string $code, string $origPath) : ?string{
+		$tokens = @token_get_all($code);
+		if(!is_array($tokens)){
+			return null;
+		}
+		$count = count($tokens);
+		$changed = false;
+		$out = [];
+		$nextSig = static function(int $idx) use ($tokens, $count) : ?int{
+			for($j = $idx + 1; $j < $count; $j++){
+				$t = $tokens[$j];
+				if(!is_array($t) || ($t[0] !== T_WHITESPACE && $t[0] !== T_COMMENT && $t[0] !== T_DOC_COMMENT)){
+					return $j;
+				}
+			}
+			return null;
+		};
+
+		for($i = 0; $i < $count; $i++){
+			$tok = $tokens[$i];
+			$text = is_array($tok) ? $tok[1] : $tok;
+			$id = is_array($tok) ? $tok[0] : null;
+			if($id === T_DIR){
+				$out[] = var_export(dirname($origPath), true);
+				continue;
+			}
+			if($id === T_FILE){
+				$out[] = var_export($origPath, true);
+				continue;
+			}
+			if($id === T_VARIABLE && $text === '$this'){
+				$iOp = $nextSig($i);
+				$iProp = $iOp !== null ? $nextSig($iOp) : null;
+				$iEq = $iProp !== null ? $nextSig($iProp) : null;
+				if(
+					$iOp !== null && is_array($tokens[$iOp]) && $tokens[$iOp][0] === T_OBJECT_OPERATOR &&
+					$iProp !== null && is_array($tokens[$iProp]) && $tokens[$iProp][0] === T_STRING &&
+					$iEq !== null && $tokens[$iEq] === "="
+				){
+					$iRhs = $nextSig($iEq);
+					// Skip reference assignments (= &)
+					if($iRhs !== null && $tokens[$iRhs] !== "&"){
+						// Scan expression until ";" at balanced bracket depth 0
+						$pDepth = 0;
+						$bDepth = 0;
+						$cDepth = 0;
+						$endIdx = null;
+						for($k = $iEq + 1; $k < $count; $k++){
+							$tk = $tokens[$k];
+							if($tk === "(") $pDepth++;
+							elseif($tk === ")") $pDepth--;
+							elseif($tk === "[") $bDepth++;
+							elseif($tk === "]") $bDepth--;
+							elseif($tk === "{" || (is_array($tk) && ($tk[0] === T_CURLY_OPEN || $tk[0] === T_DOLLAR_OPEN_CURLY_BRACES))) $cDepth++;
+							elseif($tk === "}") $cDepth--;
+							elseif($tk === ";" && $pDepth === 0 && $bDepth === 0 && $cDepth === 0){
+								$endIdx = $k;
+								break;
+							}
+						}
+						if($endIdx !== null){
+							for($k = $i; $k <= $iEq; $k++){
+								$tk = $tokens[$k];
+								$out[] = is_array($tk) ? $tk[1] : $tk;
+							}
+							$out[] = " \\pocketmine\\scheduler\\AsyncTask::compatThreadSafe(";
+							for($k = $iEq + 1; $k < $endIdx; $k++){
+								$tk = $tokens[$k];
+								if(is_array($tk) && $tk[0] === T_DIR){
+									$out[] = var_export(dirname($origPath), true);
+								}elseif(is_array($tk) && $tk[0] === T_FILE){
+									$out[] = var_export($origPath, true);
+								}else{
+									$out[] = is_array($tk) ? $tk[1] : $tk;
+								}
+							}
+							$out[] = ");";
+							$i = $endIdx;
+							$changed = true;
+							continue;
+						}
+					}
+				}
+			}
+			$out[] = $text;
+		}
+		return $changed ? implode("", $out) : null;
 	}
 
 	private static function rewriteLegacyOffsetBraces(string $code, string $origPath) : ?string{

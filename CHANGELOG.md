@@ -2,6 +2,26 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.2-4
+
+Full runtime command, entity spawning, NBT, `AsyncTask`, and worldgen loot verification fix across all classic `0.15.10` / PMMP2–PMMP3 plugins on PHP 8.3.
+
+### Fixed
+
+- **WorldGen Undefined Constants (`StructureLootHelper`, `StructurePopulator`):** Fixed fatal `Undefined constant pocketmine\item\Item::OAK_SAPLING` (`Item::SAPLING`) in `StructureLootHelper.php` and `Block::SPRUCE_WOOD_STAIRS` (`Block::SPRUCE_STAIRS`) in `StructurePopulator.php`.
+- **Static `Server::broadcastPacket()` Compatibility (`Sit`, `seat`):** Converted `Server::broadcastPacket()` to `public static` delegating through `self::getInstance()->batchPackets(...)`, allowing both classic static `Server::broadcastPacket(...)` calls and modern instance `$server->broadcastPacket(...)` calls cleanly on PHP 8.3.
+- **Classic NBT Dynamic Fields, `ListTag`, & `NBT::putItemHelper` (`Slapper`, `NPC`):**
+  - Removed `NoDynamicFieldsTrait` blocking on `CompoundTag` and implemented `__get` / `__set` / `__isset` / `__unset` + safe missing-offset `null` returns on `CompoundTag`.
+  - Relaxed `ListTag::__construct()` `$value` iterable handling so legacy `new ListTag("Inventory", $playerInventory)` calls work cleanly.
+  - Added `NBT::putItemHelper()` and `NBT::getItemHelper()` shims wrapping `Item::nbtSerialize()` / `nbtDeserialize()`.
+- **Entity / Inventory / Skin Runtime Compatibility (`Slapper`, `NPC`):**
+  - Allowed `Entity::createEntity()` and `Entity::__construct()` to accept either a `Level` or a `Chunk` (`$level->getChunk($x >> 4, $z >> 4)`), and guarded default `$width` / `$height` before `recalculateBoundingBox()` so all 35+ `SlapperEntity` types spawn without `TypeError`.
+  - Added `getArmorContents`, `setArmorContents`, `getHelmet`, `setHelmet`, `getChestplate`, `setChestplate`, `getLeggings`, `setLeggings`, `getBoots`, `setBoots` forwarding methods to `PlayerInventory`.
+  - Hardened `Human::deserializeSkinNBT()` to handle legacy swapped `Name`/`Data` skin tags (`NPC_v1`).
+- **PHP 8 `AsyncTask` & `E_NOTICE`-Warning Compatibility (`EconomyAPI`, `MagicWE`):**
+  - Added `AsyncTask::compatThreadSafe()` + automatic property-assignment wrapping in `ThreadSafeClassLoader` for legacy plugin `AsyncTask` subclasses assigning raw PHP arrays (`SortTask`).
+  - Ignored PHP 8 `E_WARNING`s promoted from PHP 7 `E_NOTICE`s (`Undefined array key`, `Undefined variable`, `Undefined property`) inside third-party plugins in `Utils::errorExceptionHandler()`.
+
 ## AV1.2.2-3
 
 Full `0.15.10` / PMMP2–PMMP3 legacy plugin runtime compatibility update tested live against real multi-plugin packs (`BasicHUD`, `BlockSniper`, `ChatCensor`, `ClearChat`, `EconomyAPI`, `MagicWE`, `ManyWorlds`, `NPC`, `SimpleGamemode`, `Sit`, `Slapper`, `seat`) on PHP 8.3.

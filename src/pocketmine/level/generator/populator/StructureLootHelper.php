@@ -128,7 +128,7 @@ final class StructureLootHelper{
 				[Item::IRON_PICKAXE, 0, 1, 1],
 				[Item::IRON_SWORD, 0, 1, 1],
 				[Item::IRON_HELMET, 0, 1, 1],
-				[Item::OAK_SAPLING, 0, 1, 3],
+				[Item::SAPLING, 0, 1, 3],
 				[Item::BOOK, 0, 1, 3],
 				[Item::WHEAT, 0, 2, 5],
 			];

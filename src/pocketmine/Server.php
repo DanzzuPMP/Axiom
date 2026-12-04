@@ -1631,8 +1631,8 @@ class Server{
 		return count($recipients);
 	}
 
-	public function broadcastPacket(array $players, DataPacket $packet){
-		$this->batchPackets($players, [$packet], false);
+	public static function broadcastPacket(array $players, DataPacket $packet){
+		self::getInstance()->batchPackets($players, [$packet], false);
 	}
 
 	public function batchPackets(array $players, array $packets, bool $forceSync = false, bool $immediate = false){

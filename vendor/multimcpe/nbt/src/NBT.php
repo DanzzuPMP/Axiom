@@ -27,6 +27,7 @@ declare(strict_types=1);
 namespace pocketmine\nbt;
 
 use InvalidArgumentException;
+use pocketmine\item\Item;
 use pocketmine\nbt\tag\ByteArrayTag;
 use pocketmine\nbt\tag\ByteTag;
 use pocketmine\nbt\tag\CompoundTag;
@@ -87,5 +88,19 @@ abstract class NBT{
 			default:
 				throw new InvalidArgumentException("Unknown NBT tag type $type");
 		}
+	}
+
+	/**
+	 * Legacy 0.15.10 / PMMP2 compatibility helper wrapping Item::nbtSerialize().
+	 */
+	public static function putItemHelper(Item $item, ?int $slot = null, string $tagName = "Item") : CompoundTag{
+		return $item->nbtSerialize($slot ?? -1, $tagName);
+	}
+
+	/**
+	 * Legacy 0.15.10 / PMMP2 compatibility helper wrapping Item::nbtDeserialize().
+	 */
+	public static function getItemHelper(CompoundTag $tag) : Item{
+		return Item::nbtDeserialize($tag);
 	}
 }

@@ -16,6 +16,7 @@ use pmmp\thread\ThreadSafeArray;
 use pocketmine\Server;
 use pocketmine\thread\NonThreadSafeValue;
 use Throwable;
+use function is_array;
 use function is_scalar;
 
 #[\AllowDynamicProperties]
@@ -119,6 +120,24 @@ abstract class AsyncTask extends Runnable{
 
     public function onError() : void{
 
+    }
+
+    /**
+     * Converts non-thread-safe values (e.g. PHP arrays from legacy PHP 7 AsyncTask subclasses)
+     * into ThreadSafe values compatible with pmmpthread property storage.
+     */
+    public static function compatThreadSafe($value){
+        if($value === null || is_scalar($value) || $value instanceof ThreadSafe){
+            return $value;
+        }
+        if(is_array($value)){
+            $normalized = [];
+            foreach($value as $k => $v){
+                $normalized[$k] = self::compatThreadSafe($v);
+            }
+            return ThreadSafeArray::fromArray($normalized);
+        }
+        return new NonThreadSafeValue($value);
     }
 
     protected function storeLocal(mixed $complexData) : void{

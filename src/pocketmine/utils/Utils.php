@@ -563,8 +563,21 @@ class Utils{
 		if(($severity & (\E_DEPRECATED | \E_USER_DEPRECATED)) !== 0){
 			return true;
 		}
-		if($severity === \E_WARNING && strpos($message, '"continue" targeting switch is equivalent to "break"') !== false){
-			return true;
+		if($severity === \E_WARNING){
+			if(strpos($message, '"continue" targeting switch is equivalent to "break"') !== false){
+				return true;
+			}
+			// PHP 8 upgraded several PHP 7 E_NOTICE checks (missing array keys/vars) to E_WARNING; allow legacy plugins to handle them as PHP 7 did
+			if(
+				(strpos($file, "plugins") !== false || strpos($file, "axiom_phpcompat") !== false) &&
+				(
+					strpos($message, "Undefined array key ") === 0 ||
+					strpos($message, "Undefined variable ") === 0 ||
+					strpos($message, "Undefined property: ") === 0
+				)
+			){
+				return true;
+			}
 		}
 		if(error_reporting() & $severity){
 			throw new ErrorException($message, 0, $severity, $file, $line);

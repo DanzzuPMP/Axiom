@@ -47,7 +47,6 @@ use function reset;
 use function str_repeat;
 
 class CompoundTag extends NamedTag implements ArrayAccess, Iterator, Countable{
-	use NoDynamicFieldsTrait;
 
 	/** @var NamedTag[] */
 	private $value = [];
@@ -409,9 +408,30 @@ class CompoundTag extends NamedTag implements ArrayAccess, Iterator, Countable{
 			}
 		}
 
-		assert(false, "Offset $offset not found");
-
 		return null;
+	}
+
+	public function __get(string $name){
+		return $this->value[$name] ?? null;
+	}
+
+	public function __set(string $name, $value) : void{
+		if($value instanceof NamedTag){
+			if($value->getName() === ""){
+				$value->setName($name);
+			}
+			$this->value[$name] = $value;
+		}else{
+			throw new TypeError("Property value set on CompoundTag must be an instance of " . NamedTag::class);
+		}
+	}
+
+	public function __isset(string $name) : bool{
+		return isset($this->value[$name]);
+	}
+
+	public function __unset(string $name) : void{
+		unset($this->value[$name]);
 	}
 
 	/**

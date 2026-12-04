@@ -37,6 +37,7 @@ use UnexpectedValueException;
 use function chr;
 use function get_class;
 use function gettype;
+use function is_iterable;
 use function is_object;
 use function ord;
 use function str_repeat;
@@ -54,13 +55,17 @@ class ListTag extends NamedTag implements ArrayAccess, Countable, Iterator{
 	 * @param NamedTag[] $value
 	 * @param int        $tagType
 	 */
-	public function __construct(string $name = "", array $value = [], int $tagType = NBT::TAG_End){
+	public function __construct(string $name = "", $value = [], int $tagType = NBT::TAG_End){
 		parent::__construct($name);
 
 		$this->tagType = $tagType;
 		$this->value = new SplDoublyLinkedList();
-		foreach($value as $tag){
-			$this->push($tag);
+		if(is_iterable($value)){
+			foreach($value as $tag){
+				if($tag instanceof NamedTag){
+					$this->push($tag);
+				}
+			}
 		}
 	}
 

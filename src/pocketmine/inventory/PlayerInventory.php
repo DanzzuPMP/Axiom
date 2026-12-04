@@ -200,6 +200,58 @@ class PlayerInventory extends BaseInventory{
 		}
 	}
 
+	public function getArmorContents() : array{
+		$holder = $this->getHolder();
+		return $holder instanceof Human ? $holder->getArmorInventory()->getContents(true) : [];
+	}
+
+	public function setArmorContents(array $items) : void{
+		$holder = $this->getHolder();
+		if($holder instanceof Human){
+			$holder->getArmorInventory()->setContents($items);
+		}
+	}
+
+	public function getHelmet() : Item{
+		$holder = $this->getHolder();
+		return $holder instanceof Human ? $holder->getArmorInventory()->getHelmet() : ItemFactory::get(0);
+	}
+
+	public function setHelmet(Item $helmet) : bool{
+		$holder = $this->getHolder();
+		return $holder instanceof Human ? $holder->getArmorInventory()->setHelmet($helmet) : false;
+	}
+
+	public function getChestplate() : Item{
+		$holder = $this->getHolder();
+		return $holder instanceof Human ? $holder->getArmorInventory()->getChestplate() : ItemFactory::get(0);
+	}
+
+	public function setChestplate(Item $chestplate) : bool{
+		$holder = $this->getHolder();
+		return $holder instanceof Human ? $holder->getArmorInventory()->setChestplate($chestplate) : false;
+	}
+
+	public function getLeggings() : Item{
+		$holder = $this->getHolder();
+		return $holder instanceof Human ? $holder->getArmorInventory()->getLeggings() : ItemFactory::get(0);
+	}
+
+	public function setLeggings(Item $leggings) : bool{
+		$holder = $this->getHolder();
+		return $holder instanceof Human ? $holder->getArmorInventory()->setLeggings($leggings) : false;
+	}
+
+	public function getBoots() : Item{
+		$holder = $this->getHolder();
+		return $holder instanceof Human ? $holder->getArmorInventory()->getBoots() : ItemFactory::get(0);
+	}
+
+	public function setBoots(Item $boots) : bool{
+		$holder = $this->getHolder();
+		return $holder instanceof Human ? $holder->getArmorInventory()->setBoots($boots) : false;
+	}
+
 	public function getHotbarSize() : int{
 		return 9;
 	}

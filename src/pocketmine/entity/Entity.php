@@ -205,12 +205,34 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		self::initDefaultKnockBackData();
 	}
 
-	public static function createEntity($type, Level $level, CompoundTag $nbt, ...$args) : ?Entity{
+	public static function createEntity($type, $level, CompoundTag $nbt, ...$args) : ?Entity{
+		$level = self::resolveLevel($level);
+		if($level === null){
+			return null;
+		}
 		if(isset(self::$knownEntities[$type])){
 			$class = self::$knownEntities[$type];
 			return new $class($level, $nbt, ...$args);
 		}
 
+		return null;
+	}
+
+	private static function resolveLevel($levelOrChunk) : ?Level{
+		if($levelOrChunk instanceof Level){
+			return $levelOrChunk;
+		}
+		if($levelOrChunk instanceof Chunk){
+			$server = Server::getInstance();
+			$cx = $levelOrChunk->getX();
+			$cz = $levelOrChunk->getZ();
+			foreach($server->getLevels() as $candidate){
+				if($candidate->getChunk($cx, $cz, false) === $levelOrChunk){
+					return $candidate;
+				}
+			}
+			return $server->getDefaultLevel();
+		}
 		return null;
 	}
 
@@ -356,7 +378,14 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 
     private static KnockBackData $defaultKnockBackData;
 
-	public function __construct(Level $level, CompoundTag $nbt){
+	public function __construct($level, CompoundTag $nbt){
+		if(!($level instanceof Level)){
+			$resolved = self::resolveLevel($level);
+			if($resolved === null){
+				throw new InvalidArgumentException("Entity requires a valid Level");
+			}
+			$level = $resolved;
+		}
 		$this->random = new Random(intval(microtime(true) * 1000));
 		$this->constructed = true;
 		$this->timings = Timings::getEntityTimings($this);
@@ -377,6 +406,8 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		parent::__construct($pos[0], $pos[1], $pos[2], $rotation[0], $rotation[1], $level);
 		assert(!is_nan($this->x) and !is_infinite($this->x) and !is_nan($this->y) and !is_infinite($this->y) and !is_nan($this->z) and !is_infinite($this->z));
 
+		$this->width = (float) ($this->width ?? 0.6);
+		$this->height = (float) ($this->height ?? 0.6);
 		$this->boundingBox = new AxisAlignedBB(0, 0, 0, 0, 0, 0);
 		$this->recalculateBoundingBox();
 

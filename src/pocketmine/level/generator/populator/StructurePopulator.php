@@ -892,13 +892,13 @@ class StructurePopulator extends Populator{
 				$wx = $ox + $lx;
 				$wz = $oz + $lz;
 				if($lx === 0 or $lx === $w - 1){
-					$this->setBlock($out, $wx, $gy + 4, $wz, Block::SPRUCE_WOOD_STAIRS, $lx === 0 ? 0 : 1);
+					$this->setBlock($out, $wx, $gy + 4, $wz, Block::SPRUCE_STAIRS, $lx === 0 ? 0 : 1);
 				}elseif($lx === 1 or $lx === $w - 2){
 					$this->setBlock($out, $wx, $gy + 4, $wz, Block::PLANKS, 1);
-					$this->setBlock($out, $wx, $gy + 5, $wz, Block::SPRUCE_WOOD_STAIRS, $lx === 1 ? 0 : 1);
+					$this->setBlock($out, $wx, $gy + 5, $wz, Block::SPRUCE_STAIRS, $lx === 1 ? 0 : 1);
 				}elseif($lx === 2 or $lx === $w - 3){
 					$this->setBlock($out, $wx, $gy + 5, $wz, Block::PLANKS, 1);
-					$this->setBlock($out, $wx, $gy + 6, $wz, Block::SPRUCE_WOOD_STAIRS, $lx === 2 ? 0 : 1);
+					$this->setBlock($out, $wx, $gy + 6, $wz, Block::SPRUCE_STAIRS, $lx === 2 ? 0 : 1);
 				}else{
 					$this->setBlock($out, $wx, $gy + 6, $wz, Block::WOODEN_SLAB, 1);
 				}
