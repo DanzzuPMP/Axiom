@@ -37,14 +37,17 @@ use raklib\RakLib;
 use raklib\utils\InternetAddress;
 use SplFixedArray;
 use Throwable;
+use function array_filter;
 use function asort;
 use function bin2hex;
 use function chr;
 use function count;
 use function dechex;
+use function explode;
 use function get_class;
 use function max;
 use function microtime;
+use function min;
 use function ord;
 use function pack;
 use function serialize;
@@ -115,6 +118,27 @@ class SessionManager{
 	/** @var array */
 	protected $temporaryProtocols = [];
 
+	/** @var bool */
+	protected $shieldEnabled = true;
+	/** @var int */
+	protected $shieldPingPer5s = 50;
+	/** @var int */
+	protected $shieldOpenPer10s = 24;
+	/** @var int */
+	protected $shieldMaxSessionsPerIp = 10;
+	/** @var int */
+	protected $shieldBlockSeconds = 120;
+	/** @var bool */
+	protected $shieldAllowSameIp = true;
+	/** @var array<string, array{float, int}> */
+	protected $shieldPingWindow = [];
+	/** @var array<string, array{float, int}> */
+	protected $shieldOpenWindow = [];
+	/** @var array<string, int> */
+	protected $shieldReportCounters = [];
+	/** @var float */
+	protected $lastShieldReportAt = 0.0;
+
 	public function __construct(RakLibServer $server, UDPServerSocket $socket, int $maxMtuSize){
 		$this->server = $server;
 		$this->socket = $socket;
@@ -137,6 +161,79 @@ class SessionManager{
 	 */
 	public function getRakNetTimeMS() : int{
 		return ((int) (microtime(true) * 1000)) - $this->startTimeMS;
+	}
+
+	public function allowOfflinePing(string $ip) : bool{
+		if(!$this->shieldEnabled || $ip === "127.0.0.1" || $ip === "::1"){
+			return true;
+		}
+		$now = microtime(true);
+		$entry = $this->shieldPingWindow[$ip] ?? [$now, 0];
+		if(($now - $entry[0]) > 5.0){
+			$entry = [$now, 0];
+		}
+		++$entry[1];
+		if(count($this->shieldPingWindow) >= 4096){
+			$this->shieldPingWindow = [];
+		}
+		$this->shieldPingWindow[$ip] = $entry;
+		if($entry[1] > $this->shieldPingPer5s){
+			$this->reportShieldMitigation("UDP_PING_FLOOD", $ip, $entry[1] === $this->shieldPingPer5s + 1);
+			return false;
+		}
+		return true;
+	}
+
+	public function allowOpenRequest(string $ip, bool $isRequest2 = false) : bool{
+		if(!$this->shieldEnabled || $ip === "127.0.0.1" || $ip === "::1"){
+			return true;
+		}
+		if($isRequest2){
+			$sameIpCount = 0;
+			foreach($this->sessions as $session){
+				if($session->getAddress()->ip === $ip){
+					++$sameIpCount;
+				}
+			}
+			$cap = $this->shieldAllowSameIp ? $this->shieldMaxSessionsPerIp : min(2, $this->shieldMaxSessionsPerIp);
+			if($sameIpCount >= $cap){
+				$this->reportShieldMitigation("UDP_SESSION_CAP", $ip, true);
+				return false;
+			}
+		}
+		$now = microtime(true);
+		$entry = $this->shieldOpenWindow[$ip] ?? [$now, 0];
+		if(($now - $entry[0]) > 10.0){
+			$entry = [$now, 0];
+		}
+		++$entry[1];
+		if(count($this->shieldOpenWindow) >= 4096){
+			$this->shieldOpenWindow = [];
+		}
+		$this->shieldOpenWindow[$ip] = $entry;
+		if($entry[1] > $this->shieldOpenPer10s){
+			$this->reportShieldMitigation("UDP_OPEN_FLOOD", $ip, $entry[1] === $this->shieldOpenPer10s + 1);
+			return false;
+		}
+		return true;
+	}
+
+	public function reportShieldMitigation(string $vector, string $ip, bool $strike = false) : void{
+		$key = $vector . "|" . $ip . "|" . ($strike ? "1" : "0");
+		$this->shieldReportCounters[$key] = ($this->shieldReportCounters[$key] ?? 0) + 1;
+	}
+
+	private function flushShieldReports(float $now) : void{
+		if(($now - $this->lastShieldReportAt) < 1.5 || $this->shieldReportCounters === []){
+			return;
+		}
+		$this->lastShieldReportAt = $now;
+		foreach($this->shieldReportCounters as $key => $count){
+			$this->streamOption("shield", $key . "|" . $count);
+		}
+		$this->shieldReportCounters = [];
+		$this->shieldPingWindow = array_filter($this->shieldPingWindow, static fn(array $e) => ($now - $e[0]) <= 10.0);
+		$this->shieldOpenWindow = array_filter($this->shieldOpenWindow, static fn(array $e) => ($now - $e[0]) <= 20.0);
 	}
 
 	public function getPort() : int{
@@ -219,6 +316,8 @@ class SessionManager{
 					}
 				}
 			}
+
+			$this->flushShieldReports($time);
 		}
 
 		++$this->ticks;
@@ -253,7 +352,17 @@ class SessionManager{
 			return true;
 		}
 
-		if(isset($this->ipSec[$address->ip])){
+		if($this->shieldEnabled && $address->ip !== "127.0.0.1" && $address->ip !== "::1"){
+			$pktCount = ($this->ipSec[$address->ip] ?? 0) + 1;
+			$this->ipSec[$address->ip] = $pktCount;
+			if($pktCount >= $this->packetLimit){
+				if($this->shieldBlockSeconds > 0){
+					$this->blockAddress($address->ip, $this->shieldBlockSeconds);
+				}
+				$this->reportShieldMitigation("UDP_PPS_FLOOD", $address->ip, true);
+				return true;
+			}
+		}elseif(isset($this->ipSec[$address->ip])){
 			if(++$this->ipSec[$address->ip] >= $this->packetLimit){
 				$this->blockAddress($address->ip);
 				return true;
@@ -474,6 +583,18 @@ class SessionManager{
 						break;
 					case "networkDebug":
 						$this->networkDebug = (bool) $value;
+						break;
+					case "shield":
+						$parts = explode(",", $value);
+						if(count($parts) >= 7){
+							$this->shieldEnabled = $parts[0] === "1";
+							$this->packetLimit = max(50, (int) $parts[1]);
+							$this->shieldPingPer5s = max(5, (int) $parts[2]);
+							$this->shieldOpenPer10s = max(3, (int) $parts[3]);
+							$this->shieldMaxSessionsPerIp = max(2, (int) $parts[4]);
+							$this->shieldBlockSeconds = max(0, (int) $parts[5]);
+							$this->shieldAllowSameIp = $parts[6] === "1";
+						}
 						break;
 				}
 			}elseif($id === RakLib::PACKET_BLOCK_ADDRESS){

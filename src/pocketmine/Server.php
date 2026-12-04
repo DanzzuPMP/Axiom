@@ -1277,6 +1277,7 @@ class Server{
 			if($debugEnabled && $this->logger instanceof \pocketmine\utils\MainLogger){
 				$this->logger->addAttachment(new \pocketmine\network\NetworkDebugAttachment(\pocketmine\network\NetworkDebugger::getLogPath(), \pocketmine\network\NetworkDebugger::getLatestPath()));
 			}
+			new \Axiom\Security\ShieldManager($this);
 
 			$this->doTitleTick = ((bool) $this->getProperty("console.title-tick", true)) && Terminal::hasFormattingCodes();
 
@@ -1543,6 +1544,7 @@ class Server{
 		$this->redstoneEnabled = $this->getAdvancedProperty("redstone.enable", false);
 		$this->allowFrequencyPulse = $this->getAdvancedProperty("redstone.allow-frequency-pulse", false);
 		$this->pulseFrequency = $this->getAdvancedProperty("redstone.pulse-frequency", 20);
+		\Axiom\Security\ShieldManager::getInstance()?->reloadFromConfig();
 	}
 
 	public function handleNotifications() : void{
@@ -1875,6 +1877,7 @@ class Server{
 			}
 
 			\pocketmine\network\NetworkDebugger::close();
+			\Axiom\Security\ShieldManager::getInstance()?->shutdown();
 
 			$this->getLogger()->debug("Stopping auto kill notifier");
 			if($this->autoKillNotifier !== null){
@@ -2224,6 +2227,10 @@ class Server{
 	public function handlePacket(AdvancedSourceInterface $interface, string $address, int $port, string $payload){
 		try{
 			if(strlen($payload) > 2 and substr($payload, 0, 2) === "\xfe\xfd" and $this->queryHandler instanceof QueryHandler){
+				$shield = \Axiom\Security\ShieldManager::getInstance();
+				if($shield !== null && !$shield->allowQueryPacket($address)){
+					return;
+				}
 				$this->queryHandler->handle($interface, $address, $port, $payload);
 			}else{
 				$this->logger->debug("Unhandled raw packet from $address $port: " . base64_encode($payload));
@@ -2291,6 +2298,9 @@ class Server{
 			$this->sendUsage(SendUsageTask::TYPE_STATUS);
 		}
 		\Axiom\Telemetry\TelemetryManager::tick($this, $this->tickCounter);
+		if(($this->tickCounter % 5) === 0){
+			\Axiom\Security\ShieldManager::getInstance()?->tick($tickTime);
+		}
 
 		if(($this->tickCounter % 100) === 0){
 			foreach($this->levels as $level){

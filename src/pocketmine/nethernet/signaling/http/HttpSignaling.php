@@ -120,10 +120,25 @@ final class HttpSignaling implements Signaling{
 			}
 
 			[$client, $peerAddress] = $accepted;
-			if($peerAddress !== null && $this->blockList->isBlocked($peerAddress->ip)){
-				$this->logger->debug("Dropped a signaling connection from blocked address $peerAddress->ip");
-				socket_close($client);
-				continue;
+			$shield = \Axiom\Security\ShieldManager::getInstance();
+			if($peerAddress !== null){
+				if($this->blockList->isBlocked($peerAddress->ip) || ($shield !== null && $shield->isIpBlocked($peerAddress->ip))){
+					$this->logger->debug("Dropped a signaling connection from blocked address $peerAddress->ip");
+					socket_close($client);
+					continue;
+				}
+				if($shield !== null){
+					$sameIpCount = 0;
+					foreach($this->connections as $existing){
+						if(str_starts_with($existing->getPeerName(), $peerAddress->ip . ":")){
+							++$sameIpCount;
+						}
+					}
+					if(!$shield->allowHttpSignaling($peerAddress->ip, $sameIpCount)){
+						socket_close($client);
+						continue;
+					}
+				}
 			}
 			if(count($this->connections) >= $this->maxConnections && !$this->evictStalest()){
 				$this->logger->debug("Refused signaling connection: connection limit of $this->maxConnections reached");

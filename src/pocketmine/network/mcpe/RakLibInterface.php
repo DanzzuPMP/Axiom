@@ -113,6 +113,14 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 		$this->rakLib->start(NativeThread::INHERIT_CONSTANTS); 
 		$this->server->getLogger()->info("§a[RakLib]§r RakNet interface running on UDP {$this->rakNetPort} (0.15.10 - 1.21.x)");
 		$this->interface->sendOption("networkDebug", \pocketmine\network\NetworkDebugger::isEnabled() ? "1" : "0");
+		$shield = \Axiom\Security\ShieldManager::getInstance();
+		if($shield !== null){
+			$this->applyShieldPolicy($shield);
+		}
+	}
+
+	public function applyShieldPolicy(\Axiom\Security\ShieldManager $shield) : void{
+		$this->interface->sendOption("shield", $shield->getRakLibOptionString());
 	}
 
 	public function setNetwork(Network $network){
@@ -274,6 +282,17 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 		if($option === "bandwidth"){
 			$v = unserialize($value);
 			$this->network->addStatistics($v["up"], $v["down"]);
+		}elseif($option === "shield"){
+			$parts = \explode("|", $value, 4);
+			if(\count($parts) === 4){
+				\Axiom\Security\ShieldManager::getInstance()?->recordTransportMitigation(
+					"udp",
+					$parts[0],
+					$parts[1],
+					(int) $parts[3],
+					$parts[2] === "1"
+				);
+			}
 		}
 	}
 

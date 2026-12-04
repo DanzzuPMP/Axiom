@@ -44,6 +44,9 @@ class OfflineMessageHandler{
 		switch($packet::$ID){
 			case UnconnectedPing::$ID:
 			case UnconnectedPingOpenConnections::$ID:
+				if(!$this->sessionManager->allowOfflinePing($address->ip)){
+					return true;
+				}
 				/** @var UnconnectedPing $packet */
 				$pk = new UnconnectedPong();
 				$pk->serverID = $this->sessionManager->getID();
@@ -52,6 +55,9 @@ class OfflineMessageHandler{
 				$this->sessionManager->sendPacket($pk, $address);
 				return true;
 			case OpenConnectionRequest1::$ID:
+				if(!$this->sessionManager->allowOpenRequest($address->ip, false)){
+					return true;
+				}
 				/** @var OpenConnectionRequest1 $packet */
 				$serverProtocols = (array) $this->sessionManager->getProtocolVersions();
 				if(!in_array($packet->protocol, $serverProtocols, true)){
@@ -69,6 +75,9 @@ class OfflineMessageHandler{
 				}
 				return true;
 			case OpenConnectionRequest2::$ID:
+				if(!$this->sessionManager->allowOpenRequest($address->ip, true)){
+					return true;
+				}
 				/** @var OpenConnectionRequest2 $packet */
 
 				if($packet->serverAddress->port === $this->sessionManager->getPort() or !$this->sessionManager->portChecking){

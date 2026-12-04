@@ -40,6 +40,7 @@ use pocketmine\command\defaults\SaveOnCommand;
 use pocketmine\command\defaults\SayCommand;
 use pocketmine\command\defaults\SeedCommand;
 use pocketmine\command\defaults\SetWorldSpawnCommand;
+use pocketmine\command\defaults\ShieldCommand;
 use pocketmine\command\defaults\SpawnpointCommand;
 use pocketmine\command\defaults\StatusCommand;
 use pocketmine\command\defaults\StopCommand;
@@ -122,7 +123,8 @@ class SimpleCommandMap implements CommandMap{
 			new CreditsCommand("credits"),
 			new WeatherCommand("weather"),
 			new WhitelistCommand("whitelist"),
-			new NetworkDebugCommand("netdebug")
+			new NetworkDebugCommand("netdebug"),
+			new ShieldCommand("shield")
 		]);
 	}
 

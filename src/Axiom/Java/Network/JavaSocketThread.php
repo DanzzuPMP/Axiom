@@ -14,11 +14,16 @@ use pocketmine\snooze\SleeperNotifier;
 use pocketmine\thread\log\ThreadSafeLogger;
 use pocketmine\thread\Thread;
 use Throwable;
+use function array_filter;
 use function chr;
+use function count;
+use function explode;
 use function fclose;
 use function feof;
 use function fread;
 use function fwrite;
+use function max;
+use function microtime;
 use function ord;
 use function pack;
 use function stream_select;
@@ -26,6 +31,7 @@ use function stream_set_blocking;
 use function stream_socket_accept;
 use function stream_socket_get_name;
 use function stream_socket_server;
+use function str_starts_with;
 use function strrpos;
 use function substr;
 use function unpack;
@@ -38,12 +44,16 @@ final class JavaSocketThread extends Thread{
 	public const IPC_TO_MAIN_PACKET = 2;
 	public const IPC_TO_MAIN_CLOSE = 3;
 	public const IPC_TO_MAIN_LEGACY_PING = 4;
+	public const IPC_TO_MAIN_SHIELD = 5;
 
 	public const IPC_TO_THREAD_SEND = 1;
 	public const IPC_TO_THREAD_COMPRESS = 2;
 	public const IPC_TO_THREAD_ENCRYPT = 3;
 	public const IPC_TO_THREAD_CLOSE = 4;
 	public const IPC_TO_THREAD_SEND_RAW_CLOSE = 5;
+	public const IPC_TO_THREAD_SHIELD_CONFIG = 6;
+	public const IPC_TO_THREAD_BLOCK_IP = 7;
+	public const IPC_TO_THREAD_UNBLOCK_IP = 8;
 
 	private string $bindIp;
 	private int $port;
@@ -53,6 +63,12 @@ final class JavaSocketThread extends Thread{
 	private ThreadSafeArray $toThreadQueue;
 	private bool $shutdown = false;
 	private string $startupError = "";
+
+	private bool $shieldEnabled = true;
+	private int $maxConnsPerIp = 10;
+	private int $maxConnsPer10s = 24;
+	private float $handshakeTimeout = 12.0;
+	private int $maxPacketsPerSec = 240;
 
 	public function __construct(string $bindIp, int $port, ThreadSafeLogger $logger, SleeperNotifier $notifier){
 		$this->bindIp = $bindIp;
@@ -95,6 +111,19 @@ final class JavaSocketThread extends Thread{
 		$this->toThreadQueue[] = chr(self::IPC_TO_THREAD_SEND_RAW_CLOSE) . pack("NN", $sessionId, \strlen($rawBytes)) . $rawBytes . $reason;
 	}
 
+	public function pushShieldConfig(bool $enabled, int $maxConnsPerIp, int $maxConnsPer10s, float $handshakeTimeout, int $maxPacketsPerSec) : void{
+		$payload = ($enabled ? "1" : "0") . "," . $maxConnsPerIp . "," . $maxConnsPer10s . "," . $handshakeTimeout . "," . $maxPacketsPerSec;
+		$this->toThreadQueue[] = chr(self::IPC_TO_THREAD_SHIELD_CONFIG) . pack("N", 0) . $payload;
+	}
+
+	public function pushBlockIp(string $ip, int $seconds) : void{
+		$this->toThreadQueue[] = chr(self::IPC_TO_THREAD_BLOCK_IP) . pack("N", 0) . $ip . "|" . $seconds;
+	}
+
+	public function pushUnblockIp(string $ip) : void{
+		$this->toThreadQueue[] = chr(self::IPC_TO_THREAD_UNBLOCK_IP) . pack("N", 0) . $ip;
+	}
+
 	public function popToMain() : ?string{
 		return $this->toMainQueue->shift();
 	}
@@ -114,11 +143,23 @@ final class JavaSocketThread extends Thread{
 		@stream_set_blocking($server, false);
 
 		$nextId = 1;
-		/** @var array<int, array{sock: resource, ip: string, port: int, rx: string, tx: string, compress: int, cipher: ?JavaCipher, seenBytes: bool, closingAfterFlush: bool, closeReason: string}> */
+		/** @var array<int, array{sock: resource, ip: string, port: int, rx: string, tx: string, compress: int, cipher: ?JavaCipher, seenBytes: bool, closingAfterFlush: bool, closeReason: string, acceptedAt: float, pktWindowStart: int, pktCount: int}> */
 		$clients = [];
+		/** @var array<string, float> */
+		$blockedIps = [];
+		/** @var array<string, array{float, int}> */
+		$connWindows = [];
+		/** @var array<string, int> */
+		$shieldCounts = [];
+		$lastSweepAt = microtime(true);
 
 		while(!$this->shutdown){
-			$this->drainMainCommands($clients);
+			$this->drainMainCommands($clients, $blockedIps);
+			$now = microtime(true);
+			if(($now - $lastSweepAt) >= 1.5){
+				$lastSweepAt = $now;
+				$this->sweepShieldAndSlowloris($clients, $blockedIps, $connWindows, $shieldCounts, $now);
+			}
 
 			$read = [$server];
 			$write = [];
@@ -156,6 +197,39 @@ final class JavaSocketThread extends Thread{
 						$ip = $colonPos !== false ? substr($peer, 0, $colonPos) : $peer;
 						$port = $colonPos !== false ? (int) substr($peer, $colonPos + 1) : 0;
 
+						if($this->shieldEnabled && !self::isLocalIp($ip)){
+							$blockExp = $blockedIps[$ip] ?? null;
+							if($blockExp !== null && $blockExp > $now){
+								@fclose($accepted);
+								continue;
+							}
+							$activeFromIp = 0;
+							foreach($clients as $existing){
+								if($existing["ip"] === $ip){
+									++$activeFromIp;
+								}
+							}
+							if($activeFromIp >= $this->maxConnsPerIp){
+								@fclose($accepted);
+								$this->queueShieldMitigation($shieldCounts, "JAVA_CONN_CAP", $ip, true);
+								continue;
+							}
+							$cw = $connWindows[$ip] ?? [$now, 0];
+							if(($now - $cw[0]) > 10.0){
+								$cw = [$now, 0];
+							}
+							++$cw[1];
+							if(count($connWindows) >= 4096){
+								$connWindows = [];
+							}
+							$connWindows[$ip] = $cw;
+							if($cw[1] > $this->maxConnsPer10s){
+								@fclose($accepted);
+								$this->queueShieldMitigation($shieldCounts, "JAVA_CONN_FLOOD", $ip, $cw[1] === $this->maxConnsPer10s + 1);
+								continue;
+							}
+						}
+
 						$id = $nextId++;
 						$clients[$id] = [
 							"sock" => $accepted,
@@ -167,7 +241,10 @@ final class JavaSocketThread extends Thread{
 							"cipher" => null,
 							"seenBytes" => false,
 							"closingAfterFlush" => false,
-							"closeReason" => ""
+							"closeReason" => "",
+							"acceptedAt" => $now,
+							"pktWindowStart" => (int) $now,
+							"pktCount" => 0
 						];
 						$this->notifyOpen($id, $ip, $port);
 					}
@@ -187,7 +264,7 @@ final class JavaSocketThread extends Thread{
 					continue;
 				}
 
-				$this->handleIncomingBytes($clients, $id, $chunk);
+				$this->handleIncomingBytes($clients, $id, $chunk, $shieldCounts);
 			}
 
 			foreach($write as $sock){
@@ -218,10 +295,42 @@ final class JavaSocketThread extends Thread{
 		@fclose($server);
 	}
 
-	private function drainMainCommands(array &$clients) : void{
+	private function drainMainCommands(array &$clients, array &$blockedIps) : void{
 		while(($cmd = $this->toThreadQueue->shift()) !== null){
 			$op = ord($cmd[0]);
 			$id = unpack("N", substr($cmd, 1, 4))[1];
+
+			if($op === self::IPC_TO_THREAD_SHIELD_CONFIG){
+				$parts = explode(",", substr($cmd, 5));
+				if(count($parts) >= 5){
+					$this->shieldEnabled = $parts[0] === "1";
+					$this->maxConnsPerIp = max(2, (int) $parts[1]);
+					$this->maxConnsPer10s = max(3, (int) $parts[2]);
+					$this->handshakeTimeout = max(2.0, (float) $parts[3]);
+					$this->maxPacketsPerSec = max(40, (int) $parts[4]);
+				}
+				continue;
+			}elseif($op === self::IPC_TO_THREAD_BLOCK_IP){
+				$parts = explode("|", substr($cmd, 5), 2);
+				$ip = $parts[0] ?? "";
+				$sec = max(1, (int) ($parts[1] ?? 120));
+				if($ip !== "" && !self::isLocalIp($ip)){
+					if(count($blockedIps) >= 4096){
+						$blockedIps = [];
+					}
+					$blockedIps[$ip] = microtime(true) + $sec;
+					foreach($clients as $cid => $c){
+						if($c["ip"] === $ip){
+							$this->dropClient($clients, $cid, "Blocked by Axiom Shield");
+						}
+					}
+				}
+				continue;
+			}elseif($op === self::IPC_TO_THREAD_UNBLOCK_IP){
+				unset($blockedIps[substr($cmd, 5)]);
+				continue;
+			}
+
 			if(!isset($clients[$id])){
 				continue;
 			}
@@ -265,21 +374,71 @@ final class JavaSocketThread extends Thread{
 		}
 	}
 
-	private function handleIncomingBytes(array &$clients, int $id, string $chunk) : void{
+	private function handleIncomingBytes(array &$clients, int $id, string $chunk, array &$shieldCounts) : void{
 		$client = &$clients[$id];
+		$ip = $client["ip"];
+		$droppedForFlood = false;
 		JavaFrameCodec::consumeIncoming(
 			$client,
 			$chunk,
-			function(int $packetId, string $payload) use ($id) : void{
+			function(int $packetId, string $payload) use (&$clients, $id, $ip, &$shieldCounts, &$droppedForFlood) : void{
+				if($droppedForFlood || !isset($clients[$id])){
+					return;
+				}
+				if($this->shieldEnabled && !self::isLocalIp($ip)){
+					$sec = (int) microtime(true);
+					if($sec !== $clients[$id]["pktWindowStart"]){
+						$clients[$id]["pktWindowStart"] = $sec;
+						$clients[$id]["pktCount"] = 0;
+					}
+					if(++$clients[$id]["pktCount"] > $this->maxPacketsPerSec){
+						$droppedForFlood = true;
+						$this->queueShieldMitigation($shieldCounts, "JAVA_PPS_FLOOD", $ip, true);
+						$this->dropClient($clients, $id, "Packet rate limit exceeded");
+						return;
+					}
+				}
 				$this->notifyPacket($id, $packetId, $payload);
 			},
 			function() use ($id) : void{
 				$this->notifyLegacyPing($id);
 			},
-			function(string $reason) use (&$clients, $id) : void{
+			function(string $reason) use (&$clients, $id, $ip, &$shieldCounts) : void{
+				if($this->shieldEnabled && !self::isLocalIp($ip)){
+					$this->queueShieldMitigation($shieldCounts, "JAVA_MALFORMED_FRAME", $ip, true);
+				}
 				$this->dropClient($clients, $id, $reason);
 			}
 		);
+	}
+
+	private function sweepShieldAndSlowloris(array &$clients, array &$blockedIps, array &$connWindows, array &$shieldCounts, float $now) : void{
+		if($this->shieldEnabled){
+			foreach($clients as $cid => $c){
+				if(!$c["seenBytes"] && ($now - $c["acceptedAt"]) > $this->handshakeTimeout && !self::isLocalIp($c["ip"])){
+					$this->queueShieldMitigation($shieldCounts, "JAVA_SLOWLORIS", $c["ip"], true);
+					$this->dropClient($clients, $cid, "Handshake timeout");
+				}
+			}
+			$blockedIps = array_filter($blockedIps, static fn(float $exp) => $exp > $now);
+			$connWindows = array_filter($connWindows, static fn(array $w) => ($now - $w[0]) <= 15.0);
+		}
+		if($shieldCounts !== []){
+			foreach($shieldCounts as $key => $count){
+				$this->toMainQueue[] = chr(self::IPC_TO_MAIN_SHIELD) . pack("N", $count) . $key;
+			}
+			$shieldCounts = [];
+			$this->notifier->wakeupSleeper();
+		}
+	}
+
+	private function queueShieldMitigation(array &$shieldCounts, string $vector, string $ip, bool $strike) : void{
+		$key = $vector . "|" . $ip . "|" . ($strike ? "1" : "0");
+		$shieldCounts[$key] = ($shieldCounts[$key] ?? 0) + 1;
+	}
+
+	private static function isLocalIp(string $ip) : bool{
+		return $ip === "127.0.0.1" || $ip === "::1" || str_starts_with($ip, "127.");
 	}
 
 	private function notifyOpen(int $id, string $ip, int $port) : void{

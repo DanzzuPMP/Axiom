@@ -82,3 +82,23 @@ network:
  hex-max-bytes: 512
  # Write full raw & HEX trace into logs/*_raw.log
  raw-log: true
+
+anti-ddos:
+ # Enable or disable Axiom Shield (Anti-DDoS & Anti-McBot multi-vector protection)
+ enabled: true
+ # Protection tier preset: "off", "low", "medium", "high", "strict"
+ level: "medium"
+ # Record throttled attack & mitigation summaries into logs/security/
+ attack-log: true
+ # Duration in seconds to temporarily block confirmed attackers (0 = drop/throttle only)
+ block-seconds: 120
+ # Allow multiple verified/family/LAN players from the same IP without triggering blocks
+ allow-same-ip-joins: true
+ # Optional numeric overrides (-1 keeps the active level preset)
+ max-connections-per-ip: -1
+ max-logins-per-second: -1
+ max-packets-per-second: -1
+ # IPs / wildcard prefixes exempt from blocking
+ whitelist:
+  - "127.0.0.1"
+  - "::1"

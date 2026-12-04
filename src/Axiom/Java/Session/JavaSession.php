@@ -18,6 +18,7 @@ use Axiom\Java\Protocol\Protocol1214;
 use Axiom\Java\Registry\JavaRegistry;
 use Axiom\Java\Skin\JavaSkinHelper;
 use Axiom\Java\Translator\InboundTranslator;
+use Axiom\Security\ShieldManager;
 use pocketmine\entity\Skin;
 use pocketmine\level\Level;
 use pocketmine\level\Position;
@@ -69,6 +70,7 @@ final class JavaSession{
 	private bool $closed = false;
 
 	private int $viewDistance = 8;
+	private float $createdAt = 0.0;
 	private float $lastKeepAliveSent = 0.0;
 	private float $lastKeepAliveAck = 0.0;
 	private int $pendingKeepAliveId = 0;
@@ -106,6 +108,7 @@ final class JavaSession{
 		$this->port = $port;
 		$this->interface = $interface;
 		$now = microtime(true);
+		$this->createdAt = $now;
 		$this->lastKeepAliveSent = $now;
 		$this->lastKeepAliveAck = $now;
 	}
@@ -363,6 +366,18 @@ final class JavaSession{
 		if($this->closed){
 			return;
 		}
+		if($this->state === Protocol1214::STATE_HANDSHAKING || $this->state === Protocol1214::STATE_STATUS || $this->state === Protocol1214::STATE_LOGIN){
+			$shield = ShieldManager::getInstance();
+			$timeout = $shield !== null && $shield->isEnabled() ? (float) $shield->getJavaPolicy()["handshakeTimeout"] : 20.0;
+			if(($now - $this->createdAt) > $timeout){
+				$if = $shield !== null && $shield->isEnabled() && !$shield->isWhitelisted($this->ip);
+				if($if && $this->state !== Protocol1214::STATE_STATUS){
+					$shield->recordTransportMitigation("java", "JAVA_HANDSHAKE_TIMEOUT", $this->ip, 1, true);
+				}
+				$this->disconnect("Handshake timed out");
+				return;
+			}
+		}
 		if($this->state === Protocol1214::STATE_CONFIGURATION || $this->state === Protocol1214::STATE_PLAY){
 			if(($now - $this->lastKeepAliveAck) > 30.0){
 				$this->disconnect("Timed out");
@@ -416,6 +431,7 @@ final class JavaSession{
 			return;
 		}
 		$this->closed = true;
+		ShieldManager::getInstance()?->onPlayerDisconnect($this->ip, microtime(true) - $this->createdAt, $this->playStarted);
 		if($this->rawUuid !== ""){
 			JavaSkinHelper::clearPlayer($this->rawUuid);
 		}
@@ -445,6 +461,7 @@ final class JavaSession{
 			}
 		}
 		$this->closed = true;
+		ShieldManager::getInstance()?->onPlayerDisconnect($this->ip, microtime(true) - $this->createdAt, $this->playStarted);
 		if($this->rawUuid !== ""){
 			JavaSkinHelper::clearPlayer($this->rawUuid);
 		}
@@ -526,6 +543,15 @@ final class JavaSession{
 			}
 			$this->rawUsername = $rawUsername;
 			$this->username = $this->interface->formatJavaUsername($rawUsername);
+
+			$shield = ShieldManager::getInstance();
+			if($shield !== null){
+				$check = $shield->checkPreLogin($this->ip, $this->rawUsername, "java", "", $this->interface->isOnlineMode());
+				if(!$check["allowed"]){
+					$this->disconnect($check["reason"]);
+					return;
+				}
+			}
 
 			if($this->interface->isOnlineMode()){
 				$this->verifyToken = random_bytes(4);
@@ -762,6 +788,7 @@ final class JavaSession{
 		}
 
 		$this->playStarted = true;
+		ShieldManager::getInstance()?->markPlayerVerified($this->ip, $this->rawUsername);
 
 		$diff = new JavaBinaryStream();
 		$diff->writeByte($level->getDifficulty() & 0x03);

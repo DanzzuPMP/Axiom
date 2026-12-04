@@ -1188,6 +1188,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 		$this->spawned = true;
 		\Axiom\Security\IntegrityGuard::verifyCheckpoint();
+		if(!$this->javaClient){
+			\Axiom\Security\ShieldManager::getInstance()?->markPlayerVerified($this->ip, $this->username);
+		}
 		$this->setImmobile(false);
 
 		$this->sanitizeDisallowedItems();
@@ -2495,6 +2498,15 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			$this->kick("You are banned", false)
 		){
 			return true;
+		}
+
+		$shield = \Axiom\Security\ShieldManager::getInstance();
+		if($shield !== null){
+			$check = $shield->checkPreLogin($this->ip, $this->username, "bedrock", (string) $this->deviceModel, false);
+			if(!$check["allowed"]){
+				$this->close("", $check["reason"], false);
+				return true;
+			}
 		}
 
 		if(!$packet->skipVerification && $this->server->getOnlineMode()){
@@ -5404,6 +5416,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			}
 			if(\pocketmine\network\NetworkDebugger::isEnabled()){
 				\pocketmine\network\NetworkDebugger::log("PLAYER-DISCONNECT", "Player " . $this->getName() . " (" . $this->ip . ":" . $this->port . ") disconnected. Reason: " . $reason);
+			}
+			if(!$this->javaClient){
+				$age = $this->creationTime > 0 ? (microtime(true) - $this->creationTime) : 0.0;
+				\Axiom\Security\ShieldManager::getInstance()?->onPlayerDisconnect($this->ip, $age, $this->spawned);
 			}
 			$this->interface->close($this, $notify ? $reason : "");
 			$this->sessionAdapter = null;

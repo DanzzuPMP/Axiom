@@ -17,9 +17,12 @@ use Axiom\Java\Session\JavaSession;
 use Axiom\Java\Translator\OutboundTranslator;
 use Axiom\Java\World\JavaChunkEncoder;
 use Axiom\Java\World\JavaChunkTask;
+use Axiom\Security\ShieldManager;
 use pocketmine\event\player\PlayerCreationEvent;
 use pocketmine\level\Position;
+use pocketmine\network\AdvancedSourceInterface;
 use pocketmine\network\mcpe\protocol\DataPacket;
+use pocketmine\network\Network;
 use pocketmine\network\SourceInterface;
 use pocketmine\Player;
 use pocketmine\Server;
@@ -45,9 +48,10 @@ use function substr;
 use function trim;
 use function unpack;
 
-final class JavaInterface implements SourceInterface{
+final class JavaInterface implements AdvancedSourceInterface{
 
 	private static ?self $instance = null;
+	private ?Network $network = null;
 
 	private Server $server;
 	private int $port;
@@ -71,8 +75,13 @@ final class JavaInterface implements SourceInterface{
 	/** @var array<string, JavaSession> */
 	private array $playerToSession = [];
 
-	/** @var array<int, array{sock: mixed, ip: string, port: int, rx: string, tx: string, compress: int, cipher: ?JavaCipher, seenBytes: bool, closingAfterFlush: bool, closeReason: string}> */
+	/** @var array<int, array{sock: mixed, ip: string, port: int, rx: string, tx: string, compress: int, cipher: ?JavaCipher, seenBytes: bool, closingAfterFlush: bool, closeReason: string, acceptedAt: float, pktWindowStart: int, pktCount: int}> */
 	private array $sharedClients = [];
+
+	/** @var array<string, float> */
+	private array $sharedBlockedIps = [];
+	/** @var array<string, array{float, int}> */
+	private array $sharedConnWindows = [];
 
 	private int $nextSharedSessionId = -1;
 	private string $serverName = "Axiom";
@@ -171,6 +180,40 @@ final class JavaInterface implements SourceInterface{
 		if(!is_resource($stream)){
 			return;
 		}
+		$now = microtime(true);
+		$shield = ShieldManager::getInstance();
+		if($shield !== null && $shield->isEnabled()){
+			if($shield->isIpBlocked($ip) || (isset($this->sharedBlockedIps[$ip]) && $this->sharedBlockedIps[$ip] > $now)){
+				@fclose($stream);
+				return;
+			}
+			$policy = $shield->getJavaPolicy();
+			if(!$shield->isWhitelisted($ip)){
+				$sameIp = 0;
+				foreach($this->sharedClients as $sc){
+					if($sc["ip"] === $ip){
+						++$sameIp;
+					}
+				}
+				if($sameIp >= (int) $policy["maxConnsPerIp"]){
+					$shield->recordTransportMitigation("java", "JAVA_SHARED_CONN_CAP", $ip, 1, true);
+					@fclose($stream);
+					return;
+				}
+				$cw = $this->sharedConnWindows[$ip] ?? [$now, 0];
+				if(($now - $cw[0]) > 10.0){
+					$cw = [$now, 0];
+				}
+				++$cw[1];
+				$this->sharedConnWindows[$ip] = $cw;
+				if($cw[1] > (int) $policy["maxConnsPer10s"]){
+					$shield->recordTransportMitigation("java", "JAVA_SHARED_CONN_FLOOD", $ip, 1, true);
+					@fclose($stream);
+					return;
+				}
+			}
+		}
+
 		@stream_set_blocking($stream, false);
 		self::enableTcpNoDelay($stream);
 		$sessionId = $this->nextSharedSessionId--;
@@ -184,7 +227,10 @@ final class JavaInterface implements SourceInterface{
 			"cipher" => null,
 			"seenBytes" => false,
 			"closingAfterFlush" => false,
-			"closeReason" => ""
+			"closeReason" => "",
+			"acceptedAt" => $now,
+			"pktWindowStart" => (int) $now,
+			"pktCount" => 0
 		];
 		$this->sessions[$sessionId] = new JavaSession($sessionId, $ip, $port, $this);
 
@@ -288,6 +334,10 @@ final class JavaInterface implements SourceInterface{
 			$this->socketThread->start(NativeThread::INHERIT_CONSTANTS);
 			$this->dedicatedRunning = true;
 			$this->server->getLogger()->info("[Java] Listening on TCP {$this->bindIp}:{$this->port} (Java Edition " . JavaProtocol::VERSION_RANGE_LABEL . ", $modeLabel)");
+			$shield = ShieldManager::getInstance();
+			if($shield !== null){
+				$this->applyShieldPolicy($shield);
+			}
 		}
 		if($this->sharedPortEnabled){
 			$sharedPort = $this->server->getPort();
@@ -381,10 +431,30 @@ final class JavaInterface implements SourceInterface{
 		if(!isset($this->sharedClients[$sessionId])){
 			return;
 		}
+		$shield = ShieldManager::getInstance();
+		$ip = $this->sharedClients[$sessionId]["ip"];
+		$policy = $shield !== null ? $shield->getJavaPolicy() : ["enabled" => false, "maxPacketsPerSec" => 240];
+		$droppedForFlood = false;
 		JavaFrameCodec::consumeIncoming(
 			$this->sharedClients[$sessionId],
 			$chunk,
-			function(int $packetId, string $payload) use ($sessionId) : void{
+			function(int $packetId, string $payload) use ($sessionId, $shield, $ip, $policy, &$droppedForFlood) : void{
+				if($droppedForFlood || !isset($this->sharedClients[$sessionId])){
+					return;
+				}
+				if(($policy["enabled"] ?? false) && $shield !== null && !$shield->isWhitelisted($ip)){
+					$sec = (int) microtime(true);
+					if($sec !== $this->sharedClients[$sessionId]["pktWindowStart"]){
+						$this->sharedClients[$sessionId]["pktWindowStart"] = $sec;
+						$this->sharedClients[$sessionId]["pktCount"] = 0;
+					}
+					if(++$this->sharedClients[$sessionId]["pktCount"] > (int) $policy["maxPacketsPerSec"]){
+						$droppedForFlood = true;
+						$shield->recordTransportMitigation("java", "JAVA_SHARED_PPS_FLOOD", $ip, 1, true);
+						$this->dropSharedClient($sessionId, "Packet rate limit exceeded");
+						return;
+					}
+				}
 				if(isset($this->sessions[$sessionId])){
 					$this->sessions[$sessionId]->handlePacket($packetId, $payload);
 				}
@@ -392,7 +462,10 @@ final class JavaInterface implements SourceInterface{
 			function() use ($sessionId) : void{
 				$this->respondLegacyPing($sessionId);
 			},
-			function(string $reason) use ($sessionId) : void{
+			function(string $reason) use ($sessionId, $shield, $ip) : void{
+				if($shield !== null && $shield->isEnabled() && !$shield->isWhitelisted($ip)){
+					$shield->recordTransportMitigation("java", "JAVA_MALFORMED_FRAME", $ip, 1, true);
+				}
 				$this->dropSharedClient($sessionId, $reason);
 			}
 		);
@@ -453,9 +526,53 @@ final class JavaInterface implements SourceInterface{
 			}elseif($op === JavaSocketThread::IPC_TO_MAIN_CLOSE){
 				$reason = substr($msg, 5);
 				$this->handleSessionClosed($sessionId, $reason);
+			}elseif($op === JavaSocketThread::IPC_TO_MAIN_SHIELD){
+				$parts = \explode("|", substr($msg, 5), 3);
+				if(\count($parts) === 3){
+					ShieldManager::getInstance()?->recordTransportMitigation(
+						"java",
+						$parts[0],
+						$parts[1],
+						$sessionId,
+						$parts[2] === "1"
+					);
+				}
 			}
 		}
 	}
+
+	public function applyShieldPolicy(ShieldManager $shield) : void{
+		$p = $shield->getJavaPolicy();
+		$this->socketThread?->pushShieldConfig(
+			(bool) $p["enabled"],
+			(int) $p["maxConnsPerIp"],
+			(int) $p["maxConnsPer10s"],
+			(float) $p["handshakeTimeout"],
+			(int) $p["maxPacketsPerSec"]
+		);
+	}
+
+	public function blockAddress(string $address, int $timeout = 300) : void{
+		$ttl = $timeout < 0 ? 86400 * 365 : $timeout;
+		$this->sharedBlockedIps[$address] = microtime(true) + $ttl;
+		foreach($this->sharedClients as $id => $client){
+			if($client["ip"] === $address){
+				$this->dropSharedClient($id, "Blocked by Axiom Shield");
+			}
+		}
+		$this->socketThread?->pushBlockIp($address, $ttl);
+	}
+
+	public function unblockAddress(string $address) : void{
+		unset($this->sharedBlockedIps[$address]);
+		$this->socketThread?->pushUnblockIp($address);
+	}
+
+	public function setNetwork(Network $network) : void{
+		$this->network = $network;
+	}
+
+	public function sendRawPacket(string $address, int $port, string $payload) : void{}
 
 	private function handleSessionClosed(int $sessionId, string $reason) : void{
 		if(isset($this->sessions[$sessionId])){

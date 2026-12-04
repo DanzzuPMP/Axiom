@@ -82,3 +82,21 @@ network:
  hex-dump: false
  hex-max-bytes: 512
  raw-log: true
+
+anti-ddos:
+ # Включить или выключить Axiom Shield (защита от DDoS и McBot)
+ enabled: true
+ # Уровень защиты: "off", "low", "medium", "high", "strict"
+ level: "medium"
+ # Запись логов атак в logs/security/
+ attack-log: true
+ # Длительность временной блокировки нарушителя в секундах (0 = только сброс)
+ block-seconds: 120
+ # Разрешить несколько игроков с одного IP (дом/WiFi/CGNAT) без ложных блокировок
+ allow-same-ip-joins: true
+ max-connections-per-ip: -1
+ max-logins-per-second: -1
+ max-packets-per-second: -1
+ whitelist:
+  - "127.0.0.1"
+  - "::1"
