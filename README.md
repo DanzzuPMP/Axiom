@@ -78,7 +78,7 @@ cd Axiom
 php src/pocketmine/PocketMine.php
 ```
 
-> See **[docs/PLUGIN_DEV_GUIDE.md](docs/PLUGIN_DEV_GUIDE.md)** and **[axiommc.bond/#configuration](https://axiommc.bond/#configuration)** for server keys (`server-port`, `transport`, `enable-java`, `java-port`, `java-online-mode`, `xbox-auth`, `save-logs`, `network.log-level`) and plugin helper methods (`$player->isJavaClient()`, `$player->isBedrockClient()`, `$player->getClientEdition()`).
+> See **[docs/PLUGIN_DEV_GUIDE.md](docs/PLUGIN_DEV_GUIDE.md)** and **[axiommc.bond/#configuration](https://axiommc.bond/#configuration)** for server keys (`server-port`, `transport`, `enable-java`, `java-port`, `java-online-mode`, `xbox-auth`, `save-logs`, `network.log-level`), dual-module (`modern/` + `legacy/`) `.phar` plugin architecture, and per-player capability helpers (`supportsForm()`, `supportsBossBar()`, `supportsTitle()`, `supportsScoreboard()`, `isJavaClient()`, `isLegacyBedrockClient()`).
 
 ## Contributing & Community
 
