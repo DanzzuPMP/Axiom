@@ -1,0 +1,13 @@
+{
+  "sponsors": [
+    {
+      "name": "FancyCraft Software",
+      "tier": "Sponsor",
+      "tagline": "PocketMine-MP 0.14 – 1.26 & Java 26.3. Thank you for supporting Axiom!",
+      "url": "",
+      "image": "assets/sponsors/fancycraft.webp",
+      "logo": "",
+      "layout": "card"
+    }
+  ]
+}
