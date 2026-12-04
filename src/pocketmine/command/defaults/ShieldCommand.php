@@ -25,8 +25,7 @@ class ShieldCommand extends VanillaCommand{
 		parent::__construct(
 			$name,
 			"Manage Axiom Anti-DDoS & Anti-McBot protection",
-			"/$name [status|on|off|level <low|medium|high|strict>|log <on|off>|block <ip> [sec]|unblock <ip>|whitelist <add|remove|list> [ip]|clear]",
-			["ddos", "antibot"]
+			"/$name [status|on|off|level <low|medium|high|strict>|log <on|off>|block <ip> [sec]|unblock <ip>|whitelist <add|remove|list> [ip]|clear]"
 		);
 		$this->setPermission("pocketmine.command.op");
 	}

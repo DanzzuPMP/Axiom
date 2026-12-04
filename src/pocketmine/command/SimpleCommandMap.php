@@ -124,7 +124,7 @@ class SimpleCommandMap implements CommandMap{
 			new WeatherCommand("weather"),
 			new WhitelistCommand("whitelist"),
 			new NetworkDebugCommand("netdebug"),
-			new ShieldCommand("antiddos")
+			new ShieldCommand("anti")
 		]);
 	}
 

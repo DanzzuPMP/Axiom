@@ -2,6 +2,20 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.3
+
+Axiom Anti-DDoS & Anti-McBot defense engine (`/anti`), zero-false-positive verified player bypass, configurable protection presets (`off`, `low`, `medium`, `high`, `strict`), throttled `logs/security/` attack logs, dual `modern/` + `legacy/` plugin developer guide, and website `#credits` profile avatars.
+
+### Added
+
+- **Multi-Vector Anti-DDoS & Anti-McBot Engine (`Axiom\Security\ShieldManager`):**
+  - **RakNet UDP (`SessionManager`, `OfflineMessageHandler`):** Rate-limits `UnconnectedPing` amplification floods, `OpenConnectionRequest1/2` storms, concurrent sessions per IP, and per-IP UDP packet bursts synced live from main config/command.
+  - **Java Edition TCP & Shared Port (`JavaSocketThread`, `JavaInterface`, `JavaSession`):** Blocks pre-auth Slowloris/stalled handshakes, per-IP connection/rate floods, oversized malformed VarInt frames, per-second packet floods, and global block propagation across dedicated & shared ports.
+  - **NetherNet HTTP Signaling & UDP Query (`HttpSignaling`, `Server`):** Enforces per-IP HTTP signaling connection caps, request rate windows, and UDP Query (`\xfe\xfd`) flood throttling.
+  - **Zero-False-Positive Anti-McBot & Surge Mode:** Grants verified spawned players a 24h trust pass and active-session headroom (`allow-same-ip-joins: true`), activates global McBot wave heuristics strictly under actual join surges, and decays transient strikes over time.
+- **`/anti` Command & `axiom.yml` Presets (`anti-ddos:`):** Toggle ON/OFF live, switch levels (`off`, `low`, `medium`, `high`, `strict`), toggle aggregated attack logs under `logs/security/shield_YYYY-MM-DD.log`, and manage IP block/unblock/whitelist rules.
+- **Website & Developer Docs:** Added dual-folder `modern/` + `legacy/` `.phar` plugin documentation (`docs/PLUGIN_DEV_GUIDE.md` & `#plugins`) and profile avatars in `#credits` (`docs/credits-avatars.js`).
+
 ## AV1.2.2-5
 
 Bedrock `26.66+` (`PROTOCOL_2225`) `PlayerListPacket` skin JSON validation fix, Java `1.21.4–26.3` legacy packet translation support (`Slapper`, `NPC`, `Sit`, `seat`), and automatic missing bundled-resource recovery (`BlockSniper`) on fresh servers.
