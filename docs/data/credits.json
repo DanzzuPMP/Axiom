@@ -2,7 +2,8 @@
   "project": {
     "name": "Axiom",
     "website": "axiommc.bond",
-    "discord": "danzupmp"
+    "discord": "danzupmp",
+    "avatar": "brand"
   },
   "testers": [
     {
@@ -10,7 +11,8 @@
       "name": "KijangZ",
       "platform": "YouTube",
       "handle": "@KijangXD",
-      "url": "https://youtube.com/@KijangXD"
+      "url": "https://youtube.com/@KijangXD",
+      "avatar": ""
     }
   ]
 }
