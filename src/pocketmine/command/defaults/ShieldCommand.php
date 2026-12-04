@@ -24,9 +24,9 @@ class ShieldCommand extends VanillaCommand{
 	public function __construct(string $name){
 		parent::__construct(
 			$name,
-			"Manage Axiom Shield (Anti-DDoS & Anti-McBot protection)",
+			"Manage Axiom Anti-DDoS & Anti-McBot protection",
 			"/$name [status|on|off|level <low|medium|high|strict>|log <on|off>|block <ip> [sec]|unblock <ip>|whitelist <add|remove|list> [ip]|clear]",
-			["antiddos", "ddos"]
+			["ddos", "antibot"]
 		);
 		$this->setPermission("pocketmine.command.op");
 	}
@@ -38,7 +38,7 @@ class ShieldCommand extends VanillaCommand{
 
 		$shield = ShieldManager::getInstance();
 		if($shield === null){
-			$sender->sendMessage(TextFormat::RED . "Axiom Shield is not initialized.");
+			$sender->sendMessage(TextFormat::RED . "Axiom Anti-DDoS is not initialized.");
 			return true;
 		}
 
@@ -51,7 +51,7 @@ class ShieldCommand extends VanillaCommand{
 			$surgeText = $snap["surgeActive"] ? TextFormat::RED . "ENGAGED" : TextFormat::GREEN . "IDLE";
 			$logText = $snap["attackLog"] ? TextFormat::GREEN . "ON" : TextFormat::RED . "OFF";
 
-			$sender->sendMessage(TextFormat::GOLD . "=== Axiom Shield (Anti-DDoS & Anti-McBot) ===");
+			$sender->sendMessage(TextFormat::GOLD . "=== Axiom Anti-DDoS & Anti-McBot ===");
 			$sender->sendMessage(
 				TextFormat::GRAY . "Status: " . $stateText .
 				TextFormat::GRAY . " | Level: " . TextFormat::AQUA . strtoupper((string) $snap["level"]) .
@@ -89,13 +89,13 @@ class ShieldCommand extends VanillaCommand{
 
 		if($sub === "on" || $sub === "enable" || $sub === "1" || $sub === "true"){
 			$shield->setEnabled(true, true);
-			$sender->sendMessage(TextFormat::GREEN . "Axiom Shield ENABLED (level=" . strtoupper($shield->getLevel()) . ").");
+			$sender->sendMessage(TextFormat::GREEN . "Axiom Anti-DDoS ENABLED (level=" . strtoupper($shield->getLevel()) . ").");
 			return true;
 		}
 
 		if($sub === "off" || $sub === "disable" || $sub === "0" || $sub === "false"){
 			$shield->setEnabled(false, true);
-			$sender->sendMessage(TextFormat::RED . "Axiom Shield DISABLED.");
+			$sender->sendMessage(TextFormat::RED . "Axiom Anti-DDoS DISABLED.");
 			return true;
 		}
 
@@ -107,9 +107,9 @@ class ShieldCommand extends VanillaCommand{
 			}
 			$shield->setLevel($rawLvl, true);
 			if($shield->isEnabled()){
-				$sender->sendMessage(TextFormat::GREEN . "Axiom Shield level set to " . TextFormat::AQUA . strtoupper($shield->getLevel()) . TextFormat::GREEN . " (saved to axiom.yml).");
+				$sender->sendMessage(TextFormat::GREEN . "Axiom Anti-DDoS level set to " . TextFormat::AQUA . strtoupper($shield->getLevel()) . TextFormat::GREEN . " (saved to axiom.yml).");
 			}else{
-				$sender->sendMessage(TextFormat::YELLOW . "Axiom Shield set to OFF (saved to axiom.yml).");
+				$sender->sendMessage(TextFormat::YELLOW . "Axiom Anti-DDoS set to OFF (saved to axiom.yml).");
 			}
 			return true;
 		}
@@ -118,7 +118,7 @@ class ShieldCommand extends VanillaCommand{
 			$val = strtolower($args[1]);
 			$on = $val === "on" || $val === "1" || $val === "true" || $val === "enable";
 			$shield->setAttackLogEnabled($on, true);
-			$sender->sendMessage(TextFormat::GREEN . "Axiom Shield attack logging " . ($on ? "ENABLED" : "DISABLED") . ($on && $shield->getLogPath() !== "" ? " (" . $shield->getLogPath() . ")" : "") . ".");
+			$sender->sendMessage(TextFormat::GREEN . "Anti-DDoS attack logging " . ($on ? "ENABLED" : "DISABLED") . ($on && $shield->getLogPath() !== "" ? " (" . $shield->getLogPath() . ")" : "") . ".");
 			return true;
 		}
 
@@ -141,19 +141,19 @@ class ShieldCommand extends VanillaCommand{
 
 		if($sub === "clear"){
 			$cleared = $shield->clearBlocks();
-			$sender->sendMessage(TextFormat::GREEN . "Cleared $cleared active Shield IP block(s).");
+			$sender->sendMessage(TextFormat::GREEN . "Cleared $cleared active Anti-DDoS IP block(s).");
 			return true;
 		}
 
 		if($sub === "whitelist" || $sub === "wl"){
 			$action = isset($args[1]) ? strtolower($args[1]) : "list";
 			if($action === "list"){
-				$sender->sendMessage(TextFormat::GRAY . "Shield Whitelist (" . count($shield->getWhitelist()) . "): " . TextFormat::WHITE . implode(", ", $shield->getWhitelist()));
+				$sender->sendMessage(TextFormat::GRAY . "Anti-DDoS Whitelist (" . count($shield->getWhitelist()) . "): " . TextFormat::WHITE . implode(", ", $shield->getWhitelist()));
 				return true;
 			}
 			if($action === "add" && isset($args[2])){
 				$shield->addWhitelist($args[2], true);
-				$sender->sendMessage(TextFormat::GREEN . "Added {$args[2]} to Axiom Shield whitelist.");
+				$sender->sendMessage(TextFormat::GREEN . "Added {$args[2]} to Anti-DDoS whitelist.");
 				return true;
 			}
 			if(($action === "remove" || $action === "del" || $action === "rm") && isset($args[2])){
