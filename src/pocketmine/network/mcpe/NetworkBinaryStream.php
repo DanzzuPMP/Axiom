@@ -250,7 +250,11 @@ class NetworkBinaryStream extends BinaryStream{
 	    $skin = $skin->getSerializedSkin();
 		$this->putString($skin->getSkinId());
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
-			$this->putString($skin->getResourcePatch());
+			$resourcePatch = $skin->getResourcePatch();
+			if($resourcePatch === ""){
+				$resourcePatch = '{"geometry":{"default":"geometry.humanoid.custom"}}';
+			}
+			$this->putString($resourcePatch);
 			$this->putSkinImage($skin->getSkinImage());
 			$animations = $skin->getAnimationFrames();
 			$this->putUnsignedVarInt(count($animations));
@@ -261,8 +265,12 @@ class NetworkBinaryStream extends BinaryStream{
 				$this->putUnsignedVarInt($animation->getExpressionType());
 			}
 			$this->putSkinImage($skin->getCapeImage());
-			$this->putString($skin->getGeometryData());
-			$this->putString($skin->getGeometryDataEngineVersion());
+			$geometryData = $skin->getGeometryData();
+			if($geometryData === ""){
+				$geometryData = SerializedSkin::defaultGeometryData($skin->getArmSize());
+			}
+			$this->putString($geometryData);
+			$this->putString($skin->getGeometryDataEngineVersion() !== "" ? $skin->getGeometryDataEngineVersion() : SerializedSkin::DEFAULT_GEOMETRY_DATA_ENGINE_VERSION);
 			$this->putString($skin->getAnimationData());
 			$this->putString($skin->getCapeId());
 			$this->putString($skin->getFullSkinId());

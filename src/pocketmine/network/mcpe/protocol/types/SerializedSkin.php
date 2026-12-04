@@ -70,15 +70,20 @@ class SerializedSkin{
         self::lazyInit();
 
         $mapping = self::$skinIdToBedrockMap[$skin->getSkinId()] ?? null;
+        $geomName = $skin->getGeometryName() === "" ? self::GEOMETRY_CUSTOM : $skin->getGeometryName();
 		if($mapping === null){
+            $geomData = self::updateGeometry($skin->getGeometryData(), $skin->getGeometryName());
+            if($geomData === ""){
+                $geomData = self::defaultGeometryData($geomName);
+            }
             return new self(
                 $skin->getSkinId(),
                 "",
                 SkinImage::fromLegacy($skin->getSkinData()),
                 "",
                 $skin->getCapeData() === "" ? new SkinImage(0, 0, "") : SkinImage::fromLegacy($skin->getCapeData()),
-                json_encode(["geometry" => ["default" => ($skin->getGeometryName() === "" ? self::GEOMETRY_CUSTOM : $skin->getGeometryName())]]),
-                self::updateGeometry($skin->getGeometryData(), $skin->getGeometryName()),
+                json_encode(["geometry" => ["default" => $geomName]]),
+                $geomData,
                 self::DEFAULT_GEOMETRY_DATA_ENGINE_VERSION,
                 "",
                 [],
@@ -125,6 +130,15 @@ class SerializedSkin{
         }
 
         return $skinGeometryData;
+    }
+
+    public static function defaultGeometryData(string $geometryOrArm = "") : string{
+        self::lazyInit();
+        $key = ($geometryOrArm === self::GEOMETRY_CUSTOM_SLIM || $geometryOrArm === self::ARM_SIZE_SLIM)
+            ? "Standard_Alex"
+            : "Standard_Custom";
+        $data = self::$skinIdToBedrockMap[$key]["geometryData"] ?? "";
+        return $data !== "" ? $data : "{}";
     }
 
     protected $skinId;

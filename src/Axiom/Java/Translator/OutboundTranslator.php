@@ -90,6 +90,7 @@ use function count;
 use function implode;
 use function is_int;
 use function max;
+use function method_exists;
 use function min;
 use function ord;
 use function round;
@@ -101,6 +102,9 @@ use const M_PI;
 final class OutboundTranslator{
 
 	public static function translate(JavaSession $session, Player $player, DataPacket $packet) : void{
+		if(method_exists($packet, "prepareLegacyCompat")){
+			$packet->prepareLegacyCompat();
+		}
 		if($packet instanceof DisconnectPacket){
 			$session->disconnect($packet->message !== "" ? $packet->message : "Disconnected");
 			return;
@@ -496,8 +500,8 @@ final class OutboundTranslator{
 			return;
 		}
 		$protocol = $session->getProtocolVersion();
-		$uuidBin = $packet->uuid->toBinary();
-		$targetPlayer = Server::getInstance()->getPlayerByUUID($packet->uuid);
+		$uuidBin = $packet->uuid !== null ? $packet->uuid->toBinary() : JavaSession::entityUuidBinary((int) $packet->entityRuntimeId);
+		$targetPlayer = $packet->uuid !== null ? Server::getInstance()->getPlayerByUUID($packet->uuid) : null;
 		$info = new JavaBinaryStream();
 		$info->writeByte(0x0d);
 		$info->writeVarInt(1);

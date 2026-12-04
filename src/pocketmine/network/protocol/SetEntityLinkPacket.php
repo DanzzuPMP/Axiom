@@ -18,7 +18,7 @@ class SetEntityLinkPacket extends ModernSetActorLinkPacket{
 	public $type = null;
 	public $immediate = false;
 
-	protected function encodePayload(){
+	public function prepareLegacyCompat() : void{
 		if($this->link === null && ($this->from !== null || $this->to !== null || $this->type !== null)){
 			$this->link = new EntityLink(
 				$this->from !== null ? (int) $this->from : null,
@@ -27,6 +27,10 @@ class SetEntityLinkPacket extends ModernSetActorLinkPacket{
 				(bool) $this->immediate
 			);
 		}
+	}
+
+	protected function encodePayload(){
+		$this->prepareLegacyCompat();
 		parent::encodePayload();
 	}
 }

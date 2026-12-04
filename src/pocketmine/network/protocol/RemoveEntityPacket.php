@@ -14,10 +14,14 @@ use pocketmine\network\mcpe\protocol\RemoveActorPacket as ModernRemoveActorPacke
 class RemoveEntityPacket extends ModernRemoveActorPacket{
 	public $eid = null;
 
-	protected function encodePayload(){
+	public function prepareLegacyCompat() : void{
 		if($this->eid !== null){
 			$this->entityUniqueId = (int) $this->eid;
 		}
+	}
+
+	protected function encodePayload(){
+		$this->prepareLegacyCompat();
 		parent::encodePayload();
 	}
 }

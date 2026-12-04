@@ -16,6 +16,7 @@ use Axiom\Java\Session\JavaSession;
 use pocketmine\entity\Vehicle;
 use pocketmine\entity\vehicle\Boat;
 use pocketmine\event\player\PlayerInteractEvent;
+use pocketmine\event\server\DataPacketReceiveEvent;
 use pocketmine\inventory\CraftingGrid;
 use pocketmine\inventory\CraftingRecipe;
 use pocketmine\inventory\Inventory;
@@ -23,6 +24,7 @@ use pocketmine\item\Item;
 use pocketmine\item\ItemFactory;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\AnimatePacket;
+use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\types\WindowTypes;
 use pocketmine\Player;
 use function fmod;
@@ -107,6 +109,7 @@ final class InboundTranslator{
 						if($player->isRiding()){
 							$player->dismountEntity();
 						}
+						self::dispatchLegacyDismountAction($player);
 					}elseif($action === 1){
 						$player->setSneaking(false);
 					}elseif($action === 2){
@@ -127,12 +130,16 @@ final class InboundTranslator{
 			case "player_input":
 				$inputs = $stream->readByte();
 				$sneaking = ($inputs & 0x20) !== 0;
+				$wasSneaking = $player->isSneaking();
 				if($protocol >= JavaProtocol::PROTOCOL_26_1){
 					$player->setSneaking($sneaking);
 				}
 				if($player->isAlive()){
 					if($sneaking && $player->isRiding()){
 						$player->dismountEntity();
+					}
+					if($sneaking && !$wasSneaking){
+						self::dispatchLegacyDismountAction($player);
 					}
 					if(($inputs & 0x40) !== 0){
 						if(!$player->isUnderwater()){
@@ -989,5 +996,12 @@ final class InboundTranslator{
 			$block = $level->getBlock($pos);
 			$level->sendBlocks([$player], [$block, $block]);
 		}
+	}
+
+	private static function dispatchLegacyDismountAction(Player $player) : void{
+		$pk = new PlayerActionPacket();
+		$pk->entityRuntimeId = $player->getId();
+		$pk->action = PlayerActionPacket::ACTION_JUMP;
+		(new DataPacketReceiveEvent($player, $pk))->call();
 	}
 }

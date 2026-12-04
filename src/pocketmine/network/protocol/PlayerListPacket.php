@@ -17,7 +17,7 @@ use function is_array;
 
 class PlayerListPacket extends ModernPlayerListPacket{
 
-	protected function encodePayload(){
+	public function prepareLegacyCompat() : void{
 		$normalized = [];
 		foreach($this->entries as $entry){
 			if($entry instanceof PlayerListEntry){
@@ -46,6 +46,10 @@ class PlayerListPacket extends ModernPlayerListPacket{
 			}
 		}
 		$this->entries = $normalized;
+	}
+
+	protected function encodePayload(){
+		$this->prepareLegacyCompat();
 		parent::encodePayload();
 	}
 }

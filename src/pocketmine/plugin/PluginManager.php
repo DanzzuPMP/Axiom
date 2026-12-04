@@ -29,6 +29,7 @@ use pocketmine\utils\Utils;
 use ReflectionClass;
 use ReflectionException;
 use ReflectionMethod;
+use ReflectionProperty;
 use RuntimeException;
 use Throwable;
 use function array_intersect;
@@ -49,12 +50,17 @@ use function is_dir;
 use function is_string;
 use function is_subclass_of;
 use function iterator_to_array;
+use function ltrim;
 use function mkdir;
+use function preg_match;
 use function shuffle;
+use function str_replace;
 use function stripos;
+use function strlen;
 use function strpos;
 use function strtolower;
 use function strtoupper;
+use function substr;
 use const DIRECTORY_SEPARATOR;
 
 class PluginManager{
@@ -415,7 +421,14 @@ class PluginManager{
 					$permManager->addPermission($perm);
 				}
 				$plugin->getScheduler()->setEnabled(true);
-				$plugin->setEnabled(true);
+				try{
+					$plugin->setEnabled(true);
+				}catch(Throwable $enableErr){
+					if(!$this->tryRecoverMissingPluginResource($plugin, $enableErr)){
+						throw $enableErr;
+					}
+					$plugin->setEnabled(true);
+				}
 
 				$this->enabledPlugins[$plugin->getDescription()->getName()] = $plugin;
 
@@ -425,6 +438,39 @@ class PluginManager{
 				$this->disablePlugin($plugin);
 			}
 		}
+	}
+
+	/**
+	 * Recovers legacy plugins (e.g. BlockSniper v1.3.0) whose onEnable() reads a bundled
+	 * resource from getDataFolder() before calling saveResource().
+	 */
+	private function tryRecoverMissingPluginResource(Plugin $plugin, Throwable $e) : bool{
+		$msg = $e->getMessage();
+		if(strpos($msg, "Failed to open stream: No such file or directory") === false){
+			return false;
+		}
+		if(preg_match('/\(([^()]+)\):\s*Failed to open stream/', $msg, $m) !== 1){
+			return false;
+		}
+		$missingPath = str_replace("\\", "/", $m[1]);
+		$dataFolder = str_replace("\\", "/", $plugin->getDataFolder());
+		if(strpos($missingPath, $dataFolder) !== 0){
+			return false;
+		}
+		$relPath = ltrim(substr($missingPath, strlen($dataFolder)), "/");
+		if($relPath === "" || $plugin->getResource($relPath) === null){
+			return false;
+		}
+		if(!$plugin->saveResource($relPath, false)){
+			return false;
+		}
+		// Reset isEnabled cleanly without invoking onDisable() on a half-initialized plugin
+		if($plugin instanceof PluginBase){
+			$prop = new ReflectionProperty(PluginBase::class, "isEnabled");
+			$prop->setAccessible(true);
+			$prop->setValue($plugin, false);
+		}
+		return true;
 	}
 
 	protected function parseYamlCommands(Plugin $plugin) : array{

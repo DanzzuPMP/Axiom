@@ -14,11 +14,15 @@ use pocketmine\network\mcpe\protocol\SetActorDataPacket as ModernSetActorDataPac
 class SetEntityDataPacket extends ModernSetActorDataPacket{
 	public $eid = null;
 
-	protected function encodePayload(){
+	public function prepareLegacyCompat() : void{
 		if($this->eid !== null){
 			$this->entityRuntimeId = (int) $this->eid;
 		}
 		$this->metadata = LegacyPacketHelper::normalizeMetadata($this->metadata);
+	}
+
+	protected function encodePayload(){
+		$this->prepareLegacyCompat();
 		parent::encodePayload();
 	}
 }

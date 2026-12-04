@@ -2,6 +2,16 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.2-5
+
+Bedrock `26.66+` (`PROTOCOL_2225`) `PlayerListPacket` skin JSON validation fix, Java `1.21.4–26.3` legacy packet translation support (`Slapper`, `NPC`, `Sit`, `seat`), and automatic missing bundled-resource recovery (`BlockSniper`) on fresh servers.
+
+### Fixed
+
+- **Bedrock `26.66+` (`PROTOCOL_2225`) `Slapper` / `PlayerListPacket (0x3f)` Client Crash:** Fixed `SerializedSkin::fromSkin()` and `NetworkBinaryStream::putSkin()` emitting empty `""` `geometryData` for custom/persona `skinId`s copied by `SlapperHuman` & NPCs, falling back cleanly to valid humanoid/slim geometry JSON and non-empty `resourcePatch` + `geometryDataEngineVersion` so Bedrock `26.66` never disconnects with `Packet field must contain valid JSON within the maximum nesting depth`.
+- **Java Edition (`1.21.4` & `26.1–26.3`) Legacy Packet Support:** Added `prepareLegacyCompat()` across all `pocketmine\network\protocol\*` adapters invoked by `OutboundTranslator::translate()` (and safe null-UUID guards), plus synthetic `PlayerActionPacket` sneak-dismount forwarding in `InboundTranslator` so `Slapper`, `NPC`, `Sit`, and `seat` render and function cleanly on Java clients too.
+- **Automatic Missing Resource Recovery (`BlockSniper v1.3.0`):** Added generic recovery in `PluginManager::enablePlugin()` so legacy plugins whose `onEnable()` reads a bundled resource (`settings.yml`) from `getDataFolder()` prior to `saveResource()` auto-extract the missing bundled resource and enable cleanly even on a brand-new server.
+
 ## AV1.2.2-4
 
 Full runtime command, entity spawning, NBT, `AsyncTask`, and worldgen loot verification fix across all classic `0.15.10` / PMMP2–PMMP3 plugins on PHP 8.3.

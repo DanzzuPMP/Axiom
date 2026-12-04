@@ -21,7 +21,7 @@ class AddItemEntityPacket extends ModernAddItemActorPacket{
 	public $speedY = 0.0;
 	public $speedZ = 0.0;
 
-	protected function encodePayload(){
+	public function prepareLegacyCompat() : void{
 		if($this->eid !== null){
 			$this->entityRuntimeId = (int) $this->eid;
 			$this->entityUniqueId = (int) $this->eid;
@@ -31,6 +31,10 @@ class AddItemEntityPacket extends ModernAddItemActorPacket{
 			$this->item = ItemFactory::get(0);
 		}
 		$this->metadata = LegacyPacketHelper::normalizeMetadata($this->metadata);
+	}
+
+	protected function encodePayload(){
+		$this->prepareLegacyCompat();
 		parent::encodePayload();
 	}
 }
