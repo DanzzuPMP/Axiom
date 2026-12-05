@@ -402,7 +402,11 @@ class Level implements ChunkManager, Metadatable{
 
 	public function registerGeneratorToWorker(int $worker) : void{
 		$this->generatorRegisteredWorkers[$worker] = true;
-		$this->server->getAsyncPool()->submitTaskToWorker(new GeneratorRegisterTask($this, $this->generator, $this->provider->getGeneratorOptions()), $worker);
+		$options = $this->provider->getGeneratorOptions();
+		if(!isset($options["axiomStructures"])){
+			$options["axiomStructures"] = $this->server->getStructureGenerationConfig();
+		}
+		$this->server->getAsyncPool()->submitTaskToWorker(new GeneratorRegisterTask($this, $this->generator, $options), $worker);
 	}
 
 	public function unregisterGenerator(){

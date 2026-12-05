@@ -297,7 +297,7 @@ final class JavaInterface implements AdvancedSourceInterface{
 		if($chunk === null){
 			return;
 		}
-		$snapshot = JavaChunkEncoder::snapshotChunk($chunk);
+		$snapshot = JavaChunkEncoder::snapshotChunk($chunk, $level);
 		$levelId = $level->getId();
 		$task = new JavaChunkTask(
 			$snapshot,
@@ -348,7 +348,7 @@ final class JavaInterface implements AdvancedSourceInterface{
 					if($chunk === null){
 						continue;
 					}
-					$payload = JavaChunkEncoder::encodeMapChunkPayload(JavaChunkEncoder::snapshotChunk($chunk), $proto);
+					$payload = JavaChunkEncoder::encodeMapChunkPayload(JavaChunkEncoder::snapshotChunk($chunk, $level), $proto);
 					if($this->server->getMemoryManager()->canUseChunkCache()){
 						if(count($this->javaChunkCache) >= self::MAX_JAVA_CHUNK_CACHE){
 							array_shift($this->javaChunkCache);

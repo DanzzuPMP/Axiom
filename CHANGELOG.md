@@ -2,27 +2,41 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.7-1
+
+Expanded Overworld world generation with classic vanilla structures, configurable per-structure rarity settings in `axiom.yml`, full cross-edition block translation, and Java Edition fence/wall/pane connection parity.
+
+### Added & Improved
+
+- **Overworld Vanilla Structures & Configurable Rarity (`axiom.yml` `structures.*`):**
+  - Added auto-generating **Woodland Mansions**, **Pillager Outposts**, **Ocean Monuments**, **Jungle Temples**, **Igloo Basements**, **Shipwrecks**, **Ocean Ruins**, **Ruined Nether Portals**, and **Underground Bone Fossils**, alongside existing **Villages**, **Desert Temples**, **Desert Wells/Oases**, **Swamp Witch Huts**, **Taiga Cabins**, **Forest Shrines**, **Mountain Outposts**, and **Dungeons**.
+  - Added full configuration under `structures.*` in `axiom.yml` (global toggle, per-structure `enabled`, `region` spacing, `chance` percentage, and `avoid-biome-borders`), automatically appended to existing server configs on startup.
+  - Added structure loot & trap hydration (`StructureLootHelper`) for Chests and Jungle Temple Dispensers using cross-edition-safe loot pools.
+- **Cross-Edition Block Parity & Java Connectivity:**
+  - Added automatic legacy protocol conversions for `Prismarine`, `Sea Lantern`, `Wet Sponge`, `Bone Block`, `Magma`, `Nether Wart Block`, `Red Nether Brick`, `Concrete`, `Concrete Powder`, and `Piston` variants (`0.14.0 – 0.15.10`), alongside complete Java `1.21.4 / 26.1 – 26.3` blockstate mappings for fences, fence gates, dispensers, levers, buttons, tripwires, prismarine, and banners.
+  - Added directional neighbor connection resolution (`JavaChunkEncoder`, `OutboundTranslator`) so wooden fences, nether brick fences, iron bars, glass panes, and cobblestone walls render connected across chunks and live edits on Java Edition.
+  - Improved Village biome alignment so towns anchor consistently inside matching biomes instead of straddling mismatched Desert/Plains seams.
+
 ## AV1.2.7
 
-Completed Roadmap Batch 1 (`#01 – #05`), End & Slapper cross-edition parity fixes, Java 2nd skin layer & chunk batching optimizations, `#servers` Minecraft banner redesign, and unified `/axiom` command.
+End dimension overhaul, Slapper cross-edition parity, Java 2nd skin layer & chunk batching optimizations, `#servers` banner layout, and `/axiom` command.
 
 ### Added & Fixed
 
-- **End Dimension Overhaul & Legacy Block Converter (`Ender`, `EnderStructurePopulator`, `EndGateway`, `ChorusPlant`, `ChorusFlower`, `Purpur`, `PurpurStairs`, `EndStoneBricks`, `EndRod`, `ChorusFruit`):**
-  - Redesigned Main End Island (`r < 94`), regular 10-pillar Obsidian ring (`Y <= 98`, NO Ender Dragon), Exit Portal Dragon Egg shrine, Outer End floating island archipelagos, End Gateway teleportation shrines (`(72, y, 0)` <-> `(1024, y, 0)`), showcase End City & End Ship, and fractal Chorus Fruit trees using native vanilla blocks (`PURPUR_BLOCK`, `PURPUR_STAIRS`, `END_BRICKS`, `END_ROD`, `END_GATEWAY`, `CHORUS_PLANT`, `CHORUS_FLOWER`) for Java & modern Bedrock.
-  - Added automatic `getBlockProtocol()` / `getItemProtocol()` conversion for MCPE `0.14.0 – 0.15.10` (`Purpur -> Stained Clay`, `Purpur Stairs -> Quartz Stairs`, `End Stone Bricks -> Smooth Sandstone`, `End Rod -> Torch`, `Chorus Plant -> Nether Brick Fence`, `Chorus Flower -> Magenta Stained Clay`, `Chorus Fruit -> Apple`) plus swirling purple portal particles inside End Gateways for legacy clients.
-- **Nether & End Portal Cross-Edition Linking (`PortalLinker`, `Portal`, `Player`, `Entity`):**
-  - Fixed fatal `$this->getLeveNonNulll()` typo in `Portal::onBreak()`, added deterministic `8:1` Overworld <-> Nether linking & obsidian gate generation, End Portal travel, walk-in End Gateway warp (`resolveEndGatewayDestination`), and Java Edition dimension respawn + immediate 3x3 chunk pre-warm.
-- **Java Edition Skin Layers, Slapper NPC Parity & Chunk Batching (`JavaProtocol`, `JavaSkinHelper`, `OutboundTranslator`, `JavaSession`, `JavaInterface`, `JavaChunkEncoder`, `Player`, `MetadataConvertor`):**
-  - Enabled all Java `Displayed Skin Parts` (`0x7f`) on metadata index `17` (`1.21.4`) and `16` (`26.1 – 26.3`) so custom 2nd skin layers (hat, jacket, sleeves, pants, cape) render cleanly on Java.
-  - Fixed `SlapperHuman` / `SlapperEntity` missing nametags and skins on Java using hidden-team `listed=false` profiles, MineSkin-uploaded NPC textures, and Marker `ArmorStand` floating hologram lines.
-  - Fixed legacy PMMP2 metadata normalization (`[2, 3, 15]`) across all editions and suppressed MCPE `0.15.10` Slapper attack hurt-flash/critical feedback while keeping Slapper click/command interaction functional on both left-tap and right-click.
-  - Added bounded `JavaChunkCache` (`1536` chunks) with invalidation, multi-chunk `chunk_batch_start`/`chunk_batch_finished` coalescing in `JavaSession`, instant `set_chunk_cache_center` sync (`NetworkChunkPublisherUpdatePacket`), and pre-warmed 3x3 spawn batches.
-- **Commands, `#servers` Web Banner & Config (`AxiomCommand`, `AxiomUpdateCommand`, `ShieldCommand`, `docs/servers.js`, `TelemetryManager`, `axiom.yml`):**
-  - Added `/axiom <help|info|status|update|anti|reload|credits>` command alongside `/axiomupdate [check|download|apply]` and cleaned `/anti` status output without `===`/`=`/`+` clutter.
-  - Redesigned `#servers` on `axiommc.bond` into Minecraft server-list horizontal banners with `64x64` icons, `online / max` counters, and configurable `server-list.ip-mode` (`"single"` unified IP:port or `"both"` Bedrock & Java ports).
-- **Lightweight Modular Mob AI & Survival Station Parity (`Mob`, `AnimalSpawner`, `Furnace`, `BrewingStand`, `EnchantInventory`, `AnvilInventory`):**
-  - Added opt-in staggered Mob AI throttling, player-proximity sleep, per-player spawn caps, Furnace `TAG_STORED_XP` awards, Brewing Stand NBT timer persistence, Enchanting Book & bookshelf ring fixes, and Anvil merged enchantment level preservation.
+- **End Dimension & Legacy Block Converter:**
+  - Redesigned Main End Island (`r < 94`) with a symmetrical 10-pillar Obsidian ring (`Y <= 98`), Exit Portal shrine, Outer End floating islands, End Gateway teleportation shrines (`(72, y, 0)` <-> `(1024, y, 0)`), End City & End Ship, and fractal Chorus trees.
+  - Added automatic protocol translation for End blocks and Chorus Fruit on MCPE `0.14.0 – 0.15.10`, plus swirling portal particles inside End Gateways.
+- **Portal Linking Across Dimensions:**
+  - Added deterministic `8:1` Overworld <-> Nether linking & obsidian gate generation, End Portal travel, walk-in End Gateway warp, and Java Edition dimension transitions with instant 3x3 chunk pre-warming.
+- **Java Edition Skin Layers, Slapper NPCs & Chunk Batching:**
+  - Enabled full Java `Displayed Skin Parts` (`0x7f`) so custom 2nd skin layers (hat, jacket, sleeves, pants, cape) display properly on Java `1.21.4` and `26.1 – 26.3`.
+  - Added Slapper NPC skin/hologram rendering on Java and interaction parity on MCPE `0.15.10`.
+  - Added bounded `JavaChunkCache` (`1536` chunks), multi-chunk batching in `JavaSession`, `set_chunk_cache_center` sync, and pre-warmed 3x3 spawn batches.
+- **`/axiom` Command & `#servers` Directory:**
+  - Added `/axiom <help|info|status|update|anti|reload|credits>` and `/axiomupdate [check|download|apply]`.
+  - Updated `#servers` on `axiommc.bond` with horizontal server-list banners and configurable `server-list.ip-mode` (`"single"` or `"both"`).
+- **Mob AI & Survival Station Parity:**
+  - Added opt-in staggered Mob AI throttling, player-proximity sleep, per-player spawn caps, Furnace XP storage awards, Brewing Stand timer persistence, Enchanting Table bookshelf parity, and Anvil enchantment level preservation.
 
 ## AV1.2.6
 

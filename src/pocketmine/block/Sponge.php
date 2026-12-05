@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace pocketmine\block;
 
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
+
 class Sponge extends Solid{
 
 	protected $id = self::SPONGE;
@@ -23,6 +25,13 @@ class Sponge extends Solid{
 
 	public function getName() : string{
 		return "Sponge";
+	}
+
+	public function getBlockProtocol(int $protocol) : ?Block{
+		if($protocol < ProtocolInfo::PROTOCOL_90 && ($this->meta & 0x0f) !== 0){
+			return new Sponge(0);
+		}
+		return parent::getBlockProtocol($protocol);
 	}
 }
 

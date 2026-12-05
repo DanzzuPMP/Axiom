@@ -16,6 +16,7 @@ use pocketmine\level\format\Chunk;
 use pocketmine\level\Level;
 use pocketmine\math\Vector3;
 use pocketmine\tile\Chest as TileChest;
+use pocketmine\tile\Dispenser as TileDispenser;
 use pocketmine\tile\MobSpawner as TileSpawner;
 use pocketmine\tile\Tile;
 use pocketmine\utils\Random;
@@ -43,6 +44,7 @@ final class StructureLootHelper{
 			}
 			$hasChest = false;
 			$hasSpawner = false;
+			$hasDispenser = false;
 			foreach($sub->getBlockLayers() as $layer){
 				foreach($layer->getPalette() as $fullId){
 					$blockId = $fullId >> Block::INTERNAL_METADATA_BITS;
@@ -50,10 +52,12 @@ final class StructureLootHelper{
 						$hasChest = true;
 					}elseif($blockId === Block::MONSTER_SPAWNER){
 						$hasSpawner = true;
+					}elseif($blockId === Block::DISPENSER){
+						$hasDispenser = true;
 					}
 				}
 			}
-			if(!$hasChest and !$hasSpawner){
+			if(!$hasChest and !$hasSpawner and !$hasDispenser){
 				continue;
 			}
 
@@ -62,7 +66,7 @@ final class StructureLootHelper{
 				for($lz = 0; $lz < 16; ++$lz){
 					for($ly = 0; $ly < 16; ++$ly){
 						$id = $sub->getBlockId($lx, $ly, $lz);
-						if($id !== Block::CHEST and $id !== Block::MONSTER_SPAWNER){
+						if($id !== Block::CHEST and $id !== Block::MONSTER_SPAWNER and $id !== Block::DISPENSER){
 							continue;
 						}
 						$wx = $baseX + $lx;
@@ -84,12 +88,22 @@ final class StructureLootHelper{
 								$r = new Random(($wx * 73856093) ^ ($wy * 19349663) ^ ($wz * 83492791) ^ $seed);
 								$tile->setEntityId($mobs[$r->nextBoundedInt(count($mobs))]);
 							}
+						}elseif($id === Block::DISPENSER){
+							$tile = Tile::createTile(Tile::DISPENSER, $level, TileDispenser::createNBT($pos));
+							if($tile instanceof TileDispenser){
+								$inv = $tile->getRealInventory();
+								if($inv !== null){
+									$inv->setItem(4, ItemFactory::get(Item::ARROW, 0, 9));
+								}
+							}
 						}else{
 							$tile = Tile::createTile(Tile::CHEST, $level, TileChest::createNBT($pos));
 							if($tile instanceof TileChest){
-								$isNether = $level->getDimensionId() === 1 || $level->getBlockIdAt($wx, max(1, $wy - 1), $wz) === Block::NETHER_BRICK_BLOCK;
-								$isEnd = $level->getDimensionId() === 2 || $level->getBlockIdAt($wx, max(1, $wy - 1), $wz) === Block::STAINED_CLAY;
-								self::fillChestLoot($tile, $wx, $wy, $wz, $seed, $isNether, $isEnd);
+								$belowId = $level->getBlockIdAt($wx, max(1, $wy - 1), $wz);
+								$aboveId = $level->getBlockIdAt($wx, min(255, $wy + 1), $wz);
+								$isNether = $level->getDimensionId() === 1 || $belowId === Block::NETHER_BRICK_BLOCK || $belowId === Block::NETHERRACK;
+								$isEnd = $level->getDimensionId() === 2 || $belowId === Block::STAINED_CLAY;
+								self::fillChestLoot($tile, $level, $wx, $wy, $wz, $seed, $isNether, $isEnd, $belowId, $aboveId);
 							}
 						}
 					}
@@ -98,7 +112,7 @@ final class StructureLootHelper{
 		}
 	}
 
-	private static function fillChestLoot(TileChest $tile, int $wx, int $wy, int $wz, int $seed, bool $isNether = false, bool $isEnd = false) : void{
+	private static function fillChestLoot(TileChest $tile, Level $level, int $wx, int $wy, int $wz, int $seed, bool $isNether = false, bool $isEnd = false, int $belowId = 0, int $aboveId = 0) : void{
 		$r = new Random(($wx * 49979687) ^ ($wy * 67867967) ^ ($wz * 86028121) ^ $seed);
 		$inv = $tile->getRealInventory();
 		if($inv === null){
@@ -137,11 +151,45 @@ final class StructureLootHelper{
 				[Item::GLOWSTONE_DUST, 0, 2, 6],
 				[Item::QUARTZ, 0, 2, 8],
 				[Item::GOLDEN_APPLE, 0, 1, 1],
-				[Item::SADDLE, 0, 1, 1],
+				[Item::FIRE_CHARGE, 0, 1, 3],
+				[Item::GOLD_NUGGET, 0, 4, 12],
 			];
 			$rolls = 4 + $r->nextBoundedInt(4);
-		}elseif($wy < 54){
-			// Underground dungeon / desert temple vault loot
+		}elseif($aboveId === Block::STILL_WATER || $aboveId === Block::WATER){
+			// Shipwreck / Ocean Ruins underwater treasure loot
+			$pool = [
+				[Item::IRON_INGOT, 0, 2, 6],
+				[Item::GOLD_INGOT, 0, 2, 5],
+				[Item::EMERALD, 0, 1, 3],
+				[Item::DIAMOND, 0, 1, 2],
+				[Item::DYE, 4, 2, 7], // Lapis Lazuli
+				[Item::EXPERIENCE_BOTTLE, 0, 1, 3],
+				[Item::COMPASS, 0, 1, 1],
+				[Item::CLOCK, 0, 1, 1],
+				[Item::PAPER, 0, 2, 8],
+				[Item::COAL, 0, 3, 9],
+				[Item::TNT, 0, 1, 3],
+			];
+			$rolls = 4 + $r->nextBoundedInt(4);
+		}elseif($belowId === Block::PLANKS && $level->getBlockDataAt($wx, max(1, $wy - 1), $wz) === 5){
+			// Woodland Mansion / Pillager Outpost high-tier loot
+			$pool = [
+				[Item::DIAMOND, 0, 1, 3],
+				[Item::EMERALD, 0, 1, 4],
+				[Item::GOLD_INGOT, 0, 2, 5],
+				[Item::IRON_INGOT, 0, 2, 6],
+				[Item::GOLDEN_APPLE, 0, 1, 1],
+				[Item::NAME_TAG, 0, 1, 2],
+				[Item::SADDLE, 0, 1, 1],
+				[Item::EXPERIENCE_BOTTLE, 0, 1, 3],
+				[Item::BOW, 0, 1, 1],
+				[Item::ARROW, 0, 4, 12],
+				[Item::BOOK, 0, 1, 4],
+				[Item::WHEAT, 0, 2, 6],
+			];
+			$rolls = 4 + $r->nextBoundedInt(4);
+		}elseif($wy < 54 || $belowId === Block::MOSSY_COBBLESTONE || $belowId === Block::COBBLESTONE){
+			// Desert Temple / Jungle Temple / Igloo Basement / Underground Dungeon loot
 			$pool = [
 				[Item::IRON_INGOT, 0, 1, 4],
 				[Item::GOLD_INGOT, 0, 1, 3],

@@ -13,6 +13,7 @@ use pocketmine\entity\Entity;
 use pocketmine\event\entity\EntityDamageByBlockEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\item\TieredTool;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 
 class Magma extends Solid{
 
@@ -55,6 +56,13 @@ class Magma extends Solid{
 
 	public function burnsForever() : bool{
 		return true;
+	}
+
+	public function getBlockProtocol(int $protocol) : ?Block{
+		if($protocol < ProtocolInfo::PROTOCOL_110){
+			return new Netherrack();
+		}
+		return parent::getBlockProtocol($protocol);
 	}
 }
 

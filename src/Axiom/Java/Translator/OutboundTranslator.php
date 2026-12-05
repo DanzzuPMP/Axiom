@@ -15,6 +15,7 @@ use Axiom\Java\Protocol\Protocol1214;
 use Axiom\Java\Registry\JavaMappings;
 use Axiom\Java\Session\JavaSession;
 use Axiom\Java\Skin\JavaSkinHelper;
+use Axiom\Java\World\JavaChunkEncoder;
 use pocketmine\entity\Attribute;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Human;
@@ -158,10 +159,25 @@ final class OutboundTranslator{
 			}
 			$session->sendPlayPacket("set_default_spawn_position", $out->getBuffer());
 		}elseif($packet instanceof UpdateBlockPacket){
+			$level = $player->getLevel();
 			$out = new JavaBinaryStream();
 			$out->writePosition($packet->x, $packet->y, $packet->z);
-			$out->writeVarInt(JavaMappings::blockToJavaState($protocol, $packet->blockId, $packet->blockMeta));
+			$out->writeVarInt(JavaChunkEncoder::resolveBlockUpdateJavaState($protocol, $level, $packet->x, $packet->y, $packet->z, $packet->blockId, $packet->blockMeta));
 			$session->sendPlayPacket("block_update", $out->getBuffer());
+			if($level !== null){
+				foreach([[-1, 0], [1, 0], [0, -1], [0, 1]] as [$dx, $dz]){
+					$nx = $packet->x + $dx;
+					$nz = $packet->z + $dz;
+					$nid = $level->getBlockIdAt($nx, $packet->y, $nz);
+					if($nid === 85 || $nid === 101 || $nid === 102 || $nid === 113 || $nid === 139 || $nid === 160){
+						$nmeta = $level->getBlockDataAt($nx, $packet->y, $nz);
+						$nbuf = new JavaBinaryStream();
+						$nbuf->writePosition($nx, $packet->y, $nz);
+						$nbuf->writeVarInt(JavaChunkEncoder::resolveBlockUpdateJavaState($protocol, $level, $nx, $packet->y, $nz, $nid, $nmeta));
+						$session->sendPlayPacket("block_update", $nbuf->getBuffer());
+					}
+				}
+			}
 		}elseif($packet instanceof LevelEventPacket){
 			self::sendLevelEvent($session, $packet);
 		}elseif($packet instanceof LevelSoundEventPacket){

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\block;
 
 use pocketmine\item\TieredTool;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 
 class Prismarine extends Solid{
 
@@ -46,6 +47,18 @@ class Prismarine extends Solid{
 
 	public function getVariantBitmask() : int{
 		return 0x03;
+	}
+
+	public function getBlockProtocol(int $protocol) : ?Block{
+		if($protocol < ProtocolInfo::PROTOCOL_90){
+			// Map prismarine variants cleanly to cyan/light-blue terracotta on MCPE 0.14.0 - 0.15.10
+			return match($this->getVariant()){
+				self::DARK => new StainedClay(11),
+				self::BRICKS => new StainedClay(9),
+				default => new StainedClay(3),
+			};
+		}
+		return parent::getBlockProtocol($protocol);
 	}
 }
 

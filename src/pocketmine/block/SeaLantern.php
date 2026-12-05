@@ -11,6 +11,7 @@ namespace pocketmine\block;
 
 use pocketmine\item\Item;
 use pocketmine\item\ItemFactory;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 
 class SeaLantern extends Transparent{
 
@@ -36,6 +37,13 @@ class SeaLantern extends Transparent{
 		return [
 			ItemFactory::get(Item::PRISMARINE_CRYSTALS, 0, 3)
 		];
+	}
+
+	public function getBlockProtocol(int $protocol) : ?Block{
+		if($protocol < ProtocolInfo::PROTOCOL_90){
+			return new Glowstone();
+		}
+		return parent::getBlockProtocol($protocol);
 	}
 }
 

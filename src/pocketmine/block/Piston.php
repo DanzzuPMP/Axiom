@@ -17,6 +17,7 @@ use pocketmine\tile\PistonHead as PistonHeadTile;
 use pocketmine\tile\Tile;
 use pocketmine\item\Item;
 use pocketmine\item\ItemFactory;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use function abs;
 use function in_array;
 use function count;
@@ -217,6 +218,13 @@ class Piston extends Solid implements ElectricalAppliance{
 		$this->getLevelNonNull()->setBlock($this, $this, true, true);
 
 		return true;
+	}
+
+	public function getBlockProtocol(int $protocol) : ?Block{
+		if($protocol <= ProtocolInfo::PROTOCOL_70){
+			return $this->isSticky() ? new MossyCobblestone() : new Cobblestone();
+		}
+		return parent::getBlockProtocol($protocol);
 	}
 }
 

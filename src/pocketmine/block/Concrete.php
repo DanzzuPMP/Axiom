@@ -11,6 +11,7 @@ namespace pocketmine\block;
 
 use pocketmine\block\utils\ColorBlockMetaHelper;
 use pocketmine\item\TieredTool;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 
 class Concrete extends Solid{
 
@@ -34,6 +35,13 @@ class Concrete extends Solid{
 
 	public function getToolHarvestLevel() : int{
 		return TieredTool::TIER_WOODEN;
+	}
+
+	public function getBlockProtocol(int $protocol) : ?Block{
+		if($protocol < ProtocolInfo::PROTOCOL_110){
+			return new StainedClay($this->getVariant());
+		}
+		return parent::getBlockProtocol($protocol);
 	}
 }
 

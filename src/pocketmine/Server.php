@@ -416,6 +416,49 @@ class Server{
 		return $this->getConfigBool("generate-structures", true);
 	}
 
+	/**
+	 * Resolves normalized Overworld structure rarity/toggle config from server.properties + axiom.yml.
+	 *
+	 * @return array<string, mixed>
+	 */
+	public function getStructureGenerationConfig() : array{
+		$globalEnabled = $this->getGenerateStructures() && (bool) $this->getAdvancedProperty("structures.enabled", true);
+		$defaults = [
+			"village" => ["enabled" => true, "region" => 20, "chance" => 90],
+			"desert-temple" => ["enabled" => true, "region" => 18, "chance" => 85],
+			"desert-feature" => ["enabled" => true, "region" => 14, "chance" => 85],
+			"jungle-temple" => ["enabled" => true, "region" => 18, "chance" => 85],
+			"witch-hut" => ["enabled" => true, "region" => 16, "chance" => 85],
+			"igloo" => ["enabled" => true, "region" => 16, "chance" => 85, "basement-chance" => 50],
+			"pillager-outpost" => ["enabled" => true, "region" => 18, "chance" => 85],
+			"woodland-mansion" => ["enabled" => true, "region" => 22, "chance" => 85],
+			"ocean-monument" => ["enabled" => true, "region" => 22, "chance" => 85],
+			"shipwreck" => ["enabled" => true, "region" => 14, "chance" => 85],
+			"ocean-ruins" => ["enabled" => true, "region" => 12, "chance" => 80],
+			"ruined-portal" => ["enabled" => true, "region" => 14, "chance" => 80],
+			"fossil" => ["enabled" => true, "region" => 16, "chance" => 75],
+			"dungeon" => ["enabled" => true, "region" => 10, "chance" => 85],
+			"regional-outposts" => ["enabled" => true, "region" => 14, "chance" => 80],
+		];
+
+		$out = [
+			"enabled" => $globalEnabled,
+			"avoid-biome-borders" => (bool) $this->getAdvancedProperty("structures.avoid-biome-borders", true),
+		];
+		foreach($defaults as $key => $def){
+			$entry = [
+				"enabled" => (bool) $this->getAdvancedProperty("structures.$key.enabled", $def["enabled"]),
+				"region" => max(8, min(96, (int) $this->getAdvancedProperty("structures.$key.region", $def["region"]))),
+				"chance" => max(0, min(100, (int) $this->getAdvancedProperty("structures.$key.chance", $def["chance"]))),
+			];
+			if(isset($def["basement-chance"])){
+				$entry["basement-chance"] = max(0, min(100, (int) $this->getAdvancedProperty("structures.$key.basement-chance", $def["basement-chance"])));
+			}
+			$out[$key] = $entry;
+		}
+		return $out;
+	}
+
 	public function getGamemode() : int{
 		return $this->getConfigInt("gamemode", 0) & 0b11;
 	}

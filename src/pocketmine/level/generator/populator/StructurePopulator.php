@@ -30,11 +30,18 @@ use function sqrt;
  * Overgrown Stone Ruins/Camps, and Underground Monster Dungeons.
  */
 class StructurePopulator extends Populator{
+	use OverworldStructuresExtension;
 
 	private ?Normal $generator;
+	/** @var array<string, mixed> */
+	private array $config;
 
-	public function __construct(?Normal $generator = null){
+	/**
+	 * @param array<string, mixed> $config
+	 */
+	public function __construct(?Normal $generator = null, array $config = []){
 		$this->generator = $generator;
+		$this->config = $config;
 	}
 
 	private static function floorDiv(int $a, int $b) : int{
@@ -109,14 +116,25 @@ class StructurePopulator extends Populator{
 	}
 
 	public function populate(ChunkManager $level, int $chunkX, int $chunkZ, Random $random) : void{
+		if(isset($this->config["enabled"]) && !$this->config["enabled"]){
+			return;
+		}
 		$seed = $level->getSeed();
 		$gen = $this->resolveGenerator($seed);
 		$clipped = new ClippedChunkManager($level, $chunkX, $chunkZ);
 
 		$this->tryDesertTemple($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryDesertFeature($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryJungleTemple($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryWitchHut($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->trySnowyIgloo($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryPillagerOutpost($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryWoodlandMansion($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryOceanMonument($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryShipwreck($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryOceanRuins($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryRuinedPortal($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryFossil($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryTaigaCabin($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryForestShrine($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryMountainOutpost($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
@@ -186,40 +204,17 @@ class StructurePopulator extends Populator{
 	 * 1. Classic 0.15.10 Desert Temple (21x21) with underground TNT-trapped treasure room & 4 chests.
 	 */
 	private function tryDesertTemple(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$region = 30;
-		$rx = self::floorDiv($chunkX, $region);
-		$rz = self::floorDiv($chunkZ, $region);
-		$h = self::regionHash($rx, $rz, $seed, 0x11A2B3);
-
-		$ccx = $rx * $region + 5 + (abs($h) % ($region - 10));
-		$ccz = $rz * $region + 5 + (abs($h >> 8) % ($region - 10));
-		if(abs($chunkX - $ccx) > 2 or abs($chunkZ - $ccz) > 2){
-			return;
-		}
-		if(VillagePopulator::hasVillageInRegion($ccx, $ccz, $seed)){
-			return;
-		}
-
-		$ox = ($ccx << 4) - 2;
-		$oz = ($ccz << 4) - 2;
 		$w = 21;
 		$d = 21;
-		if(!$this->overlapsChunk($ox, $oz, $w, $d, $chunkX, $chunkZ)){
+		$spot = $this->findValidatedSpot(
+			$level, $chunkX, $chunkZ, $seed, $gen,
+			"desert-temple", 18, 85, 0x11A2B3,
+			$w, $d, -2, -2, [Biome::DESERT => true], 6, 63, 88, false, true, 2, 16
+		);
+		if($spot === null){
 			return;
 		}
-
-		[, $biome] = $this->sampleSurface($level, $ox + 10, $oz + 10, $gen);
-		if($biome !== Biome::DESERT){
-			return;
-		}
-		$stats = $this->measureFootprint($level, $ox, $oz, $w, $d, $gen);
-		if($stats === null or $stats[2] > 5){
-			return;
-		}
-		$gy = (int) round(($stats[0] + $stats[1]) * 0.5);
-		if($gy < 64 or $gy > 86){
-			return;
-		}
+		[, $ox, $oz, $gy] = $spot;
 
 		$this->clearVegetatedSpace($out, $ox, $gy, $oz, $w, 16, $d);
 
@@ -338,19 +333,11 @@ class StructurePopulator extends Populator{
 	 * 2. Desert Wells & Natural Palm Oases (16x16 chunk grid).
 	 */
 	private function tryDesertFeature(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$region = 16;
-		$rx = self::floorDiv($chunkX, $region);
-		$rz = self::floorDiv($chunkZ, $region);
-		$h = self::regionHash($rx, $rz, $seed, 0x22B4C5);
-
-		$ccx = $rx * $region + 3 + (abs($h) % ($region - 6));
-		$ccz = $rz * $region + 3 + (abs($h >> 7) % ($region - 6));
-		if(abs($chunkX - $ccx) > 1 or abs($chunkZ - $ccz) > 1){
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "desert-feature", 14, 85, 0x22B4C5, 1);
+		if($anchor === null){
 			return;
 		}
-		if(VillagePopulator::hasVillageInRegion($ccx, $ccz, $seed)){
-			return;
-		}
+		[$h, $ccx, $ccz] = $anchor;
 
 		$cx = ($ccx << 4) + 8;
 		$cz = ($ccz << 4) + 8;
@@ -468,32 +455,17 @@ class StructurePopulator extends Populator{
 	 * 3. Classic Swamp Witch Hut on oak stilts (18x18 chunk grid).
 	 */
 	private function tryWitchHut(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$region = 18;
-		$rx = self::floorDiv($chunkX, $region);
-		$rz = self::floorDiv($chunkZ, $region);
-		$h = self::regionHash($rx, $rz, $seed, 0x33C6D7);
-
-		$ccx = $rx * $region + 3 + (abs($h) % ($region - 6));
-		$ccz = $rz * $region + 3 + (abs($h >> 8) % ($region - 6));
-		if(abs($chunkX - $ccx) > 1 or abs($chunkZ - $ccz) > 1){
-			return;
-		}
-
-		$ox = ($ccx << 4) + 4;
-		$oz = ($ccz << 4) + 4;
 		$w = 7;
 		$d = 9;
-		if(!$this->overlapsChunk($ox, $oz, $w, $d, $chunkX, $chunkZ)){
+		$spot = $this->findValidatedSpot(
+			$level, $chunkX, $chunkZ, $seed, $gen,
+			"witch-hut", 16, 85, 0x33C6D7,
+			$w, $d, 4, 4, [Biome::SWAMP => true], 6, 40, 72, true, false, 1, 16
+		);
+		if($spot === null){
 			return;
 		}
-		[, $biome] = $this->sampleSurface($level, $ox + 3, $oz + 4, $gen);
-		if($biome !== Biome::SWAMP){
-			return;
-		}
-		$stats = $this->measureFootprint($level, $ox, $oz, $w, $d, $gen, true);
-		if($stats === null or $stats[1] > 72){
-			return;
-		}
+		[, $ox, $oz] = $spot;
 		$floorY = 65;
 		$this->clearVegetatedSpace($out, $ox - 1, $floorY, $oz - 1, $w + 2, 7, $d + 2);
 
@@ -560,36 +532,18 @@ class StructurePopulator extends Populator{
 	 * 4. Snowy Igloo Cabin (9x9) in Ice Plains using strictly 0.15.10 blocks (18x18 chunk grid).
 	 */
 	private function trySnowyIgloo(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$region = 18;
-		$rx = self::floorDiv($chunkX, $region);
-		$rz = self::floorDiv($chunkZ, $region);
-		$h = self::regionHash($rx, $rz, $seed, 0x44D8E9);
-
-		$ccx = $rx * $region + 3 + (abs($h) % ($region - 6));
-		$ccz = $rz * $region + 3 + (abs($h >> 8) % ($region - 6));
-		if(abs($chunkX - $ccx) > 1 or abs($chunkZ - $ccz) > 1){
+		$spot = $this->findValidatedSpot(
+			$level, $chunkX, $chunkZ, $seed, $gen,
+			"igloo", 16, 85, 0x44D8E9,
+			9, 11, 4, 4, [Biome::ICE_PLAINS => true], 3, 63, 92, false, true, 1, 16
+		);
+		if($spot === null){
 			return;
 		}
-		if(VillagePopulator::hasVillageInRegion($ccx, $ccz, $seed)){
-			return;
-		}
-
-		$cx = ($ccx << 4) + 8;
-		$cz = ($ccz << 4) + 8;
-		$ox = $cx - 4;
-		$oz = $cz - 4;
-		if(!$this->overlapsChunk($ox, $oz, 9, 11, $chunkX, $chunkZ)){
-			return;
-		}
-		[, $biome] = $this->sampleSurface($level, $cx, $cz, $gen);
-		if($biome !== Biome::ICE_PLAINS){
-			return;
-		}
-		$stats = $this->measureFootprint($level, $ox, $oz, 9, 9, $gen);
-		if($stats === null or $stats[2] > 2){
-			return;
-		}
-		$gy = $stats[0];
+		[$h, $ox, $oz, $gy] = $spot;
+		[, , , $basementChance] = $this->resolveStructureRule("igloo", 16, 85, 50);
+		$cx = $ox + 4;
+		$cz = $oz + 4;
 		$this->clearVegetatedSpace($out, $ox - 1, $gy + 1, $oz - 1, 11, 8, 12);
 
 		// Snow dome igloo (radius 4.2) + south tunnel entrance
@@ -639,25 +593,20 @@ class StructurePopulator extends Populator{
 		$this->setBlock($out, $cx + 2, $gy + 1, $cz - 2, Block::CRAFTING_TABLE, 0);
 		$this->setBlock($out, $cx, $gy + 1, $cz - 2, Block::CHEST, 3);
 		$this->setBlock($out, $cx, $gy + 2, $cz - 2, Block::TORCH, 5);
+		if((abs($h >> 22) % 100) < $basementChance){
+			$this->buildIglooBasement($out, $cx, $gy, $cz);
+		}
 	}
 
 	/**
 	 * 5. Overgrown Ancient Stone Ruins & Traveler Camps (14x14 chunk grid) in temperate biomes.
 	 */
 	private function tryStoneRuinOrCamp(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$region = 14;
-		$rx = self::floorDiv($chunkX, $region);
-		$rz = self::floorDiv($chunkZ, $region);
-		$h = self::regionHash($rx, $rz, $seed, 0x55E9FA);
-
-		$ccx = $rx * $region + 2 + (abs($h) % ($region - 4));
-		$ccz = $rz * $region + 2 + (abs($h >> 8) % ($region - 4));
-		if(abs($chunkX - $ccx) > 1 or abs($chunkZ - $ccz) > 1){
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 14, 80, 0x55E9FA, 1);
+		if($anchor === null){
 			return;
 		}
-		if(VillagePopulator::hasVillageInRegion($ccx, $ccz, $seed)){
-			return;
-		}
+		[$h, $ccx, $ccz] = $anchor;
 
 		$cx = ($ccx << 4) + 8;
 		$cz = ($ccz << 4) + 8;
@@ -753,16 +702,11 @@ class StructurePopulator extends Populator{
 	 * 6. Classic Underground Monster Dungeons (10x10 chunk grid, Y = 18..46).
 	 */
 	private function tryDungeon(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$region = 10;
-		$rx = self::floorDiv($chunkX, $region);
-		$rz = self::floorDiv($chunkZ, $region);
-		$h = self::regionHash($rx, $rz, $seed, 0x66AABB);
-
-		$ccx = $rx * $region + 2 + (abs($h) % ($region - 4));
-		$ccz = $rz * $region + 2 + (abs($h >> 8) % ($region - 4));
-		if(abs($chunkX - $ccx) > 1 or abs($chunkZ - $ccz) > 1){
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "dungeon", 10, 85, 0x66AABB, 1, false);
+		if($anchor === null){
 			return;
 		}
+		[$h, $ccx, $ccz] = $anchor;
 
 		$cx = ($ccx << 4) + 8;
 		$cz = ($ccz << 4) + 8;
@@ -819,19 +763,11 @@ class StructurePopulator extends Populator{
 	 * 7. Taiga Hunter Cabin (7x7, grounded stone base, spruce walls, hearth, chest & crafting bench).
 	 */
 	private function tryTaigaCabin(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$region = 14;
-		$rx = self::floorDiv($chunkX, $region);
-		$rz = self::floorDiv($chunkZ, $region);
-		$h = self::regionHash($rx, $rz, $seed, 0x77CDEF);
-
-		$ccx = $rx * $region + 3 + (abs($h) % ($region - 6));
-		$ccz = $rz * $region + 3 + (abs($h >> 8) % ($region - 6));
-		if(abs($chunkX - $ccx) > 1 or abs($chunkZ - $ccz) > 1){
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 14, 80, 0x77CDEF, 1);
+		if($anchor === null){
 			return;
 		}
-		if(VillagePopulator::hasVillageInRegion($ccx, $ccz, $seed)){
-			return;
-		}
+		[, $ccx, $ccz] = $anchor;
 
 		$ox = ($ccx << 4) + 4;
 		$oz = ($ccz << 4) + 4;
@@ -919,19 +855,11 @@ class StructurePopulator extends Populator{
 	 * 8. Forest Mossy Shrine (7x7 overgrown stone brick ruins with brazier & buried chest).
 	 */
 	private function tryForestShrine(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$region = 14;
-		$rx = self::floorDiv($chunkX, $region);
-		$rz = self::floorDiv($chunkZ, $region);
-		$h = self::regionHash($rx, $rz, $seed, 0x88E1F2);
-
-		$ccx = $rx * $region + 3 + (abs($h) % ($region - 6));
-		$ccz = $rz * $region + 3 + (abs($h >> 8) % ($region - 6));
-		if(abs($chunkX - $ccx) > 1 or abs($chunkZ - $ccz) > 1){
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 14, 80, 0x88E1F2, 1);
+		if($anchor === null){
 			return;
 		}
-		if(VillagePopulator::hasVillageInRegion($ccx, $ccz, $seed)){
-			return;
-		}
+		[$h, $ccx, $ccz] = $anchor;
 
 		$ox = ($ccx << 4) + 4;
 		$oz = ($ccz << 4) + 4;
@@ -992,16 +920,11 @@ class StructurePopulator extends Populator{
 	 * 9. Mountain Miner Outpost (7x7 ore-prospector camp on high foothills & mountain shelves).
 	 */
 	private function tryMountainOutpost(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$region = 12;
-		$rx = self::floorDiv($chunkX, $region);
-		$rz = self::floorDiv($chunkZ, $region);
-		$h = self::regionHash($rx, $rz, $seed, 0x99F3A4);
-
-		$ccx = $rx * $region + 2 + (abs($h) % ($region - 4));
-		$ccz = $rz * $region + 2 + (abs($h >> 8) % ($region - 4));
-		if(abs($chunkX - $ccx) > 1 or abs($chunkZ - $ccz) > 1){
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 14, 80, 0x99F3A4, 1, false);
+		if($anchor === null){
 			return;
 		}
+		[$h, $ccx, $ccz] = $anchor;
 
 		$ox = ($ccx << 4) + 4;
 		$oz = ($ccz << 4) + 4;

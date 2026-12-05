@@ -21,9 +21,11 @@ use function abs;
 use function array_keys;
 use function atan2;
 use function cos;
+use function count;
 use function file_exists;
 use function file_get_contents;
 use function floor;
+use function is_array;
 use function max;
 use function min;
 use function round;
@@ -38,8 +40,8 @@ use function strpos;
  */
 class VillagePopulator extends Populator{
 
-	/** Village grid spacing in chunks (28x28 chunks = 448x448 blocks) */
-	private const REGION_CHUNKS = 28;
+	/** Default village grid spacing in chunks (20x20 chunks = 320x320 blocks) */
+	private const DEFAULT_REGION_CHUNKS = 20;
 
 	/** @var array<string, array{size: array<int,int>, blocks: array<int, array<int,mixed>>, doorDir: int}> */
 	private static $structures = [];
@@ -50,22 +52,154 @@ class VillagePopulator extends Populator{
 	private $level;
 
 	private ?Normal $generator;
+	/** @var array<string, mixed> */
+	private array $config;
+	/** @var array<string, mixed> */
+	private static array $villageCache = [];
 
-	public function __construct(?Normal $generator = null){
+	/**
+	 * @param array<string, mixed> $config
+	 */
+	public function __construct(?Normal $generator = null, array $config = []){
 		$this->generator = $generator;
+		$this->config = $config;
 	}
 
 	private function resolveGenerator(int $seed) : ?Normal{
 		return $this->generator ?? Normal::forSeed($seed);
 	}
 
-	public static function hasVillageInRegion(int $chunkX, int $chunkZ, int $seed) : bool{
-		$rx = self::floorDiv($chunkX, self::REGION_CHUNKS);
-		$rz = self::floorDiv($chunkZ, self::REGION_CHUNKS);
+	/**
+	 * @param array<string, mixed> $config
+	 * @return array{0:bool,1:int,2:int} [enabled, region, chance]
+	 */
+	private static function villageRule(array $config) : array{
+		if(isset($config["enabled"]) && !$config["enabled"]){
+			return [false, self::DEFAULT_REGION_CHUNKS, 0];
+		}
+		$v = $config["village"] ?? [];
+		$enabled = (bool) ($v["enabled"] ?? true);
+		$region = max(12, min(64, (int) ($v["region"] ?? self::DEFAULT_REGION_CHUNKS)));
+		$chance = max(0, min(100, (int) ($v["chance"] ?? 90)));
+		return [$enabled && $chance > 0, $region, $chance];
+	}
+
+	/**
+	 * Resolves the winning [hash, centerChunkX, centerChunkZ, centerBiome, wellGroundY] for a village region.
+	 *
+	 * @param array<string, mixed> $config
+	 * @return array{0:int,1:int,2:int,3:int,4:int}|null
+	 */
+	private static function resolveVillageRegionCenter(int $rx, int $rz, int $seed, array $config, ?Normal $gen = null) : ?array{
+		[$enabled, $region, $chance] = self::villageRule($config);
+		if(!$enabled){
+			return null;
+		}
 		$h = self::regionHash($rx, $rz, $seed);
-		$centerChunkX = $rx * self::REGION_CHUNKS + 6 + (abs($h) % (self::REGION_CHUNKS - 12));
-		$centerChunkZ = $rz * self::REGION_CHUNKS + 6 + (abs($h >> 9) % (self::REGION_CHUNKS - 12));
-		return abs($chunkX - $centerChunkX) <= 3 and abs($chunkZ - $centerChunkZ) <= 3;
+		if((abs($h >> 18) % 100) >= $chance){
+			return null;
+		}
+		$avoidBorders = (bool) ($config["avoid-biome-borders"] ?? true);
+		$margin = min(5, max(2, (int) ($region / 5)));
+		$span = max(1, $region - $margin * 2);
+
+		if($gen === null){
+			$cx = $rx * $region + $margin + (abs($h) % $span);
+			$cz = $rz * $region + $margin + (abs($h >> 9) % $span);
+			return [$h, $cx, $cz, -1, -1];
+		}
+
+		$cacheKey = "$seed:$region:$chance:" . ($avoidBorders ? 1 : 0) . ":$rx:$rz";
+		if(isset(self::$villageCache[$cacheKey])){
+			$cached = self::$villageCache[$cacheKey];
+			return is_array($cached) ? $cached : null;
+		}
+
+		$winner = null;
+		for($p = 0; $p < 12; ++$p){
+			$ph = $p === 0 ? $h : self::regionHash($rx + $p * 19, $rz - $p * 29, $seed ^ ($p * 0x51F2A3));
+			$cx = $rx * $region + $margin + (abs($ph) % $span);
+			$cz = $rz * $region + $margin + (abs($ph >> 9) % $span);
+			$wx = ($cx << 4) + 5;
+			$wz = ($cz << 4) + 5;
+
+			[$cy, $cb] = $gen->sampleSurfaceInfo($wx + 3, $wz + 3);
+			if(
+				$cb !== Biome::PLAINS &&
+				$cb !== Biome::DESERT &&
+				$cb !== Biome::BIRCH_FOREST &&
+				$cb !== Biome::TAIGA &&
+				$cb !== Biome::ICE_PLAINS
+			){
+				continue;
+			}
+			if($cy < 63 || $cy > 86){
+				continue;
+			}
+
+			// Measure 6x6 well plaza span
+			$minY = 255;
+			$maxY = 0;
+			$ok = true;
+			foreach([[$wx, $wz], [$wx + 5, $wz], [$wx, $wz + 5], [$wx + 5, $wz + 5], [$wx + 3, $wz + 3]] as [$px, $pz]){
+				[$py, $pb] = $gen->sampleSurfaceInfo($px, $pz);
+				if($py < 63 || $py > 86 || $pb === Biome::OCEAN || $pb === Biome::RIVER){
+					$ok = false;
+					break;
+				}
+				if($py < $minY) $minY = $py;
+				if($py > $maxY) $maxY = $py;
+			}
+			if(!$ok || ($maxY - $minY) > 2){
+				continue;
+			}
+
+			$isDesert = $cb === Biome::DESERT;
+			if($avoidBorders){
+				$borderBad = false;
+				foreach([
+					[-12, 0], [12, 0], [0, -12], [0, 12],
+					[-18, -10], [18, -10], [-18, 10], [18, 10],
+					[-10, -18], [10, -18], [-10, 18], [10, 18]
+				] as [$oxOff, $ozOff]){
+					[$ry, $rb] = $gen->sampleSurfaceInfo($wx + 3 + $oxOff, $wz + 3 + $ozOff);
+					if($ry < 63 || $rb === Biome::OCEAN || $rb === Biome::RIVER || $rb === Biome::SWAMP){
+						$borderBad = true;
+						break;
+					}
+					if(($isDesert && $rb !== Biome::DESERT) || (!$isDesert && $rb === Biome::DESERT)){
+						$borderBad = true;
+						break;
+					}
+				}
+				if($borderBad){
+					continue;
+				}
+			}
+
+			$winner = [$ph, $cx, $cz, $cb, $minY];
+			break;
+		}
+
+		if(count(self::$villageCache) > 512){
+			self::$villageCache = [];
+		}
+		self::$villageCache[$cacheKey] = $winner ?? false;
+		return $winner;
+	}
+
+	/**
+	 * @param array<string, mixed> $config
+	 */
+	public static function hasVillageInRegion(int $chunkX, int $chunkZ, int $seed, array $config = []) : bool{
+		[, $region] = self::villageRule($config);
+		$rx = self::floorDiv($chunkX, $region);
+		$rz = self::floorDiv($chunkZ, $region);
+		$resolved = self::resolveVillageRegionCenter($rx, $rz, $seed, $config, Normal::forSeed($seed));
+		if($resolved === null){
+			return false;
+		}
+		return abs($chunkX - $resolved[1]) <= 3 and abs($chunkZ - $resolved[2]) <= 3;
 	}
 
 	private function setBlock(int $x, int $y, int $z, int $id, int $data = 0) : void{
@@ -395,16 +529,22 @@ class VillagePopulator extends Populator{
 			return;
 		}
 
+		[$enabled, $region, $chance] = self::villageRule($this->config);
+		if(!$enabled){
+			return;
+		}
+
 		$this->level = $level;
 		$seed = $level->getSeed();
+		$gen = $this->resolveGenerator($seed);
 
-		$rx = self::floorDiv($chunkX, self::REGION_CHUNKS);
-		$rz = self::floorDiv($chunkZ, self::REGION_CHUNKS);
-		$h = self::regionHash($rx, $rz, $seed);
-
-		// Deterministic village town-square chunk inside the inner safe margin of the 28x28 chunk region
-		$centerChunkX = $rx * self::REGION_CHUNKS + 6 + (abs($h) % (self::REGION_CHUNKS - 12));
-		$centerChunkZ = $rz * self::REGION_CHUNKS + 6 + (abs($h >> 9) % (self::REGION_CHUNKS - 12));
+		$rx = self::floorDiv($chunkX, $region);
+		$rz = self::floorDiv($chunkZ, $region);
+		$resolved = self::resolveVillageRegionCenter($rx, $rz, $seed, $this->config, $gen);
+		if($resolved === null){
+			return;
+		}
+		[$h, $centerChunkX, $centerChunkZ, $centerBiome, $wellGroundY] = $resolved;
 
 		$dxChunks = $chunkX - $centerChunkX;
 		$dzChunks = $chunkZ - $centerChunkZ;
@@ -415,37 +555,30 @@ class VillagePopulator extends Populator{
 		$wellWorldX = ($centerChunkX << 4) + 5;
 		$wellWorldZ = ($centerChunkZ << 4) + 5;
 
-		// Deterministic biome & terrain check so dx=+-2 chunks compute the exact same plan as center chunk
-		$gen = $this->resolveGenerator($seed);
-		if($gen !== null){
-			[, $centerBiome] = $gen->sampleSurfaceInfo($wellWorldX + 3, $wellWorldZ + 3);
-		}else{
-			$wellChunk = $level->getChunk($centerChunkX, $centerChunkZ);
-			if($wellChunk === null){
+		if($centerBiome === -1){
+			$centerBiome = $this->sampleBiome($wellWorldX + 3, $wellWorldZ + 3, $centerChunkX, $centerChunkZ, $gen);
+			if(
+				$centerBiome !== Biome::PLAINS and
+				$centerBiome !== Biome::DESERT and
+				$centerBiome !== Biome::BIRCH_FOREST and
+				$centerBiome !== Biome::TAIGA and
+				$centerBiome !== Biome::ICE_PLAINS
+			){
 				return;
 			}
-			$centerBiome = $wellChunk->getBiomeId(7, 7);
-		}
-		if(
-			$centerBiome !== Biome::PLAINS and
-			$centerBiome !== Biome::DESERT and
-			$centerBiome !== Biome::BIRCH_FOREST and
-			$centerBiome !== Biome::TAIGA and
-			$centerBiome !== Biome::ICE_PLAINS
-		){
-			return;
 		}
 
 		$isDesert = $centerBiome === Biome::DESERT;
 		$isSnowy = $centerBiome === Biome::ICE_PLAINS;
 		$woodVariant = ($centerBiome === Biome::TAIGA or $isSnowy) ? 1 : ($centerBiome === Biome::BIRCH_FOREST ? 2 : 0);
 
-		// Central plaza check: skip entire village if well area itself sits in water or on a slope
-		$wellStats = $this->measureFootprint($wellWorldX, $wellWorldZ, 6, 6, $gen);
-		if($wellStats === null or $wellStats[2] > 1){
-			return;
+		if($wellGroundY < 0){
+			$wellStats = $this->measureFootprint($wellWorldX, $wellWorldZ, 6, 6, $gen);
+			if($wellStats === null or $wellStats[2] > 2){
+				return;
+			}
+			$wellGroundY = $wellStats[0];
 		}
-		$wellGroundY = $wellStats[0];
 
 		$chunkMinX = $chunkX << 4;
 		$chunkMaxX = $chunkMinX + 15;
@@ -512,6 +645,9 @@ class VillagePopulator extends Populator{
 			if($stats === null or $stats[2] > 2){
 				continue;
 			}
+			if($gen !== null && $this->hasFootprintBiomeMismatch($ox, $oz, $rotW, $rotD, $isDesert, $gen)){
+				continue;
+			}
 			$groundY = $stats[0];
 
 			$placedCenters[] = [$targetCx, $targetCz, max($rotW, $rotD) * 0.5];
@@ -539,6 +675,31 @@ class VillagePopulator extends Populator{
 
 	private function overlapsChunk(int $ox, int $oz, int $w, int $d, int $cMinX, int $cMaxX, int $cMinZ, int $cMaxZ) : bool{
 		return ($ox + $w - 1 >= $cMinX) and ($ox <= $cMaxX) and ($oz + $d - 1 >= $cMinZ) and ($oz <= $cMaxZ);
+	}
+
+	private function sampleBiome(int $wx, int $wz, int $cx, int $cz, ?Normal $gen) : int{
+		if($gen !== null){
+			[, $bid] = $gen->sampleSurfaceInfo($wx, $wz);
+			return $bid;
+		}
+		$chunk = $this->level->getChunk($cx, $cz);
+		return $chunk !== null ? $chunk->getBiomeId($wx & 0x0f, $wz & 0x0f) : -1;
+	}
+
+	private function hasFootprintBiomeMismatch(int $ox, int $oz, int $w, int $d, bool $isDesert, Normal $gen) : bool{
+		foreach([[$ox, $oz], [$ox + $w - 1, $oz], [$ox, $oz + $d - 1], [$ox + $w - 1, $oz + $d - 1]] as [$px, $pz]){
+			[, $bid] = $gen->sampleSurfaceInfo($px, $pz);
+			if($bid === Biome::OCEAN || $bid === Biome::RIVER || $bid === Biome::SWAMP){
+				return true;
+			}
+			if($isDesert && $bid !== Biome::DESERT){
+				return true;
+			}
+			if(!$isDesert && $bid === Biome::DESERT){
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -629,18 +790,24 @@ class VillagePopulator extends Populator{
 		$r = $rot & 3;
 		[$rotW, $rotD] = ($r & 1) === 1 ? [$sizeZ, $sizeX] : [$sizeX, $sizeZ];
 
-		// 1. Gently clear pre-existing trees/shrubs inside this chunk's slice of the building envelope
+		// 1. Gently clear pre-existing trees/shrubs/cacti inside this chunk's slice of the building envelope
 		for($rx = 0; $rx < $rotW; ++$rx){
 			$wx = $ox + $rx;
 			if($wx < $cMinX or $wx > $cMaxX) continue;
 			for($rz = 0; $rz < $rotD; ++$rz){
 				$wz = $oz + $rz;
 				if($wz < $cMinZ or $wz > $cMaxZ) continue;
-				for($ly = 1; $ly < $sizeY + 3; ++$ly){
+				for($ly = 1; $ly < $sizeY + 4; ++$ly){
 					$wy = $oy + $ly;
 					if($wy >= 126) break;
 					$existing = $this->level->getBlockIdAt($wx, $wy, $wz);
-					if($existing === Block::LOG or $existing === Block::LEAVES or $existing === Block::LEAVES2 or $existing === Block::TALL_GRASS or $existing === Block::DANDELION or $existing === Block::RED_FLOWER or $existing === Block::DOUBLE_PLANT or $existing === Block::SNOW_LAYER){
+					if(
+						$existing === Block::LOG or $existing === Block::LEAVES or $existing === Block::LEAVES2 or
+						$existing === Block::TALL_GRASS or $existing === Block::DANDELION or $existing === Block::RED_FLOWER or
+						$existing === Block::DOUBLE_PLANT or $existing === Block::SNOW_LAYER or $existing === Block::CACTUS or
+						$existing === Block::DEAD_BUSH or $existing === Block::SUGARCANE_BLOCK or $existing === Block::VINE or
+						$existing === Block::BROWN_MUSHROOM or $existing === Block::RED_MUSHROOM
+					){
 						$this->setBlock($wx, $wy, $wz, Block::AIR, 0);
 					}
 				}
@@ -683,7 +850,7 @@ class VillagePopulator extends Populator{
 					$id = Block::SANDSTONE;
 					$meta = 1;
 					$rotKind = "none";
-				}elseif($id === Block::COBBLESTONE_STAIRS){
+				}elseif($id === Block::COBBLESTONE_STAIRS or $id === Block::OAK_STAIRS){
 					$id = Block::SANDSTONE_STAIRS;
 				}elseif($id === Block::GRASS){
 					$id = Block::SAND;
@@ -713,10 +880,10 @@ class VillagePopulator extends Populator{
 				$this->setBlock($wx, $wy + 1, $wz, $cropId, $stage);
 			}
 
-			// Subtle natural shallow foundation bedding (1-2 blocks only on tiny micro-dips, never tall boxes!)
+			// Subtle natural foundation bedding up to 3 blocks on micro-dips
 			if($ly === 0 and $id !== Block::AIR and $id !== Block::WATER and $id !== Block::STILL_WATER){
 				$fillId = $isDesert ? Block::SANDSTONE : ($id === Block::LOG || $id === Block::COBBLESTONE ? Block::COBBLESTONE : Block::DIRT);
-				for($dy = 1; $dy <= 2; ++$dy){
+				for($dy = 1; $dy <= 3; ++$dy){
 					$by = $wy - $dy;
 					if($by <= 5) break;
 					$below = $this->level->getBlockIdAt($wx, $by, $wz);
@@ -802,7 +969,9 @@ class VillagePopulator extends Populator{
 					if(BlockFactory::$solid[$this->level->getBlockIdAt($wx, $gy + 1, $wz)]){
 						continue;
 					}
-					$pathBlock = $isDesert ? Block::SANDSTONE : (((abs($wx * 7 + $wz * 11) % 7) === 0) ? Block::DIRT : Block::GRAVEL);
+					$pathBlock = ($isDesert || $cur === Block::SAND)
+						? Block::SANDSTONE
+						: (((abs($wx * 7 + $wz * 11) % 7) === 0) ? Block::DIRT : Block::GRAVEL);
 					$pathData = ($pathBlock === Block::DIRT) ? 1 : 0; // Coarse dirt accents
 					$this->setBlock($wx, $gy, $wz, $pathBlock, $pathData);
 					$above = $this->level->getBlockIdAt($wx, $gy + 1, $wz);

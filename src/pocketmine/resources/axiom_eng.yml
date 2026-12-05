@@ -156,3 +156,71 @@ anti-mcbot:
  short-drop-threshold: -1
  # Filter obvious bot-wave usernames & headless spam during active join surges
  surge-pattern-filter: true
+
+structures:
+ # Enable automatic Overworld vanilla structure generation
+ enabled: true
+ # Prevent large surface structures & villages from straddling mismatched biome borders (e.g. Desert/Plains)
+ avoid-biome-borders: true
+ # Per-structure generation settings: region = chunk grid spacing (smaller = more frequent), chance = 0..100%
+ village:
+  enabled: true
+  region: 20
+  chance: 90
+ desert-temple:
+  enabled: true
+  region: 18
+  chance: 85
+ desert-feature:
+  enabled: true
+  region: 14
+  chance: 85
+ jungle-temple:
+  enabled: true
+  region: 18
+  chance: 85
+ witch-hut:
+  enabled: true
+  region: 16
+  chance: 85
+ igloo:
+  enabled: true
+  region: 16
+  chance: 85
+  basement-chance: 50
+ pillager-outpost:
+  enabled: true
+  region: 18
+  chance: 85
+ woodland-mansion:
+  enabled: true
+  region: 22
+  chance: 85
+ ocean-monument:
+  enabled: true
+  region: 22
+  chance: 85
+ shipwreck:
+  enabled: true
+  region: 14
+  chance: 85
+ ocean-ruins:
+  enabled: true
+  region: 12
+  chance: 80
+ ruined-portal:
+  enabled: true
+  region: 14
+  chance: 80
+ fossil:
+  enabled: true
+  region: 16
+  chance: 75
+ dungeon:
+  enabled: true
+  region: 10
+  chance: 85
+ regional-outposts:
+  enabled: true
+  region: 14
+  chance: 80

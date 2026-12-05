@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\block;
 
 use pocketmine\block\utils\ColorBlockMetaHelper;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 
 class ConcretePowder extends Fallable{
 
@@ -51,6 +52,13 @@ class ConcretePowder extends Fallable{
 		}
 
 		return null;
+	}
+
+	public function getBlockProtocol(int $protocol) : ?Block{
+		if($protocol < ProtocolInfo::PROTOCOL_110){
+			return new Wool($this->getVariant());
+		}
+		return parent::getBlockProtocol($protocol);
 	}
 }
 

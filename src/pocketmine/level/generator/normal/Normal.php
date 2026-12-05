@@ -36,6 +36,7 @@ use function abs;
 use function arsort;
 use function cos;
 use function floor;
+use function is_array;
 use function max;
 use function min;
 use function pow;
@@ -89,8 +90,20 @@ class Normal extends Generator{
 	/** @var Simplex */
 	private $noiseFloor;
 
-	public function __construct(array $options = []){
+	/** @var array<string, mixed> */
+	private array $structureConfig = [];
 
+	public function __construct(array $options = []){
+		if(isset($options["axiomStructures"]) && is_array($options["axiomStructures"])){
+			$this->structureConfig = $options["axiomStructures"];
+		}
+	}
+
+	/**
+	 * @return array<string, mixed>
+	 */
+	public function getStructureConfig() : array{
+		return $this->structureConfig;
 	}
 
 	public static function forSeed(int $seed) : ?self{
@@ -154,10 +167,10 @@ class Normal extends Generator{
 		$detail = new VanillaDetailPopulator();
 		$this->populators[] = $detail;
 
-		$structures = new StructurePopulator($this);
+		$structures = new StructurePopulator($this, $this->structureConfig);
 		$this->populators[] = $structures;
 
-		$village = new VillagePopulator($this);
+		$village = new VillagePopulator($this, $this->structureConfig);
 		$this->populators[] = $village;
 	}
 
