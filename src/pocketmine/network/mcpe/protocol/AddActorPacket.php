@@ -158,6 +158,9 @@ class AddActorPacket extends DataPacket{
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
 	    	$this->pitch = $this->getLFloat();
 	    	$this->yaw = $this->getLFloat();
+		}elseif($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+		    $this->yaw = $this->getFloat();
+		    $this->pitch = $this->getFloat();
 		}else{
 		    $this->yaw = $this->getFloat() * (360 / 256);
 	    	$this->pitch = $this->getFloat() * (360 / 256);
@@ -188,7 +191,7 @@ class AddActorPacket extends DataPacket{
 			    	throw new UnexpectedValueException("Unknown attribute type \"$name\"");
 		    	}
 			}
-		}else{
+		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_81){
 		    $this->modifiers = $this->getInt();
 		}
 
@@ -233,6 +236,9 @@ class AddActorPacket extends DataPacket{
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
             $this->putLFloat($this->pitch);
             $this->putLFloat($this->yaw);
+		}elseif($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+		    $this->putFloat($this->yaw);
+            $this->putFloat($this->pitch);
 		}else{
 		    $this->putFloat($this->yaw / (360 / 256));
             $this->putFloat($this->pitch / (360 / 256));
@@ -252,7 +258,7 @@ class AddActorPacket extends DataPacket{
                 $this->putLFloat($attribute->getValue());
                 $this->putLFloat($attribute->getMaxValue());
 	    	}
-		}else{
+		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_81){
 		    $this->putInt($this->modifiers);
 		}
 

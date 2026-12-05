@@ -154,8 +154,23 @@ final class CreativePacketCache{
     }
 
     public function getItems(int $protocolVersion) : array{
+        $lookupProtocol = $protocolVersion < ProtocolInfo::PROTOCOL_81 ? ProtocolInfo::PROTOCOL_81 : $protocolVersion;
         foreach($this->items as $protocol => $items){
-            if($protocolVersion >= $protocol){
+            if($lookupProtocol >= $protocol){
+                if($protocolVersion <= ProtocolInfo::PROTOCOL_70){
+                    static $excluded015Only = [
+                        29 => true, 33 => true, 34 => true, 250 => true, 251 => true,
+                        385 => true, 416 => true, 417 => true, 418 => true, 419 => true,
+                        420 => true, 421 => true, 423 => true, 424 => true,
+                    ];
+                    $filtered = [];
+                    foreach($items as $entry){
+                        if(!isset($excluded015Only[$entry->getItem()->getId()])){
+                            $filtered[] = $entry;
+                        }
+                    }
+                    return $filtered;
+                }
                 return $items;
             }
         }

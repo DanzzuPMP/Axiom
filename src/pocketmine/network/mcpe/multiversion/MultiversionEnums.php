@@ -23,6 +23,7 @@ use pocketmine\network\mcpe\multiversion\utils\TableConverter;
 use pocketmine\network\mcpe\protocol\AvailableCommandsPacket;
 use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
 use pocketmine\network\mcpe\protocol\PlayerActionPacket;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\network\mcpe\protocol\TextPacket;
 use pocketmine\network\mcpe\protocol\types\ResourcePackType;
 use pocketmine\network\mcpe\protocol\types\inventory\stackrequest\ItemStackRequestActionType;
@@ -89,7 +90,12 @@ abstract class MultiversionEnums{
         return (new ReflectionClass($class))->getConstants();
     }
 
+    private static function normalizeFloorProtocol(int $playerProtocol) : int{
+        return $playerProtocol < ProtocolInfo::PROTOCOL_81 ? ProtocolInfo::PROTOCOL_81 : $playerProtocol;
+    }
+
     public static function getAttributeName(int $playerProtocol, int $attributeId) : ?string{
+        $playerProtocol = self::normalizeFloorProtocol($playerProtocol);
         foreach(static::$attributesList as $protocol => $attributeNames){
             if($playerProtocol >= $protocol){
                 return $attributeNames[$attributeId] ?? null;
@@ -99,6 +105,7 @@ abstract class MultiversionEnums{
     }
 
     public static function getLevelSoundEventName(int $playerProtocol, int $soundId) : int{
+        $playerProtocol = self::normalizeFloorProtocol($playerProtocol);
         foreach(static::$soundList as $protocol => $soundTypes){
             if($playerProtocol >= $protocol){
                 return $soundTypes[self::TO][$soundId];
@@ -108,6 +115,7 @@ abstract class MultiversionEnums{
     }
 
     public static function getLevelSoundEventId(int $playerProtocol, int $soundName) : int{
+        $playerProtocol = self::normalizeFloorProtocol($playerProtocol);
         foreach(static::$soundList as $protocol => $soundTypes){
             if($playerProtocol >= $protocol){
                 return $soundTypes[self::FROM][$soundName];
@@ -117,6 +125,7 @@ abstract class MultiversionEnums{
     }
 
     public static function getMessageType(int $playerProtocol, int $messageTypeId) : int{
+        $playerProtocol = self::normalizeFloorProtocol($playerProtocol);
         foreach(self::$textPacketTypes as $protocol => $messageTypes){
             if($playerProtocol >= $protocol){
                 return $messageTypes[self::TO][$messageTypeId];
@@ -126,6 +135,10 @@ abstract class MultiversionEnums{
     }
 
     public static function getMessageTypeId(int $playerProtocol, int $messageType) : int{
+        if($playerProtocol <= ProtocolInfo::PROTOCOL_70 && ($messageType === TextPacket::TYPE_WHISPER || $messageType === TextPacket::TYPE_ANNOUNCEMENT)){
+            return 1; // 0.14 TextPacket supports 0..5 (RAW..SYSTEM); map whisper/announcement to TYPE_CHAT
+        }
+        $playerProtocol = self::normalizeFloorProtocol($playerProtocol);
         foreach(self::$textPacketTypes as $protocol => $messageTypes){
             if($playerProtocol >= $protocol){
                 return $messageTypes[self::FROM][$messageType];
@@ -143,6 +156,7 @@ abstract class MultiversionEnums{
     }
 
     public static function getPlayerActionListByProtocol(int $playerProtocol) : SplFixedArray{
+        $playerProtocol = self::normalizeFloorProtocol($playerProtocol);
         foreach(static::$playerActions as $protocol => $actionTypes){
             if($playerProtocol >= $protocol){
                 return $actionTypes;
@@ -182,6 +196,7 @@ abstract class MultiversionEnums{
     }
 
     public static function getParticleId(int $playerProtocol, int $particleType) : int{
+        $playerProtocol = self::normalizeFloorProtocol($playerProtocol);
         foreach(self::$particleIds as $protocol => $particleTypes){
             if($playerProtocol >= $protocol){
                 if($particleType >= $particleTypes[self::FROM]->getSize()){

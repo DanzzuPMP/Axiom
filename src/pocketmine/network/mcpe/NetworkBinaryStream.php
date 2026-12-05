@@ -429,7 +429,7 @@ class NetworkBinaryStream extends BinaryStream{
             [$id, $data] = $palette::getLegacyFromRuntimeId($id, $data);
         }
 
-		$nbtLen = $this->getLShort();
+		$nbtLen = $this->getProtocol() < ProtocolInfo::PROTOCOL_81 ? $this->getShort() : $this->getLShort();
 
 		$nbt = null;
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_330){
@@ -521,6 +521,18 @@ class NetworkBinaryStream extends BinaryStream{
 
 	        return;
 	    }
+
+		if($this->getProtocol() <= ProtocolInfo::PROTOCOL_70){
+			static $unsupportedIn014 = [
+				29 => true, 33 => true, 34 => true, 250 => true, 251 => true,
+				385 => true, 416 => true, 417 => true, 418 => true, 419 => true,
+				420 => true, 421 => true, 423 => true, 424 => true,
+			];
+			if(isset($unsupportedIn014[$item->getId()])){
+				$this->putShort(0);
+				return;
+			}
+		}
 
 		if($item->getId() === 0){
 		    if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
@@ -620,11 +632,19 @@ class NetworkBinaryStream extends BinaryStream{
                     $nbt->setString("map_uuid", (string) $uuid, true);
                 }
                 $nbt = (new LittleEndianNBTStream())->write($nbt);
-                $this->putLShort(strlen($nbt));
+                if($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+                    $this->putShort(strlen($nbt));
+                }else{
+                    $this->putLShort(strlen($nbt));
+                }
                 $this->put($nbt);
 		    }
 		}else{
-            $this->putLShort(0);
+            if($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+                $this->putShort(0);
+            }else{
+                $this->putLShort(0);
+            }
 		}
 
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_110){
@@ -1239,6 +1259,10 @@ class NetworkBinaryStream extends BinaryStream{
 				    if($this->getProtocol() >= ProtocolInfo::PROTOCOL_361){
 						$tag = ($d[1] instanceof \pocketmine\item\Item) ? $d[1]->getNamedTag() : $d[1];
 				        ($this->buffer .= (new NetworkLittleEndianNBTStream())->write($tag));
+				    }elseif($this->getProtocol() <= ProtocolInfo::PROTOCOL_70 && $d[1] instanceof Item){
+				        $this->putLShort($d[1]->getId());
+				        $this->putByte($d[1]->getCount());
+				        $this->putLShort($d[1]->getDamage());
 				    }else{
 				        $this->putSlot($d[1]);
 				    }

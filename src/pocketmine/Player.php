@@ -782,6 +782,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		    $this->protocol = ProtocolInfo::PROTOCOL_2225;
 		}elseif($this->raknetProtocol >= 8){ 
 		    $this->protocol = ProtocolInfo::PROTOCOL_90;
+		}elseif($this->raknetProtocol > 0 && $this->raknetProtocol <= 6){
+		    $this->protocol = ProtocolInfo::PROTOCOL_70;
 		}
 		$this->loaderId = Level::generateChunkLoaderId($this);
 		$this->chunksPerTick = (int) $this->server->getProperty("chunk-sending.per-tick", 4);
@@ -2330,7 +2332,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
         $this->protocol = $packet->protocol;
 		if(!$packet->isValidProtocol){
-			if($packet->protocol < ProtocolInfo::CURRENT_PROTOCOL){
+			if($packet->protocol < ProtocolInfo::PROTOCOL_41){
 				$this->sendPlayStatus(PlayStatusPacket::LOGIN_FAILED_CLIENT, true);
 			}else{
 				$this->sendPlayStatus(PlayStatusPacket::LOGIN_FAILED_SERVER, true);
@@ -2571,15 +2573,15 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	    	}
         }
 
-		$identityPublicKey = base64_decode($packet->identityPublicKey, true);
+		$identityPublicKey = base64_decode((string) ($packet->identityPublicKey ?? ""), true);
 
 		if($identityPublicKey === false){
 			
 			throw new InvalidArgumentException("We should never have reached here if the key is invalid");
 		}
 
-		// Skip application layer encryption handshake if transport layer is already encrypted (WebRTC NetherNet DTLS)
-		if(EncryptionContext::$ENABLED && $this->protocol < ProtocolInfo::PROTOCOL_2225 && !($this->interface instanceof \pocketmine\network\mcpe\nethernet\NetherNetInterface)){
+		// Skip application layer encryption handshake if transport layer is already encrypted (WebRTC NetherNet DTLS) or 0.14
+		if(EncryptionContext::$ENABLED && $this->protocol >= ProtocolInfo::PROTOCOL_81 && $this->protocol < ProtocolInfo::PROTOCOL_2225 && !($this->interface instanceof \pocketmine\network\mcpe\nethernet\NetherNetInterface)){
 			$this->server->getAsyncPool()->submitTask(new PrepareEncryptionTask(
 				$identityPublicKey,
 				function(string $encryptionKey, string $handshakeJwt, string $publicServerKey, string $serverToken) : void{

@@ -271,6 +271,12 @@ abstract class ProtocolConvertor{
 			case ProtocolInfo::PROTOCOL_82:
 			case ProtocolInfo::PROTOCOL_81:
 				return ProtocolInfo::PROTOCOL_81;
+			case ProtocolInfo::PROTOCOL_70:
+			case ProtocolInfo::PROTOCOL_60:
+			case ProtocolInfo::PROTOCOL_46:
+			case ProtocolInfo::PROTOCOL_45:
+			case ProtocolInfo::PROTOCOL_41:
+				return ProtocolInfo::PROTOCOL_70;
 			default:
 				return ProtocolInfo::PROTOCOL_81;
 		}
@@ -446,6 +452,12 @@ abstract class ProtocolConvertor{
 				return ProtocolInfo::PROTOCOL_90;
 			case ProtocolInfo::PROTOCOL_81:
 				return ProtocolInfo::PROTOCOL_81;
+			case ProtocolInfo::PROTOCOL_70:
+			case ProtocolInfo::PROTOCOL_60:
+			case ProtocolInfo::PROTOCOL_46:
+			case ProtocolInfo::PROTOCOL_45:
+			case ProtocolInfo::PROTOCOL_41:
+				return ProtocolInfo::PROTOCOL_70;
 			default:
 				return ProtocolInfo::PROTOCOL_81;
 		}
@@ -622,6 +634,12 @@ abstract class ProtocolConvertor{
 				return ProtocolInfo::PROTOCOL_90;
 			case ProtocolInfo::PROTOCOL_81:
 				return ProtocolInfo::PROTOCOL_81;
+			case ProtocolInfo::PROTOCOL_70:
+			case ProtocolInfo::PROTOCOL_60:
+			case ProtocolInfo::PROTOCOL_46:
+			case ProtocolInfo::PROTOCOL_45:
+			case ProtocolInfo::PROTOCOL_41:
+				return ProtocolInfo::PROTOCOL_70;
 			default:
 				return ProtocolInfo::PROTOCOL_81;
 		}

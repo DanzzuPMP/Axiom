@@ -2,6 +2,18 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.4
+
+Added **Minecraft: Pocket Edition `0.14.0 – 0.14.3`** client support (`PROTOCOL_41..PROTOCOL_70`, RakNet protocol `6`), expanding Axiom's cross-edition compatibility to **`Bedrock 0.14.0 – 1.26.66.1+ | Java 1.21.4, 26.1 – 26.3`** in one shared world.
+
+### Added
+
+- **MCPE `0.14.0 – 0.14.3` Protocol Support (`41, 45, 46, 60, 70`):**
+  - **RakNet Protocol `6` & `0x8e` Framing (`RakLibInterface`, `OldBatchPacket`):** Accepts RakNet `6` alongside `7..11`, handles unbatched (`0x8e<pid>`) and batched (`0x8e\x92`) incoming frames, and emits `0x8e` framing for `0.14` sessions while keeping `0.15+` (`0xfe`) unchanged.
+  - **Dedicated `0.14` Packet IDs & High-Bit Header Decoding (`PacketsIds70`, `PacketPool`):** Mapped `0x8f..0xc3` (`PacketsIds70`) and fixed `< PROTOCOL_280` 1-byte packet ID decoding so `>= 0x80` packet IDs decode cleanly.
+  - **Binary `0.14` Login, Skin & Creative/Block Filtering (`LoginPacket`, `Player`, `Skin`, `Chunk`, `ChunkConverter`, `CreativePacketCache`):** Decodes legacy binary login packets (bypassing `0.15+` JWT/Xbox encryption checks cleanly), preserves `64x32`/`64x64` skins (resizing HD skins when needed), omits post-`0.14` chunk `extraData` header ints, and filters `0.15`-only blocks/items (pistons, observers, leads, etc.) for `0.14` clients.
+  - **Exact `0.14` Wire Payload Translators (`NetworkBinaryStream`, `StartGamePacket`, `AddActorPacket`, `MoveActorAbsolutePacket`, `SetActorMotionPacket`, `SetHealthPacket`, `AdventureSettingsPacket`, `ChangeDimensionPacket`, `SetSpawnPositionPacket`, `BlockEventPacket`, `UseItemPacket`, `ContainerSetSlotPacket`):** Added big-endian slot NBT length (`< PROTOCOL_81`) and `0.14`-specific field layouts for seamless cross-play with `0.15.10`, modern Bedrock `1.26+`, and Java Edition.
+
 ## AV1.2.3
 
 Axiom Anti-DDoS & Anti-McBot defense engine (`/anti`), zero-false-positive verified player bypass, configurable protection presets (`off`, `low`, `medium`, `high`, `strict`), throttled `logs/security/` attack logs, dual `modern/` + `legacy/` plugin developer guide, and website `#credits` profile avatars.

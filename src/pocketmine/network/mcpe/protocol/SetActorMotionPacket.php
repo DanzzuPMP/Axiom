@@ -20,6 +20,9 @@ class SetActorMotionPacket extends DataPacket{
 	public $tick;
 
 	protected function decodePayload(){
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+			$this->getInt(); // count
+		}
 		$this->entityRuntimeId = $this->getEntityRuntimeId();
 	    $this->motion = $this->getVector3();
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_662){
@@ -28,6 +31,9 @@ class SetActorMotionPacket extends DataPacket{
 	}
 
 	protected function encodePayload(){
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+			$this->putInt(1);
+		}
 		$this->putEntityRuntimeId($this->entityRuntimeId);
 	    $this->putVector3($this->motion);
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_662){

@@ -5,7 +5,7 @@
 <h1 align="center">Axiom</h1>
 
 <p align="center">
-  An open-source cross-edition Minecraft server enabling classic Bedrock (<code>0.15.10</code>), modern Bedrock (<code>1.26.66.1+</code>), and Minecraft: Java Edition (<code>1.21.4</code>, <code>26.1 – 26.3</code>) players to play together in one world without external proxies.
+  An open-source cross-edition Minecraft server enabling classic Bedrock (<code>0.14.0 – 0.15.10</code>), modern Bedrock (<code>1.26.66.1+</code>), and Minecraft: Java Edition (<code>1.21.4</code>, <code>26.1 – 26.3</code>) players to play together in one world without external proxies.
 </p>
 
 <p align="center">
@@ -38,7 +38,7 @@ Axiom gives server owners and plugin developers the best of both worlds—power 
 
 | Edition | Scope | Transport | Status |
 | --- | --- | --- | --- |
-| **Bedrock Classic** | `0.15.0 – 0.15.10` (and legacy PE) | RakNet UDP | Supported |
+| **Bedrock Classic** | `0.14.0 – 0.15.10` (`41..70`, `81..84` PE) | RakNet UDP | Supported |
 | **Bedrock Intermediate** | `0.16.x – 1.21.130+` (protocols `90..999`) | RakNet UDP | Supported |
 | **Bedrock Modern** | `1.26.60 – 1.26.66.1+` (`2220+` & derivatives) | NetherNet WebRTC + HTTP | Supported (`Axiom.zip` `bin/` with `ext-webrtc`) |
 | **Java Edition** | `1.21.4`, `26.1 – 26.3` (Native PC clients) | TCP (Shared / Dedicated) | Supported |
@@ -48,7 +48,7 @@ Check **[axiommc.bond](https://axiommc.bond/#editions)** and **[CHANGELOG.md](CH
 ## Features
 
 - **Proxy-free cross-play:** RakNet UDP, NetherNet HTTP/WebRTC signaling, and Java Edition TCP run inside one server process (shared port or optional dedicated `java-port`).
-- **Cross-edition Crafting & Skin Sync:** Full crafting support for Bedrock (`0.15.10`–`26.66+`) and Java (`1.21.4`–`26.3`), plus automatic async Mojang & Bedrock-to-Java skin resolution.
+- **Cross-edition Crafting & Skin Sync:** Full crafting support for Bedrock (`0.14.0`–`26.66+`) and Java (`1.21.4`–`26.3`), plus automatic async Mojang & Bedrock-to-Java skin resolution.
 - **Overworld WorldGen (`Y < 128`):** Connected continents, sculpted mountain chains, balanced biome rarity, snowy Ice Plains trees, villages with full rotation, and deterministic `0.15.10`-safe structures.
 - **Flexible Diagnostics:** `save-logs` toggle in `server.properties`, `network.log-level` (`normal`/`deep`/`hex`) & `hex-dump` in `axiom.yml`, and `/netdebug`.
 

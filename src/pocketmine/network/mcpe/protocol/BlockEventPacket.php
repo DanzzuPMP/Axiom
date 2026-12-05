@@ -27,12 +27,22 @@ class BlockEventPacket extends DataPacket{
 
 	protected function decodePayload(){
 		$this->getBlockPosition($this->x, $this->y, $this->z);
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_90){
+			$this->eventType = $this->getInt();
+			$this->eventData = $this->getInt();
+			return;
+		}
 		$this->eventType = $this->getVarInt();
 		$this->eventData = $this->getVarInt();
 	}
 
 	protected function encodePayload(){
 		$this->putBlockPosition($this->x, $this->y, $this->z);
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_90){
+			$this->putInt($this->eventType);
+			$this->putInt($this->eventData);
+			return;
+		}
 		$this->putVarInt($this->eventType);
 		$this->putVarInt($this->eventData);
 	}

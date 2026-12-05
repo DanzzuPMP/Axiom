@@ -118,8 +118,8 @@ class Skin{
     public function getClientFriendlySkinData(int $protocol) : string{
         static $sizes = [
             128 * 128 * 4 => ProtocolInfo::PROTOCOL_224,
-			64 * 64 * 4   => ProtocolInfo::PROTOCOL_81,
-			64 * 32 * 4   => ProtocolInfo::PROTOCOL_81,
+			64 * 64 * 4   => ProtocolInfo::PROTOCOL_41,
+			64 * 32 * 4   => ProtocolInfo::PROTOCOL_41,
         ];
         
         

@@ -430,6 +430,17 @@ class StartGamePacket extends DataPacket{
 	            	}
                 }
             }
+	    }elseif($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+	        $this->seed = $this->getInt();
+	        $this->spawnSettings = SpawnSettings::read($this);
+	        $this->generator = $this->getInt();
+	        $this->worldGamemode = $this->getInt();
+	        $this->entityRuntimeId = $this->getEntityRuntimeId();
+	        $this->spawnX = $this->getInt();
+	        $this->spawnY = $this->getInt();
+	        $this->spawnZ = $this->getInt();
+	        $this->playerPosition = $this->getVector3();
+	        $this->getByte(); // unknown trailing byte in 0.14
 	    }else{
 	        $this->seed = $this->getInt();
 	    	$this->spawnSettings = SpawnSettings::read($this);
@@ -688,6 +699,17 @@ class StartGamePacket extends DataPacket{
 	    	        }
                 }
             }
+	    }elseif($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+	    	$this->putInt($this->seed);
+	    	$this->spawnSettings->write($this);
+		    $this->putInt($this->generator);
+		    $this->putInt($this->worldGamemode);
+	    	$this->putEntityRuntimeId($this->entityRuntimeId);
+	    	$this->putInt($this->spawnX);
+	    	$this->putInt($this->spawnY);
+	    	$this->putInt($this->spawnZ);
+	    	$this->putVector3($this->playerPosition);
+	    	$this->putByte(0);
 	    }else{
 	    	$this->putInt($this->seed);
 	    	$this->spawnSettings->write($this);

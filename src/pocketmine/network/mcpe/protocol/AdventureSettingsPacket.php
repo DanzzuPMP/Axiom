@@ -60,6 +60,8 @@ class AdventureSettingsPacket extends DataPacket{
 	    if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
 	        $this->flags = $this->getUnsignedVarInt();
 	        $this->commandPermission = $this->getUnsignedVarInt();
+	    }elseif($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+	        $this->flags = $this->getInt();
 	    }else{
 	        $this->flags = $this->getInt();
 	        $this->commandPermission = $this->getInt();
@@ -79,6 +81,8 @@ class AdventureSettingsPacket extends DataPacket{
 	    if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
 	        $this->putUnsignedVarInt($this->flags);
 	    	$this->putUnsignedVarInt($this->commandPermission);
+	    }elseif($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+	        $this->putInt($this->flags);
 	    }else{
 	        $this->putInt($this->flags);
 	    	$this->putInt($this->commandPermission);

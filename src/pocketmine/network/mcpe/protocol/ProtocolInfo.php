@@ -17,6 +17,11 @@ final class ProtocolInfo implements PacketMagicNumbers{
 	public const CURRENT_PROTOCOL = ProtocolInfo::PROTOCOL_81;
 
 	public const ACCEPTED_PROTOCOLS = [
+	    ProtocolInfo::PROTOCOL_41,
+	    ProtocolInfo::PROTOCOL_45,
+	    ProtocolInfo::PROTOCOL_46,
+	    ProtocolInfo::PROTOCOL_60,
+	    ProtocolInfo::PROTOCOL_70,
 	    ProtocolInfo::PROTOCOL_81,
 	    ProtocolInfo::PROTOCOL_82,
 	    ProtocolInfo::PROTOCOL_83,
@@ -177,6 +182,11 @@ final class ProtocolInfo implements PacketMagicNumbers{
 			|| in_array($protocol, self::ACCEPTED_PROTOCOLS, true);
 	}
 
+    public const PROTOCOL_41 = 41; // 0.14.0 alpha
+    public const PROTOCOL_45 = 45; // 0.14.0 - 0.14.1
+    public const PROTOCOL_46 = 46; // 0.14.2 beta
+    public const PROTOCOL_60 = 60; // 0.14.2
+    public const PROTOCOL_70 = 70; // 0.14.3
     public const PROTOCOL_81 = 81; 
     public const PROTOCOL_82 = 82; 
     public const PROTOCOL_83 = 83; 
@@ -348,7 +358,7 @@ final class ProtocolInfo implements PacketMagicNumbers{
     public const PROTOCOL_824 = 824; 
     public const PROTOCOL_2220 = 2220;
     public const PROTOCOL_2225 = 2225; 
-	public const MINECRAFT_VERSION = '0.15.0 - 1.26.66.1+';
+	public const MINECRAFT_VERSION = '0.14.0 - 1.26.66.1+';
 	public const MINECRAFT_VERSION_NETWORK = '1.26.66.1';
 
 }

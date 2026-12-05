@@ -43,7 +43,9 @@ class OldBatchPacket extends DataPacket{
 
 	    if(isset($payload[0]) && $payload[0] === "\x78"){
 	        $payload = $this->get($this->getInt());
-	        $this->protocol = ProtocolInfo::CURRENT_PROTOCOL;
+	        if($this->getProtocol() > ProtocolInfo::PROTOCOL_70){
+	            $this->protocol = ProtocolInfo::CURRENT_PROTOCOL;
+	        }
 	    }else{
 	        $payload = $this->getString();
 	        $this->protocol = ProtocolInfo::PROTOCOL_90;
@@ -102,6 +104,12 @@ class OldBatchPacket extends DataPacket{
 
 	public function handle(NetworkSession $session) : bool{
 		foreach($this->getPackets() as $buf){
+			if($session->getProtocol() <= ProtocolInfo::PROTOCOL_70 && isset($buf[0]) && $buf[0] === "\x8e"){
+				$buf = substr($buf, 1);
+			}
+			if($buf === ""){
+				continue;
+			}
 			$pk = PacketPool::getPacket($buf, $session->getProtocol());
             $pk->setProtocol($session->getProtocol());
 

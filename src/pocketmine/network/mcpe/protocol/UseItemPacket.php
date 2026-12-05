@@ -35,7 +35,11 @@ class UseItemPacket extends DataPacket{
 		$this->face = $this->getProtocol() >= ProtocolInfo::PROTOCOL_90 ? $this->getVarInt() : $this->getByte();
 		$this->clickPos = $this->getVector3();
 		$this->playerPos = $this->getVector3();
-		$this->slot = $this->getProtocol() >= ProtocolInfo::PROTOCOL_90 ? $this->getVarInt() : $this->getInt();
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_81){
+			$this->slot = $this->getProtocol() >= ProtocolInfo::PROTOCOL_90 ? $this->getVarInt() : $this->getInt();
+		}else{
+			$this->slot = 0;
+		}
 		$this->item = $this->getSlot();
 	}
 
@@ -51,10 +55,12 @@ class UseItemPacket extends DataPacket{
 	    }
 		$this->putVector3($this->clickPos);
 		$this->putVector3($this->playerPos);
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
-	    	$this->putVarInt($this->slot);
-		}else{
-		    $this->putInt($this->slot);
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_81){
+			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
+		    	$this->putVarInt($this->slot);
+			}else{
+			    $this->putInt($this->slot);
+			}
 		}
 		$this->putSlot($this->item);
 	}

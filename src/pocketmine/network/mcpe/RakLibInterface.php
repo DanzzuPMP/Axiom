@@ -15,6 +15,8 @@ use pocketmine\network\AdvancedSourceInterface;
 use pocketmine\network\mcpe\encryption\DecryptionException;
 use pocketmine\network\mcpe\protocol\BatchPacket;
 use pocketmine\network\mcpe\protocol\DataPacket;
+use pocketmine\network\mcpe\protocol\PacketPool;
+use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds70;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\utils\BinaryDataException;
 use pocketmine\network\Network;
@@ -35,8 +37,10 @@ use function base64_encode;
 use function chr;
 use function get_class;
 use function implode;
+use function ord;
 use function rtrim;
 use function spl_object_hash;
+use function strlen;
 use function unserialize;
 use const pocketmine\COMPOSER_AUTOLOADER_PATH;
 
@@ -46,8 +50,10 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 	private const MCBE_RAKNET_PROTOCOL_VERSION = 9;
 	private const MCPE_RAKNET_PROTOCOL_VERSION = 8;
 	private const V_0_15_0_MCPE_RAKNET_PROTOCOL_VERSION = 7;
+	private const V_0_14_0_MCPE_RAKNET_PROTOCOL_VERSION = 6;
 
 	private const MCPE_RAKNET_PACKET_ID = "\xfe";
+	private const MCPE_014_RAKNET_PACKET_ID = "\x8e";
 
 	private $server;
 
@@ -99,7 +105,8 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 			    self::MCBE_RAKNET_PROTOCOL_VERSION_WITH_RAW_ZLIB_ENCODING,
 			    self::MCBE_RAKNET_PROTOCOL_VERSION,
 			    self::MCPE_RAKNET_PROTOCOL_VERSION,
-			    self::V_0_15_0_MCPE_RAKNET_PROTOCOL_VERSION
+			    self::V_0_15_0_MCPE_RAKNET_PROTOCOL_VERSION,
+			    self::V_0_14_0_MCPE_RAKNET_PROTOCOL_VERSION
 			],
 			$this->sleeper
 		);
@@ -111,7 +118,7 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 			$this->process();
 		});
 		$this->rakLib->start(NativeThread::INHERIT_CONSTANTS); 
-		$this->server->getLogger()->info("§a[RakLib]§r RakNet interface running on UDP {$this->rakNetPort} (0.15.10 - 1.21.x)");
+		$this->server->getLogger()->info("§a[RakLib]§r RakNet interface running on UDP {$this->rakNetPort} (0.14.0 - 1.26.x)");
 		$this->interface->sendOption("networkDebug", \pocketmine\network\NetworkDebugger::isEnabled() ? "1" : "0");
 		$shield = \Axiom\Security\ShieldManager::getInstance();
 		if($shield !== null){
@@ -201,21 +208,43 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 					}
 					$player->getPacketBatchLimiter()->decrement();
 
-					$cipher = $player->getCipher();
+					$firstByte = $packet->buffer[0];
+					$is014 = $firstByte === self::MCPE_014_RAKNET_PACKET_ID || $player->getProtocol() <= ProtocolInfo::PROTOCOL_70;
 					$buffer = substr($packet->buffer, 1);
-					if($cipher !== null){
-						try{
-					    	$buffer = $cipher->decrypt($buffer);
-						}catch(DecryptionException $e){
-							throw new BinaryDataException("Packet decryption error");
+
+					if($is014){
+						if($buffer === ""){
+							return;
 						}
+						if($player->getProtocol() > ProtocolInfo::PROTOCOL_70){
+							$player->setProtocol(ProtocolInfo::PROTOCOL_70);
+						}
+						$pid = ord($buffer[0]);
+						if($pid === PacketsIds70::BATCH_PACKET){
+							$pk = new BatchPacket(self::MCPE_RAKNET_PACKET_ID . $buffer);
+							$pk->setProtocol($player->getProtocol());
+							$player->handleDataPacket($pk);
+						}else{
+							$pk = PacketPool::getPacket($buffer, $player->getProtocol());
+							$pk->setProtocol($player->getProtocol());
+							$player->handleDataPacket($pk);
+						}
+					}else{
+						$cipher = $player->getCipher();
+						if($cipher !== null){
+							try{
+						    	$buffer = $cipher->decrypt($buffer);
+							}catch(DecryptionException $e){
+								throw new BinaryDataException("Packet decryption error");
+							}
+						}
+
+					    $buffer = self::MCPE_RAKNET_PACKET_ID . $buffer;
+
+					    $pk = new BatchPacket($buffer);
+					    $pk->setProtocol($player->getProtocol());
+						$player->handleDataPacket($pk);
 					}
-
-				    $buffer = self::MCPE_RAKNET_PACKET_ID . $buffer;
-
-				    $pk = new BatchPacket($buffer);
-				    $pk->setProtocol($player->getProtocol());
-					$player->handleDataPacket($pk);
 				}
 			}catch(Throwable $e){
 				$logger = $this->server->getLogger();
@@ -303,16 +332,36 @@ class RakLibInterface implements ServerInstance, AdvancedSourceInterface{
 				$packet->encode();
 			}
 
+			$is014 = $player->getProtocol() <= ProtocolInfo::PROTOCOL_70;
+
 			if($packet instanceof BatchPacket){
 			    $buffer = $packet->buffer;
 		    	$cipher = $player->getCipher();
 		    	$rawBuffer = substr($buffer, 1);
-		    	if($player->getProtocol() < ProtocolInfo::PROTOCOL_110){
-		    	    $rawBuffer = chr(0x6) . $rawBuffer;
+		    	if($is014){
+		    		$buffer = self::MCPE_014_RAKNET_PACKET_ID . chr(PacketsIds70::BATCH_PACKET) . $rawBuffer;
+		    	}else{
+		    		if($player->getProtocol() < ProtocolInfo::PROTOCOL_110){
+		    	    	$rawBuffer = chr(0x6) . $rawBuffer;
+		    		}
+		    		$buffer = self::MCPE_RAKNET_PACKET_ID . ($cipher !== null ? $cipher->encrypt($rawBuffer) : $rawBuffer);
 		    	}
-		    	$buffer = self::MCPE_RAKNET_PACKET_ID . ($cipher !== null ? $cipher->encrypt($rawBuffer) : $rawBuffer);
 
 		    	$pk = new EncapsulatedPacket();
+				$pk->identifierACK = $needACK ? $this->identifiersACK[$identifier]++ : null;
+				$pk->buffer = $buffer;
+				$pk->reliability = PacketReliability::RELIABLE_ORDERED;
+				$pk->orderChannel = 0;
+
+				$this->interface->sendEncapsulated($identifier, $pk, ($needACK ? RakLib::FLAG_NEED_ACK : 0) | ($immediate ? RakLib::PRIORITY_IMMEDIATE : RakLib::PRIORITY_NORMAL));
+				if(\pocketmine\network\NetworkDebugger::isHexEnabled()){
+					\pocketmine\network\NetworkDebugger::logHex("HEX-RAKNET-S2C", "To $identifier (" . $player->getName() . ") proto=" . $player->getProtocol(), $buffer);
+				}
+				return $pk->identifierACK;
+			}elseif($is014 && ($immediate || strlen($packet->buffer) < 512)){
+				// 0.14 sends small/immediate packets directly wrapped with 0x8e without 0x92 BatchPacket overhead
+				$buffer = self::MCPE_014_RAKNET_PACKET_ID . $packet->buffer;
+				$pk = new EncapsulatedPacket();
 				$pk->identifierACK = $needACK ? $this->identifiersACK[$identifier]++ : null;
 				$pk->buffer = $buffer;
 				$pk->reliability = PacketReliability::RELIABLE_ORDERED;

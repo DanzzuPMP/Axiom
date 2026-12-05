@@ -1,6 +1,6 @@
 # Axiom Plugin & Developer Guide
 
-Axiom combines a **modern PHP 8.3 (ZTS)** runtime (`Zend Engine v4.3`, `pmmpthread`, `ext-webrtc`) with a **cross-edition core** (`Bedrock 0.15.10 – 1.26.66.1+` & `Java 1.21.4, 26.1 – 26.3`) while keeping the classic PocketMine/Genisys plugin ergonomics intact.
+Axiom combines a **modern PHP 8.3 (ZTS)** runtime (`Zend Engine v4.3`, `pmmpthread`, `ext-webrtc`) with a **cross-edition core** (`Bedrock 0.14.0 – 1.26.66.1+` & `Java 1.21.4, 26.1 – 26.3`) while keeping the classic PocketMine/Genisys plugin ergonomics intact.
 
 This design gives plugin developers maximum creative freedom: **legacy untyped plugins and modern PHP 8.3 plugins run side by side on the same server without signature compatibility crashes**, and all packet translation toward Bedrock & Java clients is handled transparently by the Axiom core.
 
@@ -96,11 +96,11 @@ Plugins can inspect client edition, exact protocol version, and per-feature supp
 
 ```php
 $player->isJavaClient();             // bool: true for Java 1.21.4 / 26.1 - 26.3
-$player->isBedrockClient();          // bool: true for Bedrock 0.15.0 - 1.26.66.1+
-$player->isLegacyBedrockClient();    // bool: true for Bedrock < PROTOCOL_91 (0.15.x)
+$player->isBedrockClient();          // bool: true for Bedrock 0.14.0 - 1.26.66.1+
+$player->isLegacyBedrockClient();    // bool: true for Bedrock < PROTOCOL_91 (0.14.x - 0.15.x)
 $player->isModernClient();           // bool: true for Java or Bedrock >= PROTOCOL_130
 $player->getClientEdition();         // string: "java" or "bedrock"
-$player->getProtocol();              // int: normalized server protocol ID (e.g. 81 for 0.15.10, 2225 for 26.66+)
+$player->getProtocol();              // int: normalized server protocol ID (e.g. 70 for 0.14.x, 81 for 0.15.10, 2225 for 26.66+)
 $player->getOriginalProtocol();      // int: raw client protocol reported on login
 $player->getClientProtocolVersion(); // int: alias of getOriginalProtocol()
 $player->getClientVersionName();     // string: version string or "Bedrock #<proto>"
@@ -115,7 +115,7 @@ $player->supportsScoreboard();       // bool: javaClient || protocol >= 280
 
 ### Feature Matrix Across Client Generations
 
-| Feature / API | Bedrock `0.15.x` (`proto < 91`) | Bedrock `0.16 – 1.1.x` (`91..113`) | Bedrock `1.2+ – 1.26.66+` (`>= 130`) | Java `1.21.4 – 26.3` | Safe on Unsupported Clients? |
+| Feature / API | Bedrock `0.14 – 0.15.x` (`proto < 91`) | Bedrock `0.16 – 1.1.x` (`91..113`) | Bedrock `1.2+ – 1.26.66+` (`>= 130`) | Java `1.21.4 – 26.3` | Safe on Unsupported Clients? |
 | --- | --- | --- | --- | --- | --- |
 | `sendMessage()`, `sendPopup()`, `sendTip()` | Supported | Supported | Supported | Supported | Universal across all editions |
 | Commands & Chest/Inventory UI | Supported | Supported | Supported | Supported | Universal across all editions |

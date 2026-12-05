@@ -11,6 +11,7 @@ namespace pocketmine\network\mcpe\chunk;
 
 use pocketmine\block\Block;
 use pocketmine\block\BlockFactory;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\world\format\PalettedBlockArray;
 use function str_repeat;
 use function ord;
@@ -30,7 +31,7 @@ final class ChunkConverter{
 					$block = $block->getBlockProtocol($protocol) ?? $block;
 					[$legacyId, $legacyMeta] = [$block->getId(), $block->getDamage()];
 
-					if($legacyId > 255){
+					if($legacyId > 255 || ($protocol <= ProtocolInfo::PROTOCOL_70 && ($legacyId === 29 || $legacyId === 33 || $legacyId === 34 || $legacyId === 250 || $legacyId === 251))){
 						$legacyId = 248; 
 						$legacyMeta = 0;
 					}
@@ -67,7 +68,7 @@ final class ChunkConverter{
 				    	$block = $block->getBlockProtocol($protocol) ?? $block;
 				    	[$legacyId, $legacyMeta] = [$block->getId(), $block->getDamage()];
 
-				    	if($legacyId > 255){
+				    	if($legacyId > 255 || ($protocol <= ProtocolInfo::PROTOCOL_70 && ($legacyId === 29 || $legacyId === 33 || $legacyId === 34 || $legacyId === 250 || $legacyId === 251))){
 					    	$legacyId = 248; 
 					    	$legacyMeta = 0;
 				    	}

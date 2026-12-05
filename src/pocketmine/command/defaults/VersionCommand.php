@@ -48,7 +48,7 @@ class VersionCommand extends VanillaCommand{
 			$sender->sendMessage(TextFormat::AQUA . $server->getName() . " " . TextFormat::WHITE . $server->getPocketMineVersion() . TextFormat::DARK_GRAY . " (LGPL-3.0)");
 			$sender->sendMessage(" " . TextFormat::GRAY . "Engine   " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Cross-Edition Core (" . Brand::WEBSITE . ")");
 			$sender->sendMessage(" " . TextFormat::GRAY . "Editions " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Bedrock " . $server->getVersion() . TextFormat::DARK_GRAY . " | " . TextFormat::WHITE . "Java " . JavaProtocol::VERSION_RANGE_LABEL);
-			$sender->sendMessage(" " . TextFormat::GRAY . "Protocol " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Bedrock v" . ProtocolInfo::CURRENT_PROTOCOL . " - v" . ProtocolInfo::PROTOCOL_2225 . "+" . TextFormat::DARK_GRAY . " | " . TextFormat::WHITE . "Java v769-v" . JavaProtocol::LATEST_PROTOCOL);
+			$sender->sendMessage(" " . TextFormat::GRAY . "Protocol " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "Bedrock v" . ProtocolInfo::PROTOCOL_41 . " - v" . ProtocolInfo::PROTOCOL_2225 . "+" . TextFormat::DARK_GRAY . " | " . TextFormat::WHITE . "Java v769-v" . JavaProtocol::LATEST_PROTOCOL);
 			$sender->sendMessage(" " . TextFormat::GRAY . "Runtime  " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . "PHP " . phpversion() . " (" . $arch . ")");
 		}else{
 			$pluginName = implode(" ", $args);

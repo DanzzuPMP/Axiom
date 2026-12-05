@@ -17,10 +17,18 @@ class SetHealthPacket extends DataPacket{
 	public $health;
 
 	protected function decodePayload(){
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_90){
+			$this->health = $this->getInt();
+			return;
+		}
 		$this->health = $this->getVarInt();
 	}
 
 	protected function encodePayload(){
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_90){
+			$this->putInt($this->health);
+			return;
+		}
 		$this->putVarInt($this->health);
 	}
 

@@ -30,6 +30,16 @@ class MoveActorAbsolutePacket extends DataPacket{
 	public $headYaw; 
 
 	protected function decodePayload(){
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+			$this->getInt(); // count
+			$this->entityRuntimeId = $this->getEntityRuntimeId();
+			$this->position = $this->getVector3();
+			$this->yaw = $this->getFloat();
+			$this->headYaw = $this->getFloat();
+			$this->pitch = $this->getFloat();
+			$this->flags = 0;
+			return;
+		}
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_273){
 	    	$this->entityRuntimeId = $this->getEntityRuntimeId();
 	    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_274){
@@ -69,6 +79,15 @@ class MoveActorAbsolutePacket extends DataPacket{
 	}
 
 	protected function encodePayload(){
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+			$this->putInt(1);
+			$this->putEntityRuntimeId($this->entityRuntimeId);
+			$this->putVector3($this->position);
+			$this->putFloat((float) $this->yaw);
+			$this->putFloat((float) ($this->headYaw ?? $this->yaw));
+			$this->putFloat((float) $this->pitch);
+			return;
+		}
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_273){
 	    	$this->putEntityRuntimeId($this->entityRuntimeId);
 	    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_274){

@@ -11,6 +11,7 @@ namespace pocketmine\network\mcpe\protocol;
 
 use InvalidArgumentException;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketMagicNumbers;
+use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds70;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds81;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds91;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds100;
@@ -61,6 +62,7 @@ use pocketmine\utils\Binary;
 use ReflectionClass;
 use SplFixedArray;
 use function array_key_last;
+use function ord;
 
 class PacketPool {
     private const PROTOCOL_POOL = [
@@ -109,7 +111,8 @@ class PacketPool {
 		ProtocolInfo::PROTOCOL_102 => PacketsIds102::class,
 		ProtocolInfo::PROTOCOL_100 => PacketsIds100::class,
 		ProtocolInfo::PROTOCOL_91 => PacketsIds91::class,
-		ProtocolInfo::PROTOCOL_81 => PacketsIds81::class
+		ProtocolInfo::PROTOCOL_81 => PacketsIds81::class,
+		ProtocolInfo::PROTOCOL_70 => PacketsIds70::class
     ];
 
 	protected static $magicPoolTo = null;
@@ -388,8 +391,13 @@ class PacketPool {
 
 	public static function getPacket(string $buffer, int $playerProtocol) : DataPacket{
 		$offset = 0;
-		$rawPid = Binary::readUnsignedVarInt($buffer, $offset);
-		$pid = ($playerProtocol >= ProtocolInfo::PROTOCOL_280) ? ($rawPid & 0x3ff) : $rawPid;
+		if($playerProtocol < ProtocolInfo::PROTOCOL_280){
+			$pid = ord($buffer[0] ?? "\x00");
+			$offset = 1;
+		}else{
+			$rawPid = Binary::readUnsignedVarInt($buffer, $offset);
+			$pid = $rawPid & 0x3ff;
+		}
 		$pk = self::getPacketById($pid, $playerProtocol);
 		$pk->setBuffer($buffer, $offset);
 

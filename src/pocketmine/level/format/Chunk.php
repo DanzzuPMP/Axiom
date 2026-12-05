@@ -601,7 +601,7 @@ class Chunk{
 	    	if($playerProtocol < ProtocolInfo::PROTOCOL_270){
 		        $stream->putVarInt(0); 
 	    	}
-		}else{
+		}elseif($playerProtocol >= ProtocolInfo::PROTOCOL_81){
 		    $stream->putLInt(0); 
 		}
 

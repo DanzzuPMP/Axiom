@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\network\mcpe\multiversion\utils;
 
 use pocketmine\network\mcpe\multiversion\constants\ActorMetadataList;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use function array_search;
 use function decbin;
 use function max;
@@ -82,6 +83,7 @@ final class ActorMetadataConvertor{
 	}
 
 	public static function getMetadataProperties(int $protocol, bool $rollback = false) : Closure{
+		$protocol = max($protocol, ProtocolInfo::PROTOCOL_81);
 		foreach(self::$actorMetadataProperties as $metadataProtocol => $protocolMetadataProperties){
 			if($protocol >= $metadataProtocol){
 				break;
@@ -123,6 +125,7 @@ final class ActorMetadataConvertor{
 	}
 
 	public static function getMetadataFlags(int $protocol, bool $rollback = false) : Closure{
+		$protocol = max($protocol, ProtocolInfo::PROTOCOL_81);
 		foreach(self::$actorMetadataFlags as $metadataProtocol => $protocolMetadataFlags){
 			if($protocol >= $metadataProtocol){
 				break;

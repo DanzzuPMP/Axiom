@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\network\mcpe\protocol;
 
 use pocketmine\item\Item;
+use pocketmine\item\ItemFactory;
 use pocketmine\network\mcpe\NetworkSession;
 use function chr;
 use function ord;
@@ -31,6 +32,10 @@ class ContainerSetSlotPacket extends DataPacket{
 		}else{
 		    $this->slot = $this->getShort();
 		    $this->hotbarSlot = $this->getShort();
+		}
+		if($this->getProtocol() <= ProtocolInfo::PROTOCOL_70 && $this->feof()){
+			$this->item = ItemFactory::get(Item::AIR);
+			return;
 		}
 		$this->item = $this->getSlot();
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_92){

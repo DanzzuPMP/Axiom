@@ -21,6 +21,10 @@ class ChangeDimensionPacket extends DataPacket{
     public $loadingScreenId = null;
 
 	protected function decodePayload(){
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+			$this->dimension = $this->getInt();
+			return;
+		}
 		$this->dimension = $this->getProtocol() >= ProtocolInfo::PROTOCOL_90 ? $this->getVarInt() : $this->getByte();
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
 	    	$this->position = $this->getVector3();
@@ -32,6 +36,10 @@ class ChangeDimensionPacket extends DataPacket{
 	}
 
 	protected function encodePayload(){
+	    if($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+	        $this->putInt($this->dimension);
+	        return;
+	    }
 	    if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
 	    	$this->putVarInt($this->dimension);
 	    	$this->putVector3($this->position);

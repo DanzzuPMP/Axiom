@@ -28,6 +28,10 @@ class SetSpawnPositionPacket extends DataPacket{
 	public $spawnForced;
 
 	protected function decodePayload(){
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+			$this->getBlockPosition($this->x, $this->y, $this->z);
+			return;
+		}
 		$this->spawnType = $this->getVarInt();
 		$this->getBlockPosition($this->x, $this->y, $this->z);
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_401){
@@ -39,6 +43,10 @@ class SetSpawnPositionPacket extends DataPacket{
 	}
 
 	protected function encodePayload(){
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_81){
+			$this->putBlockPosition($this->x, $this->y, $this->z);
+			return;
+		}
 		$this->putVarInt($this->spawnType);
 		$this->putBlockPosition($this->x, $this->y, $this->z);
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_401){
