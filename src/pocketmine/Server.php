@@ -1637,6 +1637,10 @@ class Server{
 		self::getInstance()->batchPackets($players, [$packet], false);
 	}
 
+	public static function broadcastImmediatePacket(array $players, DataPacket $packet){
+		self::getInstance()->batchPackets($players, [$packet], true, true);
+	}
+
 	public function batchPackets(array $players, array $packets, bool $forceSync = false, bool $immediate = false){
 		if(empty($packets)){
 			throw new \InvalidArgumentException("Cannot send empty batch");
@@ -1680,6 +1684,10 @@ class Server{
 
 		    	if(Network::$BATCH_THRESHOLD >= 0 and strlen($pk->payload) >= Network::$BATCH_THRESHOLD){
 			    	$pk->setCompressionLevel($this->networkCompressionLevel);
+			    	if(strlen($pk->payload) < 16384){
+			    		// Compress normal gameplay batches (< 16 KB) synchronously to avoid 1-2 tick AsyncPool latency on movement/actions.
+			    		$forceSync = true;
+			    	}
 		    	}else{
 			    	$pk->setCompressionLevel(0); 
 				    $forceSync = true;

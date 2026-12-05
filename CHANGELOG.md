@@ -2,6 +2,16 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.4-1
+
+Fixed Java `1.21.4` / `26.x` login crash in `MojangSkinFetchTask`, fixed `#credits` avatar image loading on the documentation site, and eliminated async batching latency on movement and player actions.
+
+### Fixed & Optimized
+
+- **Java Edition Join & Async Skin Callback (`MojangSkinFetchTask`, `BedrockSkinUploadTask`):** Fixed `Cannot assign non-thread-safe value of type array to thread-safe class property MojangSkinFetchTask::$existingProperties` under PHP 8.3 ZTS `pmmpthread` (JSON-serialized across threads) and fixed single-argument `AsyncTask::storeLocal([KEY_CALLBACK => ...])` usage in both `MojangSkinFetchTask` and `BedrockSkinUploadTask` so Java `1.21.4` / `26.x` login completion and Bedrock-to-Java skin uploads always execute cleanly.
+- **Website `#credits` Profile Avatars (`docs/credits-avatars.js`, `docs/index.html`):** Removed detached `loading="lazy"` attribute that prevented off-DOM `Image` preloaders from firing `onload`, switched to eager DOM `<img>` attachment with cache-busted asset/JSON fetches and fallback handling so Axiom (`axiom.png`) and tester (`kijang.jpg`) avatars render immediately.
+- **Movement & Action Smoothness (`Server`, `Player`, `JavaSocketThread`):** Added synchronous compression for standard gameplay batches (`< 16 KB`) instead of queuing them through 1–2 ticks of `AsyncPool` workers, added `Server::broadcastImmediatePacket()` for real-time player movement and arm-swing animations (`PRIORITY_IMMEDIATE`), tightened yaw/pitch broadcast delta threshold (`0.25°`), and lowered dedicated Java `stream_select` idle sleep from `5ms` to `1.5ms`.
+
 ## AV1.2.4
 
 Added **Minecraft: Pocket Edition `0.14.0 – 0.14.3`** client support (`PROTOCOL_41..PROTOCOL_70`, RakNet protocol `6`), expanding Axiom's cross-edition compatibility to **`Bedrock 0.14.0 – 1.26.66.1+ | Java 1.21.4, 26.1 – 26.3`** in one shared world.

@@ -1280,7 +1280,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			$pk->headYaw = $this->headYaw ?? $this->yaw;
 			$pk->mode = $teleport ? MovePlayerPacket::MODE_TELEPORT : MovePlayerPacket::MODE_NORMAL;
 			$pk->onGround = $this->onGround;
-			$this->server->broadcastPacket($legacyViewers, $pk);
+			$this->server->broadcastImmediatePacket($legacyViewers, $pk);
 		}
 		if(count($modernViewers) > 0){
 			$pk = new MoveActorAbsolutePacket();
@@ -1295,7 +1295,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			if($this->onGround){
 				$pk->flags |= MoveActorAbsolutePacket::FLAG_GROUND;
 			}
-			$this->server->broadcastPacket($modernViewers, $pk);
+			$this->server->broadcastImmediatePacket($modernViewers, $pk);
 		}
 	}
 
@@ -1885,7 +1885,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$delta = (($this->lastX - $to->x) ** 2) + (($this->lastY - $to->y) ** 2) + (($this->lastZ - $to->z) ** 2);
 		$deltaAngle = abs($this->lastYaw - $to->yaw) + abs($this->lastPitch - $to->pitch);
 
-		if($delta > 0.0001 or $deltaAngle > 1.0){
+		if($delta > 0.0001 or $deltaAngle > 0.25){
 			$ev = new PlayerMoveEvent($this, $from, $to);
 
 			$ev->call();
@@ -3422,7 +3422,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
             $pk->entityRuntimeId = $this->id;
             $pk->event = ActorEventPacket::ARM_SWING;
             $pk->data = 0;
-            $this->server->broadcastPacket($this->getViewers(), $pk);
+            $this->server->broadcastImmediatePacket($this->getViewers(), $pk);
         }
     }
 

@@ -37,15 +37,20 @@ final class MojangSkinFetchTask extends AsyncTask{
 	public function __construct(
 		private int $sessionId,
 		private string $username,
-		private array $existingProperties,
+		array $existingProperties,
 		private string $diskCachePath,
 		Closure $onComplete
 	){
-		$this->storeLocal(self::KEY_CALLBACK, $onComplete);
+		$encoded = json_encode($existingProperties);
+		$this->existingPropertiesJson = is_string($encoded) ? $encoded : "[]";
+		$this->storeLocal([self::KEY_CALLBACK => $onComplete]);
 	}
 
+	private string $existingPropertiesJson = "[]";
+
 	public function onRun() : void{
-		$properties = $this->existingProperties;
+		$decodedExisting = json_decode($this->existingPropertiesJson, true);
+		$properties = is_array($decodedExisting) ? $decodedExisting : [];
 		$opts = [
 			CURLOPT_CONNECTTIMEOUT_MS => 1500,
 			CURLOPT_TIMEOUT_MS => 1800,

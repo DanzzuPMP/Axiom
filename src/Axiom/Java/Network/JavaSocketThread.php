@@ -178,7 +178,8 @@ final class JavaSocketThread extends Thread{
 				}
 			}
 
-			$ready = @stream_select($read, $write, $except, 0, 5000);
+			$selectTimeoutUs = $this->toThreadQueue->count() > 0 ? 0 : 1500;
+			$ready = @stream_select($read, $write, $except, 0, $selectTimeoutUs);
 			if($ready === false){
 				continue;
 			}

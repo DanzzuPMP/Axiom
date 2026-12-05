@@ -53,7 +53,7 @@ final class BedrockSkinUploadTask extends AsyncTask{
 		private string $cacheDir,
 		Closure $onComplete
 	){
-		$this->storeLocal(self::KEY_CALLBACK, $onComplete);
+		$this->storeLocal([self::KEY_CALLBACK => $onComplete]);
 	}
 
 	public function onRun() : void{
