@@ -202,16 +202,16 @@ class AnvilInventory extends ContainerInventory{
 
     public function addEnchantments(Item $item, Item $result) : Item{
         foreach($item->getEnchantments() as $ench){
+            $finalLevel = $ench->getLevel();
             if(($level = $result->getEnchantmentLevel($ench->getId())) > 0){
-                if($level == $ench->getLevel()){
+                if($level === $finalLevel){
                     $finalLevel = $level + 1;
                 }else{
-                    $finalLevel = max($level, $ench->getLevel());
+                    $finalLevel = max($level, $finalLevel);
                 }
-                $ench->setLevel($finalLevel);
             }
 
-            $result->addEnchantment(new EnchantmentInstance(Enchantment::getEnchantment($ench->getId())));
+            $result->addEnchantment(new EnchantmentInstance(Enchantment::getEnchantment($ench->getId()), $finalLevel));
         }
 
         return $result;

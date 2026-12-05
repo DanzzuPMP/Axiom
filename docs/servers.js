@@ -63,7 +63,7 @@
       '    </div>',
       '    <div class="callout" style="margin-top:20px">',
       '      <strong>List Your Server Here (Optional)</strong>',
-      '      <p>Server listing is strictly opt-in. To publish your server in <code>#servers</code>, enable <code>server-list.enabled: true</code> in <code>axiom.yml</code> and set your public IP/domain (or leave blank to auto-detect).</p>',
+      '      <p>Server listing is strictly opt-in. Enable <code>server-list.enabled: true</code> in <code>axiom.yml</code>, optionally customize <code>name</code>/<code>address</code>/<code>description</code>, and choose <code>server-list.ip-mode: "single"</code> (1 unified IP:port) or <code>"both"</code> (separate Bedrock &amp; Java ports).</p>',
       '    </div>',
       '  </div>',
       '</div>'
@@ -90,14 +90,12 @@
     if (liveSummary && liveSummary.active_servers != null) {
       badge.textContent = "LIVE · " + Number(liveSummary.active_servers) + " Active";
       counts.textContent =
-        Number(liveSummary.online_players || 0) + " players online (" +
-        Number(liveSummary.bedrock_players || 0) + " Bedrock · " +
-        Number(liveSummary.java_players || 0) + " Java) · " +
-        Number(liveSummary.total_registered_servers || 0) + " total registered · " +
-        onlineServers + " listed publicly";
+        onlineServers + " public server(s) · " +
+        Number(liveSummary.online_players || 0) + " online · " +
+        Number(liveSummary.total_registered_servers || 0) + " registered";
     } else {
       badge.textContent = "PUBLIC · " + onlineServers + " Listed";
-      counts.textContent = onlineServers + " public opt-in server(s) active";
+      counts.textContent = onlineServers + " public server(s) online";
     }
   }
 
@@ -137,53 +135,62 @@
       var addr = escHtml(srv.address || "");
       var bPort = Number(srv.bedrock_port || 19132);
       var jPort = Number(srv.java_port || 0);
-      var ver = escHtml(srv.axiom_version || "AV1.2.6");
+      var ver = escHtml(srv.axiom_version || "AV1.2.7");
       var online = Number(srv.online_players || 0);
       var maxP = Math.max(1, Number(srv.max_players || 20));
-      var bOnline = Number(srv.bedrock_players || 0);
-      var jOnline = Number(srv.java_players || 0);
-      var desc = srv.description ? '<p class="server-desc">' + escHtml(srv.description) + "</p>" : "";
+      var desc = srv.description
+        ? '<p class="server-desc">' + escHtml(srv.description) + "</p>"
+        : '<p class="server-desc server-desc-muted">Cross-edition Axiom Minecraft Server (Java &amp; Bedrock)</p>';
       var iconHtml = (typeof srv.icon === "string" && srv.icon.indexOf("data:image/png;base64,") === 0)
         ? '<img src="' + escHtml(srv.icon) + '" alt="' + name + ' icon" loading="eager">'
         : '<span>' + escHtml((srv.name || "A").trim().charAt(0).toUpperCase() || "A") + "</span>";
 
       var bedrockEndpoint = addr + ":" + bPort;
-      var javaEndpoint = jPort > 0 ? addr + ":" + jPort : "";
+      var javaEndpoint = (jPort > 0 && jPort !== bPort) ? addr + ":" + jPort : "";
 
-      var endpointsHtml = [
-        '<div class="srv-ep">',
-        '  <span class="srv-ep-label">Bedrock</span>',
-        '  <code>' + bedrockEndpoint + "</code>",
-        '  <button type="button" class="copy-btn" data-copy="' + bedrockEndpoint + '">Copy</button>',
-        "</div>"
-      ];
+      var endpointsHtml = [];
       if (javaEndpoint) {
         endpointsHtml.push(
+          '<div class="srv-ep">',
+          '  <span class="srv-ep-label">Bedrock</span>',
+          '  <code>' + bedrockEndpoint + "</code>",
+          '  <button type="button" class="copy-btn" data-copy="' + bedrockEndpoint + '">Copy</button>',
+          "</div>",
           '<div class="srv-ep">',
           '  <span class="srv-ep-label">Java</span>',
           '  <code>' + javaEndpoint + "</code>",
           '  <button type="button" class="copy-btn" data-copy="' + javaEndpoint + '">Copy</button>',
           "</div>"
         );
+      } else {
+        endpointsHtml.push(
+          '<div class="srv-ep">',
+          '  <span class="srv-ep-label">IP</span>',
+          '  <code>' + bedrockEndpoint + "</code>",
+          '  <button type="button" class="copy-btn" data-copy="' + bedrockEndpoint + '">Copy</button>',
+          "</div>"
+        );
       }
 
       return [
-        '<article class="server-card">',
-        '  <div class="server-head">',
-        '    <div class="server-icon">' + iconHtml + "</div>",
-        '    <div class="server-title-wrap">',
-        '      <div class="server-title-row">',
+        '<article class="server-card server-banner">',
+        '  <div class="server-icon">' + iconHtml + "</div>",
+        '  <div class="server-banner-main">',
+        '    <div class="server-title-row">',
+        '      <div class="server-name-group">',
         '        <strong>' + name + "</strong>",
-        '        <span class="srv-pill srv-pill-ok">' + online + "/" + maxP + " online</span>",
-        "      </div>",
-        '      <div class="server-meta-row">',
         '        <span class="spec-tag">' + ver + "</span>",
-        '        <span class="muted-copy">Bedrock ' + bOnline + " · Java " + jOnline + " · " + escHtml(formatAgo(srv.last_seen)) + "</span>",
         "      </div>",
+        '      <span class="srv-ping-meta">' + escHtml(formatAgo(srv.last_seen)) + "</span>",
         "    </div>",
-        "  </div>",
         desc,
-        '  <div class="server-endpoints">' + endpointsHtml.join("") + "</div>",
+        '    <div class="server-endpoints">' + endpointsHtml.join("") + "</div>",
+        "  </div>",
+        '  <div class="server-banner-status">',
+        '    <span class="srv-signal" aria-hidden="true"><i></i><i></i><i></i><i></i></span>',
+        '    <span class="srv-players-count"><b>' + online + "</b> / " + maxP + "</span>",
+        '    <span class="srv-players-label">Online</span>',
+        "  </div>",
         "</article>"
       ].join("\n");
     }).join("\n");

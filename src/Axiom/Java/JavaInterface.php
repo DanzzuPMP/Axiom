@@ -30,6 +30,7 @@ use pocketmine\snooze\SleeperNotifier;
 use pocketmine\utils\UUID;
 use pmmp\thread\Thread as NativeThread;
 use Throwable;
+use function array_shift;
 use function count;
 use function fclose;
 use function feof;
@@ -85,6 +86,10 @@ final class JavaInterface implements AdvancedSourceInterface{
 
 	private int $nextSharedSessionId = -1;
 	private string $serverName = "Axiom";
+
+	/** @var array<string, string> cacheKey ("levelId:cx:cz:bucket") => encoded MapChunk payload */
+	private array $javaChunkCache = [];
+	private const MAX_JAVA_CHUNK_CACHE = 1536;
 
 	public function __construct(Server $server){
 		self::$instance = $this;
@@ -160,11 +165,40 @@ final class JavaInterface implements AdvancedSourceInterface{
 		}
 	}
 
-	public static function getSessionForPlayer(Player $player) : ?JavaSession{
+	public static function prepareJavaChunkFocus(Player $player, Position $pos) : void{
 		if(self::$instance === null){
-			return null;
+			return;
 		}
-		return self::$instance->playerToSession[spl_object_hash($player)] ?? null;
+		$session = self::$instance->playerToSession[spl_object_hash($player)] ?? null;
+		if($session === null || $session->isClosed()){
+			return;
+		}
+		$cx = $pos->getFloorX() >> 4;
+		$cz = $pos->getFloorZ() >> 4;
+		$viewPos = new \Axiom\Java\Network\JavaBinaryStream();
+		$viewPos->writeVarInt($cx);
+		$viewPos->writeVarInt($cz);
+		$session->sendPlayPacket("set_chunk_cache_center", $viewPos->getBuffer());
+		self::$instance->sendImmediateSpawnChunk($session, $player, $cx, $cz);
+	}
+
+	public static function invalidateJavaChunk(int $levelId, int $chunkX, int $chunkZ) : void{
+		if(self::$instance === null){
+			return;
+		}
+		foreach([0, 1, 2] as $bucket){
+			unset(self::$instance->javaChunkCache[$levelId . ":" . $chunkX . ":" . $chunkZ . ":" . $bucket]);
+		}
+	}
+
+	private static function chunkProtocolBucket(int $protocolVersion) : int{
+		if($protocolVersion >= JavaProtocol::PROTOCOL_26_3){
+			return 2;
+		}
+		if($protocolVersion >= JavaProtocol::PROTOCOL_26_1){
+			return 1;
+		}
+		return 0;
 	}
 
 	public static function enableTcpNoDelay(mixed $stream) : void{
@@ -249,22 +283,43 @@ final class JavaInterface implements AdvancedSourceInterface{
 		if($level === null){
 			return;
 		}
+		$proto = $session->getProtocolVersion();
+		$bucket = self::chunkProtocolBucket($proto);
+		$cacheKey = $level->getId() . ":" . $chunkX . ":" . $chunkZ . ":" . $bucket;
+		if(isset($this->javaChunkCache[$cacheKey])){
+			if($player->onJavaChunkEncoded($chunkX, $chunkZ)){
+				$session->sendEncodedChunk($this->javaChunkCache[$cacheKey]);
+			}
+			return;
+		}
+
 		$chunk = $level->getChunk($chunkX, $chunkZ, false);
 		if($chunk === null){
 			return;
 		}
 		$snapshot = JavaChunkEncoder::snapshotChunk($chunk);
+		$levelId = $level->getId();
 		$task = new JavaChunkTask(
 			$snapshot,
-			function(int $cx, int $cz, string $payload) use ($player, $session) : void{
+			function(int $cx, int $cz, string $payload) use ($player, $session, $cacheKey, $levelId) : void{
+				if($this->server->getMemoryManager()->canUseChunkCache()){
+					if(count($this->javaChunkCache) >= self::MAX_JAVA_CHUNK_CACHE){
+						array_shift($this->javaChunkCache);
+					}
+					$this->javaChunkCache[$cacheKey] = $payload;
+				}
 				if(!$player->isConnected() || $player->isClosed() || $session->isClosed()){
+					return;
+				}
+				$currentLevel = $player->getLevel();
+				if($currentLevel === null || $currentLevel->getId() !== $levelId){
 					return;
 				}
 				if($player->onJavaChunkEncoded($cx, $cz)){
 					$session->sendEncodedChunk($payload);
 				}
 			},
-			$session->getProtocolVersion()
+			$proto
 		);
 		$this->server->getAsyncPool()->submitTask($task);
 	}
@@ -274,17 +329,42 @@ final class JavaInterface implements AdvancedSourceInterface{
 		if($level === null || !$player->isConnected() || $player->isClosed() || $session->isClosed()){
 			return false;
 		}
-		if(!$level->populateChunk($chunkX, $chunkZ)){
-			return false;
+		$proto = $session->getProtocolVersion();
+		$bucket = self::chunkProtocolBucket($proto);
+		$sentCenter = false;
+
+		// Pre-warm and flush the immediate 3x3 chunk arena together in one smooth Java chunk batch
+		for($dx = -1; $dx <= 1; ++$dx){
+			for($dz = -1; $dz <= 1; ++$dz){
+				$tx = $chunkX + $dx;
+				$tz = $chunkZ + $dz;
+				$cacheKey = $level->getId() . ":" . $tx . ":" . $tz . ":" . $bucket;
+				$payload = $this->javaChunkCache[$cacheKey] ?? null;
+				if($payload === null){
+					if(!$level->populateChunk($tx, $tz)){
+						continue;
+					}
+					$chunk = $level->getChunk($tx, $tz, false);
+					if($chunk === null){
+						continue;
+					}
+					$payload = JavaChunkEncoder::encodeMapChunkPayload(JavaChunkEncoder::snapshotChunk($chunk), $proto);
+					if($this->server->getMemoryManager()->canUseChunkCache()){
+						if(count($this->javaChunkCache) >= self::MAX_JAVA_CHUNK_CACHE){
+							array_shift($this->javaChunkCache);
+						}
+						$this->javaChunkCache[$cacheKey] = $payload;
+					}
+				}
+				$player->markJavaSpawnChunkSent($tx, $tz);
+				$session->sendEncodedChunk($payload);
+				if($dx === 0 && $dz === 0){
+					$sentCenter = true;
+				}
+			}
 		}
-		$chunk = $level->getChunk($chunkX, $chunkZ, false);
-		if($chunk === null){
-			return false;
-		}
-		$payload = JavaChunkEncoder::encodeMapChunkPayload(JavaChunkEncoder::snapshotChunk($chunk), $session->getProtocolVersion());
-		$player->markJavaSpawnChunkSent($chunkX, $chunkZ);
-		$session->sendEncodedChunk($payload);
-		return true;
+		$session->flushChunkBatch();
+		return $sentCenter;
 	}
 
 	public function getServer() : Server{

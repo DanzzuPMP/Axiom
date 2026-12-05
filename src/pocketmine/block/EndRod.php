@@ -12,6 +12,7 @@ namespace pocketmine\block;
 use pocketmine\item\Item;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\Player;
 
 class EndRod extends Flowable{
@@ -86,6 +87,13 @@ class EndRod extends Flowable{
 
 	public function getVariantBitmask() : int{
 		return 0;
+	}
+
+	public function getBlockProtocol(int $protocol) : ?Block{
+		if($protocol < ProtocolInfo::PROTOCOL_90){
+			return BlockFactory::get(Block::TORCH, 5);
+		}
+		return parent::getBlockProtocol($protocol);
 	}
 }
 

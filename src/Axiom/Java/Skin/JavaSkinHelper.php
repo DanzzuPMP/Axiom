@@ -11,6 +11,7 @@ namespace Axiom\Java\Skin;
 
 use Axiom\Java\Session\JavaSession;
 use Axiom\Java\Translator\OutboundTranslator;
+use pocketmine\entity\Human;
 use pocketmine\entity\Skin;
 use pocketmine\Player;
 use pocketmine\Server;
@@ -201,14 +202,50 @@ final class JavaSkinHelper{
 		if($player->isJavaClient() || $player->isClosed()){
 			return;
 		}
-		$skin = $player->getSkin();
+		self::requestHumanJavaSkin($player, ltrim($player->getName(), "."), true);
+	}
+
+	public static function requestHumanNpcJavaSkin(Human $npc) : void{
+		if($npc instanceof Player || $npc->isClosed()){
+			return;
+		}
+		self::requestHumanJavaSkin($npc, "AxiomNPC", false);
+	}
+
+	/**
+	 * @return list<array{name: string, value: string, signature: ?string}>
+	 */
+	public static function resolveHumanPropertiesSync(Human $human, string $uuidBin) : array{
+		$existing = self::getPropertiesForUuid($uuidBin, $human instanceof Player ? $human : null);
+		if(count($existing) > 0){
+			return $existing;
+		}
+		$hash = self::skinHash($human->getSkin());
+		$cached = self::loadCachedSignedSkinHash($hash);
+		if($cached !== null){
+			self::setPlayerProperties($uuidBin, $cached);
+			return $cached;
+		}
+		return [];
+	}
+
+	private static function requestHumanJavaSkin(Human $human, string $fallbackName, bool $isPlayer) : void{
+		$uuid = $human->getUniqueId();
+		if($uuid === null){
+			return;
+		}
+		$skin = $human->getSkin();
 		$hash = self::skinHash($skin);
-		$uuidBin = $player->getUniqueId()->toBinary();
+		$uuidBin = $uuid->toBinary();
 
 		$cached = self::loadCachedSignedSkinHash($hash);
 		if($cached !== null){
 			self::setPlayerProperties($uuidBin, $cached);
-			OutboundTranslator::broadcastJavaPlayerSkin($player);
+			if($isPlayer && $human instanceof Player){
+				OutboundTranslator::broadcastJavaPlayerSkin($human);
+			}else{
+				OutboundTranslator::broadcastJavaHumanSkin($human);
+			}
 			return;
 		}
 
@@ -221,28 +258,31 @@ final class JavaSkinHelper{
 		$slim = $skin->getGeometryName() === "geometry.humanoid.customSlim";
 		$isPersonaBlank = $skin->getSerializedSkin()->isPersonaSkin() && self::isSkinBlankOrTransparent($skinData);
 		$pngBytes = $isPersonaBlank ? null : self::rgbaToPng($skinData);
-		$cleanName = ltrim($player->getName(), ".");
 		$cacheDir = self::cacheDir();
 
 		$task = new BedrockSkinUploadTask(
 			$hash,
 			$pngBytes,
 			$slim,
-			$cleanName,
+			$fallbackName,
 			$uuidBin,
 			$cacheDir,
-			function(string $resolvedHash, string $targetUuidBin, array $props) : void{
+			function(string $resolvedHash, string $targetUuidBin, array $props) use ($human, $isPlayer) : void{
 				unset(self::$inFlightHashes[$resolvedHash]);
 				if(count($props) === 0){
 					return;
 				}
 				self::cacheSignedSkinHash($resolvedHash, $props);
 				self::setPlayerProperties($targetUuidBin, $props);
-				foreach(Server::getInstance()->getOnlinePlayers() as $online){
-					if(!$online->isClosed() && $online->getUniqueId()->toBinary() === $targetUuidBin){
-						OutboundTranslator::broadcastJavaPlayerSkin($online);
-						break;
+				if($isPlayer){
+					foreach(Server::getInstance()->getOnlinePlayers() as $online){
+						if(!$online->isClosed() && $online->getUniqueId()->toBinary() === $targetUuidBin){
+							OutboundTranslator::broadcastJavaPlayerSkin($online);
+							break;
+						}
 					}
+				}elseif(!$human->isClosed()){
+					OutboundTranslator::broadcastJavaHumanSkin($human);
 				}
 			}
 		);

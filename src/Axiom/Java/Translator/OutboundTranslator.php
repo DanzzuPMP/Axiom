@@ -17,6 +17,7 @@ use Axiom\Java\Session\JavaSession;
 use Axiom\Java\Skin\JavaSkinHelper;
 use pocketmine\entity\Attribute;
 use pocketmine\entity\Entity;
+use pocketmine\entity\Human;
 use pocketmine\entity\Living;
 use pocketmine\entity\projectile\Arrow;
 use pocketmine\event\entity\EntityDamageByChildEntityEvent;
@@ -26,6 +27,7 @@ use pocketmine\item\Durable;
 use pocketmine\item\Item;
 use pocketmine\item\ItemFactory;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\multiversion\MetadataConvertor;
 use pocketmine\network\NetworkDebugger;
 use pocketmine\network\mcpe\protocol\ActorEventPacket;
 use pocketmine\network\mcpe\protocol\AddActorPacket;
@@ -83,12 +85,16 @@ use pocketmine\Server;
 use pocketmine\utils\TextFormat;
 use function abs;
 use function array_keys;
+use function array_reverse;
+use function array_values;
 use function atan2;
 use function bin2hex;
 use function chr;
 use function count;
+use function explode;
 use function implode;
 use function is_int;
+use function is_string;
 use function max;
 use function method_exists;
 use function min;
@@ -97,6 +103,7 @@ use function round;
 use function strlen;
 use function substr;
 use function strpos;
+use function trim;
 use const M_PI;
 
 final class OutboundTranslator{
@@ -500,17 +507,51 @@ final class OutboundTranslator{
 			return;
 		}
 		$protocol = $session->getProtocolVersion();
+		$meta = self::normalizeIncomingEntityMetadata($packet->metadata);
+		$entity = $viewer->getLevelNonNull()->getEntity($packet->entityRuntimeId);
 		$uuidBin = $packet->uuid !== null ? $packet->uuid->toBinary() : JavaSession::entityUuidBinary((int) $packet->entityRuntimeId);
 		$targetPlayer = $packet->uuid !== null ? Server::getInstance()->getPlayerByUUID($packet->uuid) : null;
+		$flags = isset($meta[Entity::DATA_FLAGS]) ? (int) $meta[Entity::DATA_FLAGS][1] : 0;
+		$isInvisible = ($flags & (1 << Entity::DATA_FLAG_INVISIBLE)) !== 0;
+		$nametag = isset($meta[Entity::DATA_NAMETAG]) ? (string) $meta[Entity::DATA_NAMETAG][1] : "";
+		$alwaysShowTag = isset($meta[Entity::DATA_ALWAYS_SHOW_NAMETAG]) ? ((int) $meta[Entity::DATA_ALWAYS_SHOW_NAMETAG][1] !== 0) : true;
+
+		// Invisible AddPlayer nametag holders (e.g., SlapperEntity floating tags) map cleanly to Marker ArmorStands on Java.
+		if($packet->username === "" && $isInvisible && !($targetPlayer instanceof Player) && !($entity instanceof Human)){
+			$session->trackEntity(
+				$packet->entityRuntimeId,
+				(float) $packet->position->x,
+				(float) $packet->position->y,
+				(float) $packet->position->z,
+				0.0,
+				0.0,
+				false,
+				$uuidBin
+			);
+			if($nametag !== ""){
+				self::syncNpcHolograms($session, $packet->entityRuntimeId, (float) $packet->position->x, (float) $packet->position->y + 1.55, (float) $packet->position->z, $nametag);
+			}
+			return;
+		}
+
+		$isNpcHuman = !($targetPlayer instanceof Player);
+		$profileName = $isNpcHuman
+			? ("_axnpc_" . $packet->entityRuntimeId)
+			: $packet->username;
+
 		$info = new JavaBinaryStream();
 		$info->writeByte(0x0d);
 		$info->writeVarInt(1);
 		$info->writeUuidBinary($uuidBin);
-		$info->writeString($packet->username);
-		self::writeProfileProperties($info, $uuidBin, $targetPlayer);
+		$info->writeString($profileName);
+		$writtenProps = self::writeProfileProperties($info, $uuidBin, $targetPlayer, $entity instanceof Human ? $entity : null);
 		$info->writeVarInt($packet->gameMode & 0x03);
-		$info->writeVarInt(1);
+		$info->writeVarInt($isNpcHuman ? 0 : 1);
 		$session->sendPlayPacket("player_info_update", $info->getBuffer());
+
+		if($isNpcHuman && $writtenProps === 0 && $entity instanceof Human){
+			JavaSkinHelper::requestHumanNpcJavaSkin($entity);
+		}
 
 		$feetY = (float) $packet->position->y;
 		$mx = $packet->motion !== null ? (float) $packet->motion->x : 0.0;
@@ -544,8 +585,16 @@ final class OutboundTranslator{
 			$uuidBin
 		);
 
-		self::sendEntityMetadata($session, $viewer, $packet->entityRuntimeId, $packet->metadata);
-		if($packet->username !== ""){
+		self::sendEntityMetadata($session, $viewer, $packet->entityRuntimeId, $meta, true);
+
+		if($isNpcHuman){
+			$session->ensureHiddenNametagTeam();
+			self::sendTeamAddEntries($session, [$profileName], "axiom_npc_hid");
+			$holoText = $nametag !== "" ? $nametag : $packet->username;
+			if($holoText !== "" && $alwaysShowTag && !$isInvisible){
+				self::syncNpcHolograms($session, $packet->entityRuntimeId, (float) $packet->position->x, $feetY + 1.80, (float) $packet->position->z, $holoText);
+			}
+		}elseif($packet->username !== ""){
 			self::sendTeamAddEntries($session, [$packet->username]);
 		}
 	}
@@ -640,6 +689,7 @@ final class OutboundTranslator{
 	}
 
 	private static function sendRemoveActor(JavaSession $session, int $eid) : void{
+		self::destroyNpcHolograms($session, $eid);
 		$tracked = $session->untrackEntity($eid);
 		$destroy = new JavaBinaryStream();
 		$destroy->writeVarInt(1);
@@ -774,6 +824,7 @@ final class OutboundTranslator{
 				$session->sendPlayPacket("rotate_head", $head->getBuffer());
 
 				$session->updateTrackedEntityPos($eid, $x, $y, $z, $yaw, $pitch);
+				self::moveNpcHolograms($session, $eid, $x, $y, $z);
 				return;
 			}
 		}
@@ -799,24 +850,39 @@ final class OutboundTranslator{
 
 		if($prev !== null){
 			$session->updateTrackedEntityPos($eid, $x, $y, $z, $yaw, $pitch);
+			self::moveNpcHolograms($session, $eid, $x, $y, $z);
 		}
+	}
+
+	private static function normalizeIncomingEntityMetadata(array $metadata) : array{
+		return MetadataConvertor::normalizeLegacyKeys($metadata);
 	}
 
 	/**
 	 * @param array<int, array{0: int, 1: mixed}> $metadata
 	 */
-	private static function sendEntityMetadata(JavaSession $session, Player $viewer, int $eid, array $metadata) : void{
-		if($metadata === []){
-			return;
-		}
+	private static function sendEntityMetadata(JavaSession $session, Player $viewer, int $eid, array $metadata, bool $forcePlayerSkinParts = false) : void{
+		$metadata = self::normalizeIncomingEntityMetadata($metadata);
 		$protocol = $session->getProtocolVersion();
 		$entity = $viewer->getLevelNonNull()->getEntity($eid);
+		$tracked = $session->getTrackedEntity($eid);
+		$isHumanModel = ($eid === $viewer->getId()) || ($entity instanceof Human) || ($tracked !== null && $tracked["isPlayer"]);
+		if($metadata === [] && !$forcePlayerSkinParts && !$isHumanModel){
+			return;
+		}
 		$isLiving = $entity instanceof Living;
 		$isSplashPotion = $entity instanceof \pocketmine\entity\projectile\SplashPotion;
 
 		$out = new JavaBinaryStream();
 		$out->writeVarInt($eid);
 		$wrote = false;
+
+		if($isHumanModel || $forcePlayerSkinParts){
+			$out->writeByte(JavaProtocol::playerSkinPartsMetaIndex($protocol));
+			$out->writeVarInt(0);
+			$out->writeByte(0x7f);
+			$wrote = true;
+		}
 
 		if(isset($metadata[Entity::DATA_FLAGS])){
 			$flags = (int) $metadata[Entity::DATA_FLAGS][1];
@@ -864,16 +930,34 @@ final class OutboundTranslator{
 		}
 
 		if(isset($metadata[Entity::DATA_NAMETAG])){
-			$name = TextFormat::clean((string) $metadata[Entity::DATA_NAMETAG][1], false);
-			$out->writeByte(2);
-			$out->writeVarInt(6);
-			if($name !== ""){
-				$out->writeBool(true);
-				$out->writeTextComponentNbt($name);
+			$rawName = (string) $metadata[Entity::DATA_NAMETAG][1];
+			$name = TextFormat::clean($rawName, false);
+			if($entity instanceof Human && !($entity instanceof Player)){
+				$always = isset($metadata[Entity::DATA_ALWAYS_SHOW_NAMETAG])
+					? (((int) $metadata[Entity::DATA_ALWAYS_SHOW_NAMETAG][1]) !== 0)
+					: $entity->isNameTagAlwaysVisible();
+				if($name !== "" && $always){
+					self::syncNpcHolograms($session, $eid, (float) $entity->x, (float) $entity->y + 1.80, (float) $entity->z, $name);
+				}else{
+					self::destroyNpcHolograms($session, $eid);
+				}
+			}elseif($tracked !== null && !$tracked["isPlayer"] && $session->getNpcHologramEids($eid) !== []){
+				if($name !== ""){
+					self::syncNpcHolograms($session, $eid, (float) $tracked["x"], (float) $tracked["y"] + 1.55, (float) $tracked["z"], $name);
+				}else{
+					self::destroyNpcHolograms($session, $eid);
+				}
 			}else{
-				$out->writeBool(false);
+				$out->writeByte(2);
+				$out->writeVarInt(6);
+				if($name !== ""){
+					$out->writeBool(true);
+					$out->writeTextComponentNbt($name);
+				}else{
+					$out->writeBool(false);
+				}
+				$wrote = true;
 			}
-			$wrote = true;
 		}
 
 		if(isset($metadata[Entity::DATA_ALWAYS_SHOW_NAMETAG])){
@@ -1315,10 +1399,21 @@ final class OutboundTranslator{
 			return;
 		}
 		if($packet->type === PlayerListPacket::TYPE_REMOVE){
-			$out = new JavaBinaryStream();
-			$out->writeVarInt(count($packet->entries));
+			$toRemove = [];
 			foreach($packet->entries as $entry){
-				$out->writeUuidBinary($entry->uuid->toBinary());
+				$uuidBin = $entry->uuid->toBinary();
+				if(self::isActiveHumanNpcUuid($uuidBin)){
+					continue;
+				}
+				$toRemove[] = $uuidBin;
+			}
+			if($toRemove === []){
+				return;
+			}
+			$out = new JavaBinaryStream();
+			$out->writeVarInt(count($toRemove));
+			foreach($toRemove as $uuidBin){
+				$out->writeUuidBinary($uuidBin);
 			}
 			$session->sendPlayPacket("player_info_remove", $out->getBuffer());
 			return;
@@ -1330,19 +1425,27 @@ final class OutboundTranslator{
 		foreach($packet->entries as $entry){
 			$uuidBin = $entry->uuid->toBinary();
 			$targetPlayer = Server::getInstance()->getPlayerByUUID($entry->uuid);
+			$npcHuman = $targetPlayer === null ? self::findHumanNpcByUuid($uuidBin) : null;
+			$isNpc = $targetPlayer === null;
+			$profileName = $targetPlayer !== null
+				? ($entry->username !== "" ? $entry->username : $targetPlayer->getName())
+				: ($npcHuman !== null ? ("_axnpc_" . $npcHuman->getId()) : ($entry->username !== "" ? $entry->username : "_axnpc_" . substr(bin2hex($uuidBin), 0, 8)));
+
 			$out->writeUuidBinary($uuidBin);
-			$out->writeString($entry->username !== "" ? $entry->username : "Player");
-			self::writeProfileProperties($out, $uuidBin, $targetPlayer);
+			$out->writeString($profileName);
+			self::writeProfileProperties($out, $uuidBin, $targetPlayer, $npcHuman);
 			$gm = $targetPlayer !== null ? ($targetPlayer->getGamemode() & 0x03) : 0;
 			$out->writeVarInt($gm);
-			$out->writeVarInt(1);
+			$out->writeVarInt($isNpc ? 0 : 1);
 			$out->writeVarInt($targetPlayer !== null ? max(0, $targetPlayer->getPing()) : 0);
 		}
 		$session->sendPlayPacket("player_info_update", $out->getBuffer());
 	}
 
-	private static function writeProfileProperties(JavaBinaryStream $out, string $uuidBin, ?Player $player) : void{
-		$props = JavaSkinHelper::getPropertiesForUuid($uuidBin, $player);
+	private static function writeProfileProperties(JavaBinaryStream $out, string $uuidBin, ?Player $player, ?Human $humanNpc = null) : int{
+		$props = $humanNpc !== null && $player === null
+			? JavaSkinHelper::resolveHumanPropertiesSync($humanNpc, $uuidBin)
+			: JavaSkinHelper::getPropertiesForUuid($uuidBin, $player);
 		$out->writeVarInt(count($props));
 		foreach($props as $prop){
 			$out->writeString((string) ($prop["name"] ?? ""));
@@ -1355,6 +1458,7 @@ final class OutboundTranslator{
 				$out->writeBool(false);
 			}
 		}
+		return count($props);
 	}
 
 	public static function broadcastJavaPlayerSkin(Player $target) : void{
@@ -1403,15 +1507,205 @@ final class OutboundTranslator{
 					(float) $target->x,
 					(float) $target->y,
 					(float) $target->z,
+					(float) $target->pitch,
 					(float) $target->yaw,
-					(float) $target->headYaw,
-					(float) $target->pitch
+					(float) ($target->headYaw ?? $target->yaw),
+					0,
+					0.0,
+					0.0,
+					0.0
 				);
+				$session->trackEntity($target->getId(), (float) $target->x, (float) $target->y, (float) $target->z, (float) $target->yaw, (float) $target->pitch, true, $uuidBin);
+				self::sendEntityMetadata($session, $viewer, $target->getId(), [], true);
 				$target->sendData([$viewer]);
 				$target->getInventory()->sendHeldItem($viewer);
 				$target->getArmorInventory()->sendContents($viewer);
 			}
 		}
+	}
+
+	public static function broadcastJavaHumanSkin(Human $npc) : void{
+		if($npc instanceof Player || $npc->isClosed()){
+			return;
+		}
+		$uuid = $npc->getUniqueId();
+		if($uuid === null){
+			return;
+		}
+		$uuidBin = $uuid->toBinary();
+		$props = JavaSkinHelper::resolveHumanPropertiesSync($npc, $uuidBin);
+		if(count($props) === 0){
+			return;
+		}
+		$profileName = "_axnpc_" . $npc->getId();
+
+		$info = new JavaBinaryStream();
+		$info->writeByte(0x1d);
+		$info->writeVarInt(1);
+		$info->writeUuidBinary($uuidBin);
+		$info->writeString($profileName);
+		self::writeProfileProperties($info, $uuidBin, null, $npc);
+		$info->writeVarInt(0);
+		$info->writeVarInt(0);
+		$info->writeVarInt(0);
+		$infoPayload = $info->getBuffer();
+
+		foreach(Server::getInstance()->getOnlinePlayers() as $viewer){
+			if(!$viewer->isJavaClient() || $viewer->getLevel() !== $npc->getLevel()){
+				continue;
+			}
+			$session = \Axiom\Java\JavaInterface::getSessionForPlayer($viewer);
+			if($session === null || $session->isClosed()){
+				continue;
+			}
+			$session->sendPlayPacket("player_info_update", $infoPayload);
+			$tracked = $session->getTrackedEntity($npc->getId());
+			if($tracked !== null){
+				$remove = new JavaBinaryStream();
+				$remove->writeVarInt(1);
+				$remove->writeVarInt($npc->getId());
+				$session->sendPlayPacket("remove_entities", $remove->getBuffer());
+				$session->untrackEntity($npc->getId());
+				self::emitSpawnEntityPacket(
+					$session,
+					$npc->getId(),
+					$uuidBin,
+					JavaMappings::playerEntityJavaType($session->getProtocolVersion()),
+					(float) $npc->x,
+					(float) $npc->y,
+					(float) $npc->z,
+					(float) $npc->pitch,
+					(float) $npc->yaw,
+					(float) ($npc->headYaw ?? $npc->yaw),
+					0,
+					0.0,
+					0.0,
+					0.0
+				);
+				$session->trackEntity($npc->getId(), (float) $npc->x, (float) $npc->y, (float) $npc->z, (float) $npc->yaw, (float) $npc->pitch, true, $uuidBin);
+				$session->ensureHiddenNametagTeam();
+				self::sendTeamAddEntries($session, [$profileName], "axiom_npc_hid");
+				self::sendEntityMetadata($session, $viewer, $npc->getId(), [], true);
+				$npc->sendData([$viewer]);
+				$npc->getInventory()->sendHeldItem($viewer);
+				$npc->getArmorInventory()->sendContents($viewer);
+			}
+		}
+	}
+
+	private static function findHumanNpcByUuid(string $uuidBin) : ?Human{
+		foreach(Server::getInstance()->getLevels() as $level){
+			foreach($level->getEntities() as $entity){
+				if($entity instanceof Human && !($entity instanceof Player) && !$entity->isClosed()){
+					if($entity->getRawUniqueId() === $uuidBin){
+						return $entity;
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	private static function isActiveHumanNpcUuid(string $uuidBin) : bool{
+		return self::findHumanNpcByUuid($uuidBin) !== null;
+	}
+
+	private static function syncNpcHolograms(JavaSession $session, int $parentEid, float $x, float $baseY, float $z, string $rawText) : void{
+		self::destroyNpcHolograms($session, $parentEid);
+		$clean = TextFormat::clean($rawText, false);
+		$rawLines = explode("\n", str_replace("\r\n", "\n", $clean));
+		$lines = [];
+		foreach($rawLines as $ln){
+			$ln = trim($ln);
+			if($ln !== ""){
+				$lines[] = $ln;
+			}
+		}
+		if($lines === []){
+			return;
+		}
+		// Render bottom-most line at $baseY and step upwards by 0.27 blocks per additional line.
+		$ordered = array_reverse($lines);
+		$holoEids = [];
+		foreach($ordered as $idx => $lineText){
+			$holoEid = $session->nextSyntheticEid();
+			$holoEids[] = $holoEid;
+			$ly = $baseY + ($idx * 0.27);
+			self::emitSpawnEntityPacket(
+				$session,
+				$holoEid,
+				JavaSession::entityUuidBinary($holoEid),
+				5, // minecraft:armor_stand across 1.21.4 - 26.3
+				$x,
+				$ly,
+				$z,
+				0.0,
+				0.0,
+				0.0,
+				0,
+				0.0,
+				0.0,
+				0.0
+			);
+			$meta = new JavaBinaryStream();
+			$meta->writeVarInt($holoEid);
+			$meta->writeByte(0);
+			$meta->writeVarInt(0);
+			$meta->writeByte(0x20); // Invisible
+			$meta->writeByte(2);
+			$meta->writeVarInt(6);
+			$meta->writeBool(true);
+			$meta->writeTextComponentNbt($lineText);
+			$meta->writeByte(3);
+			$meta->writeVarInt(8);
+			$meta->writeBool(true); // CustomNameVisible
+			$meta->writeByte(5);
+			$meta->writeVarInt(8);
+			$meta->writeBool(true); // NoGravity
+			$meta->writeByte(15);
+			$meta->writeVarInt(0);
+			$meta->writeByte(0x10); // Marker (no hitbox)
+			$meta->writeByte(0xff);
+			$session->sendPlayPacket("set_entity_data", $meta->getBuffer());
+		}
+		$session->setNpcHologramEids($parentEid, $holoEids);
+	}
+
+	private static function moveNpcHolograms(JavaSession $session, int $parentEid, float $x, float $y, float $z) : void{
+		$holoEids = $session->getNpcHologramEids($parentEid);
+		if($holoEids === []){
+			return;
+		}
+		$tracked = $session->getTrackedEntity($parentEid);
+		$baseOffset = ($tracked !== null && $tracked["isPlayer"]) ? 1.80 : 1.55;
+		foreach($holoEids as $idx => $holoEid){
+			$tp = new JavaBinaryStream();
+			$tp->writeVarInt($holoEid);
+			$tp->writeDouble($x);
+			$tp->writeDouble($y + $baseOffset + ($idx * 0.27));
+			$tp->writeDouble($z);
+			$tp->writeDouble(0.0);
+			$tp->writeDouble(0.0);
+			$tp->writeDouble(0.0);
+			$tp->writeFloat(0.0);
+			$tp->writeFloat(0.0);
+			$tp->writeInt(0);
+			$tp->writeBool(true);
+			$session->sendPlayPacket("teleport_entity", $tp->getBuffer());
+		}
+	}
+
+	private static function destroyNpcHolograms(JavaSession $session, int $parentEid) : void{
+		$eids = $session->popNpcHologramEids($parentEid);
+		if($eids === []){
+			return;
+		}
+		$destroy = new JavaBinaryStream();
+		$destroy->writeVarInt(count($eids));
+		foreach($eids as $hid){
+			$destroy->writeVarInt($hid);
+		}
+		$session->sendPlayPacket("remove_entities", $destroy->getBuffer());
 	}
 
 	private static function sendAbilities(JavaSession $session, Player $player, AdventureSettingsPacket $packet) : void{
@@ -1617,12 +1911,12 @@ final class OutboundTranslator{
 	/**
 	 * @param string[] $entries
 	 */
-	private static function sendTeamAddEntries(JavaSession $session, array $entries) : void{
+	private static function sendTeamAddEntries(JavaSession $session, array $entries, string $teamName = "axiom_nocollide") : void{
 		if(count($entries) === 0){
 			return;
 		}
 		$out = new JavaBinaryStream();
-		$out->writeString("axiom_nocollide");
+		$out->writeString($teamName);
 		$out->writeByte(3);
 		$out->writeVarInt(count($entries));
 		foreach($entries as $entry){

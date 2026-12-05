@@ -137,9 +137,14 @@ final class TelemetryManager{
 			$bedrockPort = $server->getPort();
 		}
 
-		$javaPort = (int) $server->getAdvancedProperty("server-list.java-port", 0);
-		if($javaPort <= 0){
-			$javaPort = (int) $server->getProperty("java-port", $server->getPort() + 1);
+		$ipMode = strtolower(trim((string) $server->getAdvancedProperty("server-list.ip-mode", "single")));
+		if($ipMode === "both" || $ipMode === "dual" || $ipMode === "split"){
+			$javaPort = (int) $server->getAdvancedProperty("server-list.java-port", 0);
+			if($javaPort <= 0){
+				$javaPort = (int) $server->getProperty("java-port", $server->getPort() + 1);
+			}
+		}else{
+			$javaPort = 0;
 		}
 
 		$icon = "";

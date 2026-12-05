@@ -22,6 +22,7 @@ use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
 use pocketmine\Server;
 use function in_array;
 use function max;
+use function min;
 
 class BrewingStand extends Spawnable implements InventoryHolder, Container, Nameable{
 	use NameableTrait {
@@ -67,7 +68,7 @@ class BrewingStand extends Spawnable implements InventoryHolder, Container, Name
 	protected function readSaveData(CompoundTag $nbt) : void{
 		$this->burnTime = max(0, $nbt->getShort(self::TAG_BURN_TIME, 0, true));
 
-		$this->brewTime = $nbt->getShort(self::TAG_BREW_TIME, 0, true);
+		$this->brewTime = max(1, min(self::MAX_BREW_TIME, $nbt->getShort(self::TAG_BREW_TIME, self::MAX_BREW_TIME, true)));
 		if($this->burnTime === 0){
 			$this->brewTime = self::MAX_BREW_TIME;
 		}
@@ -92,7 +93,8 @@ class BrewingStand extends Spawnable implements InventoryHolder, Container, Name
 	}
 
 	protected function writeSaveData(CompoundTag $nbt) : void{
-        $nbt->setShort(self::TAG_BREW_TIME, self::MAX_BREW_TIME);
+		$nbt->setShort(self::TAG_BREW_TIME, $this->brewTime);
+		$nbt->setShort(self::TAG_BURN_TIME, $this->burnTime);
 		$this->saveName($nbt);
 		$this->saveItems($nbt);
 	}

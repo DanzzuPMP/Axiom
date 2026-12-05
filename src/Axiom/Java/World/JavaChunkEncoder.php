@@ -130,15 +130,19 @@ final class JavaChunkEncoder{
 			$bitIndex = $sy + 1;
 			$rawSky = (string) $sec["skyLight"];
 			$rawBlock = (string) $sec["blockLight"];
+			static $zeroLight = null;
+			if($zeroLight === null){
+				$zeroLight = str_repeat("\x00", 2048);
+			}
 
-			if(strlen($rawSky) === 2048){
+			if(strlen($rawSky) === 2048 && $rawSky !== $zeroLight){
 				$skyLightMask |= (1 << $bitIndex);
 				$skyLightArrays[] = self::reorderNibbleXzyToYzx($rawSky);
 			}else{
 				$emptySkyLightMask |= (1 << $bitIndex);
 			}
 
-			if(strlen($rawBlock) === 2048 && $rawBlock !== str_repeat("\x00", 2048)){
+			if(strlen($rawBlock) === 2048 && $rawBlock !== $zeroLight){
 				$blockLightMask |= (1 << $bitIndex);
 				$blockLightArrays[] = self::reorderNibbleXzyToYzx($rawBlock);
 			}else{

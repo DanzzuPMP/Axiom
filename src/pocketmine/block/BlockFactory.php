@@ -235,7 +235,7 @@ class BlockFactory{
 		self::registerBlock(new WoodenDoor(Block::DARK_OAK_DOOR_BLOCK, 0, "Dark Oak Door", Item::DARK_OAK_DOOR));
 		self::registerBlock(new GrassPath());
 		self::registerBlock(new ItemFrame());
-		
+		self::registerBlock(new ChorusFlower());
 		self::registerBlock(new Purpur());
 
 		self::registerBlock(new PurpurStairs());
@@ -244,6 +244,8 @@ class BlockFactory{
 		self::registerBlock(new EndStoneBricks());
 		
 		self::registerBlock(new EndRod());
+		self::registerBlock(new EndGateway());
+		self::registerBlock(new ChorusPlant());
 		
 
 		self::registerBlock(new Magma());

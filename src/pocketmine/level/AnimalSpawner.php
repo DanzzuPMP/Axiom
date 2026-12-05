@@ -19,6 +19,10 @@ use pocketmine\entity\Creature;
 use pocketmine\entity\CreatureType;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Living;
+use pocketmine\entity\hostile\Blaze;
+use pocketmine\entity\hostile\Enderman;
+use pocketmine\entity\hostile\MagmaCube;
+use pocketmine\entity\hostile\Skeleton;
 use pocketmine\entity\Mob;
 use pocketmine\entity\Monster;
 use pocketmine\entity\SpawnPlacementTypes;
@@ -32,6 +36,8 @@ use pocketmine\utils\WeightedRandomItem;
 use function array_filter;
 use function count;
 use function is_a;
+use function max;
+use function min;
 
 class AnimalSpawner{
 	public const MAX_MOBS = 5000;
@@ -48,16 +54,24 @@ class AnimalSpawner{
 	public function findChunksForSpawning(Level $level, bool $spawnHostileMobs, bool $spawnPeacefulMobs, array $eligibleChunks) : void{
 		if($spawnHostileMobs or $spawnPeacefulMobs){
 			$spawn = $level->getSpawnLocation();
+			$playerCount = max(1, count($level->getPlayers()));
+			$server = $level->getServer();
+			$dim = $level->getDimensionId();
+			$passiveCap = $playerCount * ($server->mobMaxPassivePerPlayer ?? 12);
+			$hostileCap = $playerCount * ($server->mobMaxHostilePerPlayer ?? 16);
 
 			foreach(self::$creatureTypes as $creatureType){
-				if((!$creatureType->isPeacefulCreature() or $spawnPeacefulMobs) and ($creatureType->isPeacefulCreature() or $spawnHostileMobs) and ($creatureType->getCreatureClass() !== Animal::class or $level->isDayTime())){
+				$isPeaceful = $creatureType->isPeacefulCreature();
+				if((!$isPeaceful or $spawnPeacefulMobs) and ($isPeaceful or $spawnHostileMobs) and ($creatureType->getCreatureClass() !== Animal::class or $dim !== 0 or $level->isDayTime())){
 					$a = $creatureType->getCreatureClass();
 					$j4 = count(array_filter($level->getEntities(), function(Entity $entity) use ($a){
 						return is_a($entity, $a);
 					}));
-					$k4 = $creatureType->getMaxSpawn() * count($eligibleChunks) / self::MAX_MOBS;
+					$dimCap = ($a === Monster::class) ? $hostileCap : $passiveCap;
+					$k4 = (int) ($creatureType->getMaxSpawn() * count($eligibleChunks) / self::MAX_MOBS);
+					$effectiveCap = max(1, min($dimCap, max(4, $k4)));
 
-					if($j4 <= $k4){
+					if($j4 < $effectiveCap){
 						foreach($eligibleChunks as $chunkHash){
 							Level::getXZ($chunkHash, $cx, $cz);
 							if(count($level->getChunkEntities($cx, $cz)) === 0){
@@ -83,14 +97,22 @@ class AnimalSpawner{
 
 											if($pos1->distanceSquared($spawn) >= 576){
 												if($entry === null){
-													$entry = $level->getSpawnListEntryForTypeAt($creatureType, $pos1);
+													if($dim === 1 && $a === Monster::class){
+														$netherMobs = [Blaze::class, MagmaCube::class, Skeleton::class];
+														$picked = $netherMobs[$level->random->nextBoundedInt(count($netherMobs))];
+														$entry = new SpawnListEntry($picked, 10, 1, 2);
+													}elseif($dim === 2 && $a === Monster::class){
+														$entry = new SpawnListEntry(Enderman::class, 10, 1, 3);
+													}else{
+														$entry = $level->getSpawnListEntryForTypeAt($creatureType, $pos1);
+													}
 
 													if($entry === null){
 														break;
 													}
 												}
 
-												if($level->canCreatureTypeSpawnHere($creatureType, $entry, $pos1) and self::canCreatureTypeSpawnAtLocation($entry->entityClass::SPAWN_PLACEMENT_TYPE, $level, $pos1)){
+												if(($dim !== 0 || $level->canCreatureTypeSpawnHere($creatureType, $entry, $pos1)) and self::canCreatureTypeSpawnAtLocation($entry->entityClass::SPAWN_PLACEMENT_TYPE, $level, $pos1)){
 													$entity = null;
 													try{
 														$class = $entry->entityClass;
@@ -100,7 +122,7 @@ class AnimalSpawner{
 													}
 
 													if($entity instanceof Mob){
-														$entity->setImmobile(false);
+														$entity->setImmobile(!$server->mobAiEnabled);
 													}
 
 													$entity->setRotation($level->random->nextFloat() * 360, 0);

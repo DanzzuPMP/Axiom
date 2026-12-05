@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\block;
 
 use pocketmine\item\TieredTool;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 
 class PurpurStairs extends Stair{
 
@@ -37,6 +38,13 @@ class PurpurStairs extends Stair{
 
 	public function getBlastResistance() : float{
 		return 30;
+	}
+
+	public function getBlockProtocol(int $protocol) : ?Block{
+		if($protocol < ProtocolInfo::PROTOCOL_90){
+			return BlockFactory::get(Block::QUARTZ_STAIRS, $this->meta & 0x07);
+		}
+		return parent::getBlockProtocol($protocol);
 	}
 }
 

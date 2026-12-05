@@ -81,7 +81,7 @@ class Portal extends Transparent{
 				}
 			}
 			for($z = $block->z - 1; $this->getLevelNonNull()->getBlock($this->temporalVector->setComponents($block->x, $block->y, $z))->getId() === BlockIds::PORTAL; $z--){
-				for($y = $block->y; $this->getLeveNonNulll()->getBlock($this->temporalVector->setComponents($block->x, $y, $z))->getId() == BlockIds::PORTAL; $y++){
+				for($y = $block->y; $this->getLevelNonNull()->getBlock($this->temporalVector->setComponents($block->x, $y, $z))->getId() === BlockIds::PORTAL; $y++){
 					$this->getLevelNonNull()->setBlock($this->temporalVector->setComponents($block->x, $y, $z), new Air());
 				}
 				for($y = $block->y - 1; $this->getLevelNonNull()->getBlock($this->temporalVector->setComponents($block->x, $y, $z))->getId() === BlockIds::PORTAL; $y--){

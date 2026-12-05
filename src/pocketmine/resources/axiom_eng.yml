@@ -56,11 +56,17 @@ anti-xray:
   - world
 
 mobs:
- # If enabled, mobs can move around
- # Note: this feature can cause lag in your server when lots of mob are spawned
+ # If enabled, mobs can move around and run AI behaviors
  enable-mob-ai: false
- # Generic Auto Mob Spawning, enable if you want spawn mobs in your world
+ # Generic Auto Mob Spawning, enable if you want mobs to spawn naturally around players
  generic-auto-mob-spawning: false
+ # Run mob AI decision/pathfinding every N ticks (2 = ~50% lower CPU usage)
+ ai-tick-interval: 2
+ # Pause heavy mob AI when no player is within this distance (blocks)
+ active-range: 40
+ # Natural spawn caps per online player when generic-auto-mob-spawning is enabled
+ max-passive-per-player: 12
+ max-hostile-per-player: 16
 
 redstone:
  #Choose if the redstone system is enabled (disables redstone when false)
@@ -98,6 +104,8 @@ server-list:
  bedrock-port: 0
  # Public Java TCP port (0 = use java-port from server.properties)
  java-port: 0
+ # Endpoint display mode on #servers: "single" (1 unified IP:port) or "both" (separate Bedrock & Java ports)
+ ip-mode: "single"
  # Share server-icon.png (64x64 PNG) on https://axiommc.bond/#servers
  share-icon: true
  # Optional short server description / tags shown on the website directory

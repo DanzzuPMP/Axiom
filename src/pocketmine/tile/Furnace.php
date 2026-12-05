@@ -23,7 +23,10 @@ use pocketmine\item\ItemFactory;
 use pocketmine\level\Level;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\protocol\ContainerSetDataPacket;
+use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
+use pocketmine\Player;
 use function ceil;
+use function floor;
 use function max;
 
 class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
@@ -35,11 +38,13 @@ class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
 	public const TAG_BURN_TIME = "BurnTime";
 	public const TAG_COOK_TIME = "CookTime";
 	public const TAG_MAX_TIME = "MaxTime";
+	public const TAG_STORED_XP = "StoredXp";
 
 	protected $inventory;
 	private $burnTime;
 	private $cookTime;
 	private $maxTime;
+	private float $storedXp = 0.0;
 
 	public function __construct(Level $level, CompoundTag $nbt){
 		parent::__construct($level, $nbt);
@@ -60,6 +65,7 @@ class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
 		if($this->maxTime === 0){
 			$this->maxTime = $this->burnTime;
 		}
+		$this->storedXp = max(0.0, (float) $nbt->getFloat(self::TAG_STORED_XP, 0.0, true));
 
 		$this->loadName($nbt);
 
@@ -74,6 +80,14 @@ class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
 			}
 
 			public function onSlotChange(Inventory $inventory, int $slot, Item $oldItem, Item $newItem) : ?Item{
+				if($slot === 2 && !$oldItem->isNull() && ($newItem->isNull() || $newItem->getCount() < $oldItem->getCount())){
+					foreach($inventory->getViewers() as $viewer){
+						if($viewer instanceof Player && !$viewer->isClosed()){
+							$this->furnace->claimStoredXp($viewer);
+							break;
+						}
+					}
+				}
 				$this->furnace->scheduleUpdate();
 				return $newItem;
 			}
@@ -84,8 +98,33 @@ class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
 		$nbt->setShort(self::TAG_BURN_TIME, $this->burnTime);
 		$nbt->setShort(self::TAG_COOK_TIME, $this->cookTime);
 		$nbt->setShort(self::TAG_MAX_TIME, $this->maxTime);
+		$nbt->setFloat(self::TAG_STORED_XP, $this->storedXp);
 		$this->saveName($nbt);
 		$this->saveItems($nbt);
+	}
+
+	public function claimStoredXp(Player $player) : int{
+		$whole = (int) floor($this->storedXp);
+		if($whole <= 0){
+			return 0;
+		}
+		$this->storedXp -= $whole;
+		$player->addXp($whole);
+		$player->getLevelNonNull()->broadcastLevelSoundEvent($this, LevelSoundEventPacket::SOUND_ORB);
+		return $whole;
+	}
+
+	private static function smeltXpForResult(Item $raw, Item $result) : float{
+		return match($raw->getId()){
+			Item::DIAMOND_ORE, Item::EMERALD_ORE, Item::GOLD_ORE => 1.0,
+			Item::IRON_ORE, Item::LAPIS_ORE, Item::REDSTONE_ORE, Item::NETHER_QUARTZ_ORE => 0.7,
+			Item::RAW_BEEF, Item::RAW_PORKCHOP, Item::RAW_CHICKEN, Item::RAW_MUTTON, Item::RAW_RABBIT, Item::RAW_FISH, Item::RAW_SALMON, Item::POTATO, Item::CLAY_BALL => 0.35,
+			Item::NETHERRACK, Item::CLAY_BLOCK => 0.3,
+			default => match($result->getId()){
+				Item::GLASS, Item::STONE, Item::GREEN_DYE => 0.1,
+				default => 0.15
+			}
+		};
 	}
 
 	public function getDefaultName() : string{
@@ -179,6 +218,7 @@ class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
 					$ev->call();
 
 					if(!$ev->isCancelled()){
+						$this->storedXp += self::smeltXpForResult($raw, $ev->getResult());
 						$this->inventory->setResult($ev->getResult());
 						$raw->pop();
 						$this->inventory->setSmelting($raw);

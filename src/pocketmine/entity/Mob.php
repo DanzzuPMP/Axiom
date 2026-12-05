@@ -49,6 +49,7 @@ abstract class Mob extends Living{
 	protected $lookHelper;
 
 	public $yawOffset = 0.0;
+	private bool $cachedPlayerNearby = true;
 
 	public function getHomePosition() : Vector3{
 		return $this->homePosition;
@@ -123,7 +124,19 @@ abstract class Mob extends Living{
 				$this->jumpTicks--;
 			}
 
-			$hasUpdate = $this->onBehaviorUpdate();
+			$activeRange = $this->server->mobActiveRange ?? 40.0;
+			if(($this->ticksLived % 10) === 0 && $this->level !== null){
+				$this->cachedPlayerNearby = $this->level->getNearestEntity($this, $activeRange, Player::class, false) !== null;
+			}
+
+			if($this->cachedPlayerNearby){
+				$interval = $this->server->mobAiTickInterval ?? 2;
+				if($interval <= 1 || (($currentTick + $this->id) % $interval) === 0){
+					$hasUpdate = $this->onBehaviorUpdate();
+				}
+			}elseif(($this->ticksLived % 20) === 0){
+				$this->tryToDespawn();
+			}
 		}
 
 		return parent::onUpdate($currentTick) or $hasUpdate;

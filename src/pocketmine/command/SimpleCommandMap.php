@@ -9,6 +9,8 @@ declare(strict_types=1);
 
 namespace pocketmine\command;
 
+use pocketmine\command\defaults\AxiomCommand;
+use pocketmine\command\defaults\AxiomUpdateCommand;
 use pocketmine\command\defaults\BanCommand;
 use pocketmine\command\defaults\BanIpCommand;
 use pocketmine\command\defaults\BanListCommand;
@@ -124,7 +126,9 @@ class SimpleCommandMap implements CommandMap{
 			new WeatherCommand("weather"),
 			new WhitelistCommand("whitelist"),
 			new NetworkDebugCommand("netdebug"),
-			new ShieldCommand("anti")
+			new ShieldCommand("anti"),
+			new AxiomCommand("axiom"),
+			new AxiomUpdateCommand("axiomupdate")
 		]);
 	}
 

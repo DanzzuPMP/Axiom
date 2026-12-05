@@ -101,6 +101,15 @@ final class JavaSession{
 	/** @var array<int, list<int>> */
 	private array $vehiclePassengers = [];
 
+	/** @var array<int, list<int>> */
+	private array $npcHologramEids = [];
+
+	private int $nextSyntheticEid = 2000000000;
+	private bool $hiddenTeamSent = false;
+
+	/** @var list<string> */
+	private array $pendingChunkBatch = [];
+
 	private ?Player $player = null;
 
 	public function __construct(int $sessionId, string $ip, int $port, JavaInterface $interface){
@@ -338,14 +347,105 @@ final class JavaSession{
 		return $this->vehiclePassengers[$vehicleEid] ?? [];
 	}
 
+	public function nextSyntheticEid() : int{
+		return $this->nextSyntheticEid--;
+	}
+
+	/**
+	 * @param list<int> $holoEids
+	 */
+	public function setNpcHologramEids(int $parentEid, array $holoEids) : void{
+		if($holoEids === []){
+			unset($this->npcHologramEids[$parentEid]);
+		}else{
+			$this->npcHologramEids[$parentEid] = $holoEids;
+		}
+	}
+
+	/**
+	 * @return list<int>
+	 */
+	public function getNpcHologramEids(int $parentEid) : array{
+		return $this->npcHologramEids[$parentEid] ?? [];
+	}
+
+	/**
+	 * @return list<int>
+	 */
+	public function popNpcHologramEids(int $parentEid) : array{
+		$eids = $this->npcHologramEids[$parentEid] ?? [];
+		unset($this->npcHologramEids[$parentEid]);
+		return $eids;
+	}
+
+	public function ensureHiddenNametagTeam() : void{
+		if($this->hiddenTeamSent || $this->closed || !$this->playStarted){
+			return;
+		}
+		$this->hiddenTeamSent = true;
+		$team = new JavaBinaryStream();
+		$team->writeString("axiom_npc_hid");
+		$team->writeByte(0);
+		if($this->protocolVersion >= JavaProtocol::PROTOCOL_26_2){
+			$team->writeTextComponentNbt("");
+			$team->writeTextComponentNbt("");
+			$team->writeTextComponentNbt("");
+			$team->writeVarInt(1); // nametagVisibility: never
+			$team->writeVarInt(1); // collisionRule: never
+			$team->writeBool(false);
+			$team->writeByte(0x00);
+		}elseif($this->protocolVersion >= JavaProtocol::PROTOCOL_26_1){
+			$team->writeTextComponentNbt("");
+			$team->writeByte(0x00);
+			$team->writeVarInt(1);
+			$team->writeVarInt(1);
+			$team->writeVarInt(21);
+			$team->writeTextComponentNbt("");
+			$team->writeTextComponentNbt("");
+		}else{
+			$team->writeTextComponentNbt("");
+			$team->writeByte(0x00);
+			$team->writeString("never");
+			$team->writeString("never");
+			$team->writeVarInt(21);
+			$team->writeTextComponentNbt("");
+			$team->writeTextComponentNbt("");
+		}
+		$team->writeVarInt(0);
+		$this->sendPlayPacket("set_player_team", $team->getBuffer());
+	}
+
 	public function sendEncodedChunk(string $mapChunkPayload) : void{
 		if($this->closed || !$this->playStarted){
 			return;
 		}
+		$this->pendingChunkBatch[] = $mapChunkPayload;
+		if(count($this->pendingChunkBatch) >= 12){
+			$this->flushChunkBatch();
+		}
+	}
+
+	public function sendImmediateChunk(string $mapChunkPayload) : void{
+		if($this->closed || !$this->playStarted){
+			return;
+		}
+		$this->pendingChunkBatch[] = $mapChunkPayload;
+		$this->flushChunkBatch();
+	}
+
+	public function flushChunkBatch() : void{
+		$count = count($this->pendingChunkBatch);
+		if($count === 0 || $this->closed || !$this->playStarted){
+			$this->pendingChunkBatch = [];
+			return;
+		}
 		$this->sendPlayPacket("chunk_batch_start", "");
-		$this->sendPlayPacket("level_chunk_with_light", $mapChunkPayload);
+		foreach($this->pendingChunkBatch as $payload){
+			$this->sendPlayPacket("level_chunk_with_light", $payload);
+		}
+		$this->pendingChunkBatch = [];
 		$fin = new JavaBinaryStream();
-		$fin->writeVarInt(1);
+		$fin->writeVarInt($count);
 		$this->sendPlayPacket("chunk_batch_finished", $fin->getBuffer());
 	}
 
@@ -380,6 +480,9 @@ final class JavaSession{
 			}
 		}
 		if($this->state === Protocol1214::STATE_CONFIGURATION || $this->state === Protocol1214::STATE_PLAY){
+			if($this->state === Protocol1214::STATE_PLAY){
+				$this->flushChunkBatch();
+			}
 			if(($now - $this->lastKeepAliveAck) > 30.0){
 				$this->disconnect("Timed out");
 				return;
@@ -840,6 +943,14 @@ final class JavaSession{
 		$health->writeVarInt((int) $player->getFood());
 		$health->writeFloat((float) $player->getSaturation());
 		$this->sendPlayPacket("set_health", $health->getBuffer());
+
+		$selfMeta = new JavaBinaryStream();
+		$selfMeta->writeVarInt($player->getId());
+		$selfMeta->writeByte(JavaProtocol::playerSkinPartsMetaIndex($this->protocolVersion));
+		$selfMeta->writeVarInt(0);
+		$selfMeta->writeByte(0x7f);
+		$selfMeta->writeByte(0xff);
+		$this->sendPlayPacket("set_entity_data", $selfMeta->getBuffer());
 
 		// Flush packets emitted during completeLoginSequence() in strict Play order.
 		foreach($this->prePlayQueue as [$queuedId, $queuedPayload]){

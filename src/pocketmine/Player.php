@@ -102,6 +102,8 @@ use pocketmine\level\ChunkLoader;
 use pocketmine\level\format\Chunk;
 use pocketmine\level\Level;
 use pocketmine\level\Location;
+use pocketmine\level\particle\DustParticle;
+use pocketmine\level\particle\PortalParticle;
 use pocketmine\level\Position;
 use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Vector3;
@@ -253,6 +255,7 @@ use function implode;
 use function in_array;
 use function is_bool;
 use function is_countable;
+use function stripos;
 use function is_int;
 use function is_object;
 use function is_string;
@@ -419,6 +422,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	protected $chunksPerTick;
 
 	protected $hiddenPlayers = [];
+	protected int $lastSlapperClickTick = -10;
+	protected int $endGatewayCooldownTick = 0;
 
     protected $moveRateLimit = 10 * self::MOVES_PER_TICK;
 	protected $lastMovementProcess = null;
@@ -788,7 +793,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$this->loaderId = Level::generateChunkLoaderId($this);
 		$this->chunksPerTick = (int) $this->server->getProperty("chunk-sending.per-tick", 4);
 		$this->spawnThreshold = (int) (($this->server->getProperty("chunk-sending.spawn-radius", 4) ** 2) * M_PI);
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->javaClient){
+			$this->chunksPerTick = max($this->chunksPerTick, 10);
+			$this->spawnThreshold = min($this->spawnThreshold, 16);
+		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
 			$this->spawnThreshold = min($this->spawnThreshold, 16);
 		}
 		$this->gamemode = $this->server->getGamemode();
@@ -1014,23 +1022,25 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 			$this->usedChunks = [];
 			$this->loadQueue = [];
+			$this->javaPendingChunks = [];
 			$this->level->sendTime($this);
 			$this->level->sendDifficulty($this);
 
 			if($targetLevel->getDimensionId() !== $oldLevel->getDimensionId()){
-				$pk = new ChangeDimensionPacket();
-				$pk->dimension = $this->getClientFriendlyDimension($targetLevel->getDimensionId());
-				$pk->position = $this->asVector3();
-				$this->dataPacket($pk);
+				if(!$this->javaClient){
+					$pk = new ChangeDimensionPacket();
+					$pk->dimension = $this->getClientFriendlyDimension($targetLevel->getDimensionId());
+					$pk->position = $this->asVector3();
+					$this->dataPacket($pk);
 
-				
-				$pk1 = new PlayerActionPacket();
-				$pk1->entityRuntimeId = $this->getId();
-				$pk1->action = PlayerActionPacket::ACTION_DIMENSION_CHANGE_ACK;
-				[$pk1->x, $pk1->y, $pk1->z] = [(int) $this->x, (int) $this->y, (int) $this->z];
-				[$pk1->rx, $pk1->ry, $pk1->rz] = [(int) $this->x, (int) $this->y, (int) $this->z];
-				$pk1->face = 0;
-				$this->dataPacket($pk1);
+					$pk1 = new PlayerActionPacket();
+					$pk1->entityRuntimeId = $this->getId();
+					$pk1->action = PlayerActionPacket::ACTION_DIMENSION_CHANGE_ACK;
+					[$pk1->x, $pk1->y, $pk1->z] = [(int) $this->x, (int) $this->y, (int) $this->z];
+					[$pk1->rx, $pk1->ry, $pk1->rz] = [(int) $this->x, (int) $this->y, (int) $this->z];
+					$pk1->face = 0;
+					$this->dataPacket($pk1);
+				}
 			}
 
 			$targetLevel->getWeather()->sendWeather($this);
@@ -1132,6 +1142,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
         Timings::$playerChunkSendTimer->startTiming();
 
         $limit = !$this->spawned ? max($this->chunksPerTick, 12) : $this->chunksPerTick;
+        if($this->javaClient){
+            $limit = max($limit, 10);
+        }
         $count = 0;
         foreach ($this->loadQueue as $index => $distance) {
             if ($count >= $limit) {
@@ -1362,7 +1375,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
         }
 
         $this->loadQueue = $newOrder;
-        if($this->getProtocol() >= ProtocolInfo::PROTOCOL_310){
+        if($this->javaClient || $this->getProtocol() >= ProtocolInfo::PROTOCOL_310){
             if(!empty($this->loadQueue) or !empty($unloadChunks)){
                 $pk = new NetworkChunkPublisherUpdatePacket();
                 $pk->x = $this->getFloorX();
@@ -1937,7 +1950,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				$this->toggleGlide(false);
 			}
 
-			if($this->nextChunkOrderRun > 20){
+			if($this->javaClient && ((((int) floor($from->x)) >> 4) !== (((int) floor($to->x)) >> 4) || (((int) floor($from->z)) >> 4) !== (((int) floor($to->z)) >> 4))){
+				$this->nextChunkOrderRun = 0;
+			}elseif($this->nextChunkOrderRun > 20){
 				$this->nextChunkOrderRun = 20;
 			}
 		}
@@ -2059,41 +2074,38 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 					if($netherLevel instanceof Level){
 						if($this->getLevelNonNull() !== $netherLevel){
 							$this->fromPos = $this->getPosition();
-							$this->fromPos->x = ((int) $this->fromPos->x) + 0.5;
-							$this->fromPos->z = ((int) $this->fromPos->z) + 0.5;
-							$this->teleport($this->shouldResPos = $netherLevel->getSafeSpawn());
-						}elseif($this->fromPos instanceof Position){
-							if(!($this->getLevelNonNull()->isChunkLoaded((int) $this->fromPos->x, (int) $this->fromPos->z))){
-								$this->getLevelNonNull()->loadChunk((int) $this->fromPos->x, (int) $this->fromPos->z);
-							}
-							$add = [1, 0, -1, 0, 0, 1, 0, -1];
-							$tempos = null;
-							for($j = 2; $j < 5; $j++){
-								for($i = 0; $i < 4; $i++){
-									if($this->fromPos->getLevelNonNull()->getBlock($this->temporalVector->fromObjectAdd($this->fromPos, $add[$i] * $j, 0, $add[$i + 4] * $j))->getId() === Block::AIR){
-										if($this->fromPos->getLevelNonNull()->getBlock($this->temporalVector->fromObjectAdd($this->fromPos, $add[$i] * $j, 1, $add[$i + 4] * $j))->getId() === Block::AIR){
-											$tempos = Position::fromObject($this->fromPos->add($add[$i] * $j, 0, $add[$i + 4] * $j), $this->fromPos->getLevelNonNull());
-										    break;
-										}
-									}
-								}
-								if($tempos != null){
-									break;
-								}
-							}
-							if($tempos === null){
-								$tempos = Position::fromObject($this->fromPos->add(mt_rand(-2, 2), 0, mt_rand(-2, 2)), $this->fromPos->getLevelNonNull());
-							}
-							$this->teleport($this->shouldResPos = $tempos);
-							$add = null;
-							$tempos = null;
-							$this->fromPos = null;
+							$dest = \Axiom\World\PortalLinker::resolveNetherPortalDestination($this->fromPos, $netherLevel, true);
+							$this->teleport($this->shouldResPos = $dest);
 						}else{
-							$this->teleport($this->shouldResPos = $this->server->getDefaultLevel()->getSafeSpawn());
+							$overworld = $this->fromPos instanceof Position ? $this->fromPos->getLevelNonNull() : $this->server->getDefaultLevel();
+							$dest = \Axiom\World\PortalLinker::resolveNetherPortalDestination($this->getPosition(), $overworld, false);
+							$this->teleport($this->shouldResPos = $dest);
+							$this->fromPos = null;
 						}
 						$this->portalTime = 0;
 					}
 				}
+			}
+			if($this->server->enderEnabled && $this->isInsideOfEndPortal()){
+				$enderLevel = null;
+				if($this->server->isLevelLoaded($this->server->enderName) or $this->server->loadLevel($this->server->enderName)){
+					$enderLevel = $this->server->getLevelByName($this->server->enderName);
+				}
+				if($enderLevel instanceof Level){
+					if($this->getLevelNonNull() !== $enderLevel){
+						$this->teleport($this->shouldResPos = \Axiom\World\PortalLinker::resolveEndDestination($enderLevel, true));
+					}else{
+						$this->teleport($this->shouldResPos = \Axiom\World\PortalLinker::resolveEndDestination($this->server->getDefaultLevel(), false));
+					}
+					$this->portalTime = 0;
+				}
+			}
+			if($this->server->enderEnabled && $this->isInsideOfEndGateway() && $this->server->getTick() >= $this->endGatewayCooldownTick){
+				$this->endGatewayCooldownTick = $this->server->getTick() + 60;
+				$this->teleport($this->shouldResPos = \Axiom\World\PortalLinker::resolveEndGatewayDestination($this->getPosition(), $this->getLevelNonNull()));
+			}
+			if($this->server->enderEnabled && !$this->javaClient && $this->getProtocol() < ProtocolInfo::PROTOCOL_90 && ($this->server->getTick() % 10) === 0){
+				$this->emitLegacyEndGatewayParticles();
 			}
 			if($this->getInventory() !== null){
 				$this->inventory->getItemInHand()->onUpdate($this);
@@ -3105,9 +3117,68 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		return true;
     }
 
+    private function emitLegacyEndGatewayParticles() : void{
+		$level = $this->getLevelNonNull();
+		if($level->getDimensionId() !== 2 && strtolower($level->getFolderName()) !== "ender"){
+			return;
+		}
+		foreach([[72, 0], [1024, 0]] as [$gx, $gz]){
+			$dx = $this->x - ($gx + 0.5);
+			$dz = $this->z - ($gz + 0.5);
+			if(($dx * $dx + $dz * $dz) > (32.0 * 32.0)){
+				continue;
+			}
+			for($y = 55; $y <= 82; ++$y){
+				if($level->getBlockIdAt($gx, $y, $gz) === Block::END_GATEWAY){
+					$cx = $gx + 0.5;
+					$cy = $y + 0.5;
+					$cz = $gz + 0.5;
+					for($i = 0; $i < 6; ++$i){
+						$ox = (mt_rand(-38, 38) / 100.0);
+						$oy = (mt_rand(-38, 38) / 100.0);
+						$oz = (mt_rand(-38, 38) / 100.0);
+						$level->addParticle(new DustParticle(new Vector3($cx + $ox, $cy + $oy, $cz + $oz), 36, 10, 68), [$this]);
+						if(($i & 1) === 0){
+							$level->addParticle(new PortalParticle(new Vector3($cx + $ox, $cy + $oy, $cz + $oz)), [$this]);
+						}
+					}
+					break;
+				}
+			}
+		}
+	}
+
+    private function isSlapperEntity(Entity $target) : bool{
+		if($target instanceof self){
+			return false;
+		}
+		if(stripos(get_class($target), "slapper\\") === 0){
+			return true;
+		}
+		return $target instanceof Human && $target->namedtag->hasTag("Commands");
+	}
+
+	private function triggerSlapperClick(Entity $target, bool $clearClientHurtState = false) : bool{
+		if(!$this->canInteractEntity($target, 8)){
+			return true;
+		}
+		$this->lastSlapperClickTick = $this->server->getTick();
+		$ev = new EntityDamageByEntityEvent($this, $target, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 0.0, [], 0.0);
+		$target->attack($ev);
+		if($clearClientHurtState && !$target->isClosed() && $target->isAlive()){
+			$target->despawnFrom($this);
+			$target->spawnTo($this);
+		}
+		return true;
+	}
+
     public function attackEntity(Entity $target) : bool{
 		if(!$target->isAlive()){
 			return true;
+		}
+
+		if(!$this->javaClient && $this->getProtocol() < ProtocolInfo::PROTOCOL_90 && $this->isSlapperEntity($target)){
+			return $this->triggerSlapperClick($target, true);
 		}
 
 		if($target instanceof ItemEntity or $target instanceof Arrow){
@@ -4258,6 +4329,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				if(!$target->isAlive()){
 					return true;
 				}
+				if(!$this->javaClient && $this->isSlapperEntity($target)){
+					return $this->triggerSlapperClick($target, false);
+				}
 				$ev = new PlayerInteractEntityEvent($this, $target, $item = $this->inventory->getItemInHand(), $target->asVector3());
 				$ev->call();
 
@@ -4620,6 +4694,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		];
 		if(!isset($allowedActions[$packet->action])){
 			return false;
+		}
+
+		if($packet->action === AnimatePacket::ACTION_CRITICAL_HIT && !$this->javaClient && $this->getProtocol() < ProtocolInfo::PROTOCOL_90 && ($this->server->getTick() - $this->lastSlapperClickTick) <= 3){
+			return true;
 		}
 
 		$ev = new PlayerAnimationEvent($this, $packet->action);
@@ -5889,9 +5967,20 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	public function teleport(Vector3 $pos, float $yaw = null, float $pitch = null) : bool{
+		$oldDimension = $this->level !== null ? $this->level->getDimensionId() : 0;
+		$oldDistSq = $this->distanceSquared($pos);
 		if(parent::teleport($pos, $yaw, $pitch)){
 
 			$this->removeAllWindows();
+
+			$newLevel = $this->level;
+			if($this->javaClient && $newLevel !== null){
+				if($newLevel->getDimensionId() !== $oldDimension){
+					\Axiom\Java\JavaInterface::prepareJavaRespawn($this, Position::fromObject($pos, $newLevel));
+				}elseif($oldDistSq > 1024){
+					\Axiom\Java\JavaInterface::prepareJavaChunkFocus($this, Position::fromObject($pos, $newLevel));
+				}
+			}
 
 			$this->sendPosition($this, $this->yaw, $this->pitch, MovePlayerPacket::MODE_TELEPORT, null);
 			$this->sendPosition($this, $this->yaw, $this->pitch, MovePlayerPacket::MODE_TELEPORT, $this->getViewers());

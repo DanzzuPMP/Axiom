@@ -53,41 +53,45 @@ class ShieldCommand extends VanillaCommand{
 			$logText = $snap["attackLog"] ? TextFormat::GREEN . "ON" : TextFormat::RED . "OFF";
 			$modeText = strtoupper((string) ($snap["controlMode"] ?? "both"));
 
-			$sender->sendMessage(TextFormat::GOLD . "=== Axiom Anti-DDoS & Anti-McBot ===");
+			$sender->sendMessage(TextFormat::AQUA . "Axiom Shield Protection");
 			$sender->sendMessage(
-				TextFormat::GRAY . "Status: " . $stateText .
-				TextFormat::GRAY . " | DDoS: " . $ddosText .
-				TextFormat::GRAY . " | McBot: " . $mcbotText .
-				TextFormat::GRAY . " | Level: " . TextFormat::AQUA . strtoupper((string) $snap["level"]) .
-				TextFormat::GRAY . " | Mode: " . TextFormat::YELLOW . $modeText .
-				TextFormat::GRAY . " | Surge: " . $surgeText
+				" " . TextFormat::GRAY . "Status    " . TextFormat::DARK_GRAY . "> " . $stateText .
+				TextFormat::GRAY . " (Level: " . TextFormat::AQUA . strtoupper((string) $snap["level"]) .
+				TextFormat::GRAY . ", Mode: " . TextFormat::YELLOW . $modeText .
+				TextFormat::GRAY . ", Surge: " . $surgeText . TextFormat::GRAY . ")"
 			);
 			$sender->sendMessage(
-				TextFormat::GRAY . "Blocked IPs: " . TextFormat::WHITE . $snap["blockedCount"] .
-				TextFormat::GRAY . " | Trusted IPs: " . TextFormat::WHITE . $snap["trustedCount"] .
-				TextFormat::GRAY . " | Whitelist: " . TextFormat::WHITE . $snap["whitelistCount"] .
-				TextFormat::GRAY . " | AttackLog: " . $logText
+				" " . TextFormat::GRAY . "Modules   " . TextFormat::DARK_GRAY . "> " .
+				TextFormat::GRAY . "DDoS: " . $ddosText .
+				TextFormat::DARK_GRAY . " | " . TextFormat::GRAY . "McBot: " . $mcbotText .
+				TextFormat::DARK_GRAY . " | " . TextFormat::GRAY . "AttackLog: " . $logText
 			);
 			$sender->sendMessage(
-				TextFormat::GRAY . "Limits: " . TextFormat::WHITE .
-				"udpPPS=" . $p["udpPacketLimit"] .
-				", javaPPS=" . $p["javaPacketsPerSec"] .
-				", httpConns/IP=" . $p["httpConnPerIp"] .
-				", login30s/IP=" . $p["loginPerIpPer30s"] .
-				", surge5s=" . $p["globalSurgePer5s"] .
-				", ban=" . $snap["blockSeconds"] . "s"
+				" " . TextFormat::GRAY . "Network   " . TextFormat::DARK_GRAY . "> " .
+				TextFormat::GRAY . "Blocked: " . TextFormat::WHITE . $snap["blockedCount"] .
+				TextFormat::DARK_GRAY . " | " . TextFormat::GRAY . "Trusted: " . TextFormat::WHITE . $snap["trustedCount"] .
+				TextFormat::DARK_GRAY . " | " . TextFormat::GRAY . "Whitelist: " . TextFormat::WHITE . $snap["whitelistCount"]
 			);
 			$sender->sendMessage(
-				TextFormat::GRAY . "Mitigated: " . TextFormat::WHITE .
-				"UDP=" . $m["mitigated_udp"] .
-				" Java=" . $m["mitigated_java"] .
-				" HTTP=" . $m["mitigated_http"] .
-				" Query=" . $m["mitigated_query"] .
-				" McBot=" . $m["mitigated_mcbot"] .
-				" AutoBans=" . $m["auto_blocks"]
+				" " . TextFormat::GRAY . "Limits    " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE .
+				"UDP: " . $p["udpPacketLimit"] . "/s, " .
+				"Java: " . $p["javaPacketsPerSec"] . "/s, " .
+				"HTTP: " . $p["httpConnPerIp"] . "/IP, " .
+				"Login: " . $p["loginPerIpPer30s"] . "/30s, " .
+				"Surge: " . $p["globalSurgePer5s"] . "/5s, " .
+				"Ban: " . $snap["blockSeconds"] . "s"
+			);
+			$sender->sendMessage(
+				" " . TextFormat::GRAY . "Mitigated " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE .
+				"UDP: " . $m["mitigated_udp"] .
+				" | Java: " . $m["mitigated_java"] .
+				" | HTTP: " . $m["mitigated_http"] .
+				" | Query: " . $m["mitigated_query"] .
+				" | McBot: " . $m["mitigated_mcbot"] .
+				" | AutoBans: " . $m["auto_blocks"]
 			);
 			if($snap["logPath"] !== ""){
-				$sender->sendMessage(TextFormat::GRAY . "Attack log: " . TextFormat::WHITE . $snap["logPath"]);
+				$sender->sendMessage(" " . TextFormat::GRAY . "Log File  " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . $snap["logPath"]);
 			}
 			return true;
 		}
@@ -96,10 +100,10 @@ class ShieldCommand extends VanillaCommand{
 			$sender->getServer()->reloadAdvancedConfig();
 			$sender->sendMessage(
 				TextFormat::GREEN . "Reloaded Axiom Shield from axiom.yml (" .
-				"mode=" . strtoupper($shield->getControlMode()) .
-				", level=" . strtoupper($shield->getLevel()) .
-				", ddos=" . ($shield->isDdosEnabled() ? "ON" : "OFF") .
-				", mcbot=" . ($shield->isMcbotEnabled() ? "ON" : "OFF") . ")."
+				"Mode: " . strtoupper($shield->getControlMode()) .
+				", Level: " . strtoupper($shield->getLevel()) .
+				", DDoS: " . ($shield->isDdosEnabled() ? "ON" : "OFF") .
+				", McBot: " . ($shield->isMcbotEnabled() ? "ON" : "OFF") . ")."
 			);
 			return true;
 		}
@@ -111,7 +115,7 @@ class ShieldCommand extends VanillaCommand{
 
 		if($sub === "on" || $sub === "enable" || $sub === "1" || $sub === "true"){
 			$shield->setEnabled(true, true);
-			$sender->sendMessage(TextFormat::GREEN . "Axiom Anti-DDoS & Anti-McBot ENABLED (level=" . strtoupper($shield->getLevel()) . ").");
+			$sender->sendMessage(TextFormat::GREEN . "Axiom Anti-DDoS & Anti-McBot ENABLED (Level: " . strtoupper($shield->getLevel()) . ").");
 			return true;
 		}
 

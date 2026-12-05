@@ -307,6 +307,10 @@ class Server{
 	public $loadIncompatibleAPI = false;
 
 	public $mobAiEnabled = false;
+	public int $mobAiTickInterval = 2;
+	public float $mobActiveRange = 40.0;
+	public int $mobMaxPassivePerPlayer = 12;
+	public int $mobMaxHostilePerPlayer = 16;
 
 	public $redstoneEnabled = false;
 	public $allowFrequencyPulse = false;
@@ -1583,6 +1587,10 @@ class Server{
 		$this->folderpluginloader = $this->getAdvancedProperty("developer.folder-plugin-loader", false);
 
 		$this->mobAiEnabled = $this->getAdvancedProperty("mobs.enable-mob-ai", false);
+		$this->mobAiTickInterval = max(1, min(5, (int) $this->getAdvancedProperty("mobs.ai-tick-interval", 2)));
+		$this->mobActiveRange = max(16.0, min(96.0, (float) $this->getAdvancedProperty("mobs.active-range", 40.0)));
+		$this->mobMaxPassivePerPlayer = max(1, (int) $this->getAdvancedProperty("mobs.max-passive-per-player", 12));
+		$this->mobMaxHostilePerPlayer = max(1, (int) $this->getAdvancedProperty("mobs.max-hostile-per-player", 16));
 
 		$this->redstoneEnabled = $this->getAdvancedProperty("redstone.enable", false);
 		$this->allowFrequencyPulse = $this->getAdvancedProperty("redstone.allow-frequency-pulse", false);

@@ -441,4 +441,11 @@ final class JavaProtocol{
 	public static function entityPoseDataType(int $protocol) : int{
 		return $protocol >= self::PROTOCOL_26_1 ? 20 : 21;
 	}
+
+	/**
+	 * Displayed Skin Parts metadata index on Player/Avatar (17 in 1.21.4, 16 in 26.x).
+	 */
+	public static function playerSkinPartsMetaIndex(int $protocol) : int{
+		return $protocol >= self::PROTOCOL_26_1 ? 16 : 17;
+	}
 }

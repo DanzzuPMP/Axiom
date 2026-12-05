@@ -1596,6 +1596,24 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		return false;
 	}
 
+	public function isInsideOfEndPortal() : bool{
+		foreach($this->getBlocksAround() as $block){
+			if($block->getId() === Block::END_PORTAL){
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public function isInsideOfEndGateway() : bool{
+		foreach($this->getBlocksAround() as $block){
+			if($block->getId() === Block::END_GATEWAY){
+				return true;
+			}
+		}
+		return false;
+	}
+
 	public function isInsideOfFire() : bool{
 		foreach($this->getBlocksAround() as $block){
 			if($block instanceof Fire){

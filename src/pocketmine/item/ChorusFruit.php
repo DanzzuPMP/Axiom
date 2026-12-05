@@ -13,6 +13,7 @@ use pocketmine\block\Liquid;
 use pocketmine\entity\Living;
 use pocketmine\level\sound\EndermanTeleportSound;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use function assert;
 use function min;
 use function mt_rand;
@@ -76,6 +77,13 @@ class ChorusFruit extends Food{
 
 	public function getCooldownTicks() : int{
 		return 20;
+	}
+
+	public function getItemProtocol(int $protocol) : ?Item{
+		if($protocol < ProtocolInfo::PROTOCOL_90){
+			return ItemFactory::get(ItemIds::APPLE, 0, $this->getCount());
+		}
+		return parent::getItemProtocol($protocol);
 	}
 }
 

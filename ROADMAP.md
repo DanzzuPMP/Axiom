@@ -13,11 +13,11 @@ Dokumen ini menyimpan **15 fitur terencana** untuk pengembangan bertahap **Axiom
 
 | No | Fitur | Kategori | Target File Utama | Status |
 |---|---|---|---|---|
-| 01 | End Dimension Overhaul | World & Gameplay | `level/generator/ender/Ender.php`, `EnderStructurePopulator.php` | Pending |
-| 02 | Nether Portal & Dimension Link Cross-Edition | World & Gameplay | `PortalBlock`, `Player.php`, `OutboundTranslator.php` | Pending |
-| 03 | Java Chunk Packet Cache & `/axiomupdate` | Performance & Admin | `JavaChunkTask.php`, `JavaInterface.php`, `AxiomUpdateCommand.php` | Pending |
-| 04 | Basic Passive & Hostile Vanilla AI Ringan (Opt-in) | World & Gameplay | `entity/`, `MobAI` spawner/ticking manager, `axiom.yml` | Pending |
-| 05 | Survival Progression Parity (Brewing, Enchant, Anvil, Furnace XP) | Gameplay | `inventory/`, `block/BrewingStand.php`, `EnchantingTable.php`, `Anvil.php` | Pending |
+| 01 | End Dimension Overhaul | World & Gameplay | `level/generator/ender/Ender.php`, `EnderStructurePopulator.php` | Done (`AV1.2.7` local) |
+| 02 | Nether Portal & Dimension Link Cross-Edition | World & Gameplay | `PortalBlock`, `Player.php`, `PortalLinker.php` | Done (`AV1.2.7` local) |
+| 03 | Java Chunk Packet Cache & `/axiomupdate` | Performance & Admin | `JavaInterface.php`, `AxiomUpdateCommand.php`, `AxiomUpdateTask.php` | Done (`AV1.2.7` local) |
+| 04 | Basic Passive & Hostile Vanilla AI Ringan (Opt-in) | World & Gameplay | `entity/Mob.php`, `AnimalSpawner.php`, `axiom.yml` | Done (`AV1.2.7` local) |
+| 05 | Survival Progression Parity (Brewing, Enchant, Anvil, Furnace XP) | Gameplay | `Furnace.php`, `BrewingStand.php`, `EnchantInventory.php`, `AnvilInventory.php` | Done (`AV1.2.7` local) |
 | 06 | Adaptive Combat & Hit-Registration Profile (`axiom.yml`) | Gameplay & PvP | `Player.php`, `EntityDamageByEntityEvent`, `axiom.yml` | Pending |
 | 07 | Cross-Edition Sound & Particle Synchronization | Gameplay & Immersion | `LevelSoundEventPacket`, `OutboundTranslator.php`, `Player.php` | Pending |
 | 08 | Lightweight Essential Redstone & Hopper Transfer | Gameplay | `block/Hopper.php`, `Piston.php`, `Redstone`, `tile/Hopper.php` | Pending |

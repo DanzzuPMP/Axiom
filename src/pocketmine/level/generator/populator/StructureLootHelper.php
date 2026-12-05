@@ -77,9 +77,10 @@ final class StructureLootHelper{
 							$tile = Tile::createTile(Tile::MOB_SPAWNER, $level, TileSpawner::createNBT($pos));
 							if($tile instanceof TileSpawner){
 								$isNether = $level->getDimensionId() === 1 || $level->getBlockIdAt($wx, max(1, $wy - 1), $wz) === Block::NETHER_BRICK_BLOCK;
+								$isEnd = $level->getDimensionId() === 2;
 								$mobs = $isNether
 									? [43, 43, 36, 34] // Blaze (43), Zombie Pigman (36), Skeleton (34)
-									: [32, 34, 35, 32]; // Zombie, Skeleton, Spider (0.15.10 IDs)
+									: ($isEnd ? [38, 38, 34] : [32, 34, 35, 32]);
 								$r = new Random(($wx * 73856093) ^ ($wy * 19349663) ^ ($wz * 83492791) ^ $seed);
 								$tile->setEntityId($mobs[$r->nextBoundedInt(count($mobs))]);
 							}
@@ -87,7 +88,8 @@ final class StructureLootHelper{
 							$tile = Tile::createTile(Tile::CHEST, $level, TileChest::createNBT($pos));
 							if($tile instanceof TileChest){
 								$isNether = $level->getDimensionId() === 1 || $level->getBlockIdAt($wx, max(1, $wy - 1), $wz) === Block::NETHER_BRICK_BLOCK;
-								self::fillChestLoot($tile, $wx, $wy, $wz, $seed, $isNether);
+								$isEnd = $level->getDimensionId() === 2 || $level->getBlockIdAt($wx, max(1, $wy - 1), $wz) === Block::STAINED_CLAY;
+								self::fillChestLoot($tile, $wx, $wy, $wz, $seed, $isNether, $isEnd);
 							}
 						}
 					}
@@ -96,7 +98,7 @@ final class StructureLootHelper{
 		}
 	}
 
-	private static function fillChestLoot(TileChest $tile, int $wx, int $wy, int $wz, int $seed, bool $isNether = false) : void{
+	private static function fillChestLoot(TileChest $tile, int $wx, int $wy, int $wz, int $seed, bool $isNether = false, bool $isEnd = false) : void{
 		$r = new Random(($wx * 49979687) ^ ($wy * 67867967) ^ ($wz * 86028121) ^ $seed);
 		$inv = $tile->getRealInventory();
 		if($inv === null){
@@ -104,7 +106,23 @@ final class StructureLootHelper{
 		}
 
 		// Strictly 0.14 / 0.15.10-allowed loot pool
-		if($isNether){
+		if($isEnd && !$isNether){
+			// End City / End Ship loot pool
+			$pool = [
+				[Item::DIAMOND, 0, 1, 4],
+				[Item::EMERALD, 0, 1, 4],
+				[Item::GOLD_INGOT, 0, 2, 7],
+				[Item::IRON_INGOT, 0, 2, 8],
+				[Item::ENDER_PEARL, 0, 1, 3],
+				[Item::OBSIDIAN, 0, 2, 6],
+				[Item::DIAMOND_SWORD, 0, 1, 1],
+				[Item::DIAMOND_PICKAXE, 0, 1, 1],
+				[Item::DIAMOND_CHESTPLATE, 0, 1, 1],
+				[Item::GOLDEN_APPLE, 0, 1, 1],
+				[Item::SADDLE, 0, 1, 1],
+			];
+			$rolls = 4 + $r->nextBoundedInt(4);
+		}elseif($isNether){
 			// Nether Fortress & Ruined Portal loot pool
 			$pool = [
 				[Item::GOLD_INGOT, 0, 2, 6],

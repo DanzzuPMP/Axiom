@@ -17,6 +17,40 @@ use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
 use ReflectionClass;
 
 final class MetadataConvertor{
+    /**
+     * Normalize legacy PMMP2 metadata keys (e.g. Slapper/NPC using keys 2, 3, 15) into Axiom EntityMetadataProperties.
+     */
+    public static function normalizeLegacyKeys(array $metadata) : array{
+        $isLegacy2 = isset($metadata[2]) && ($metadata[2][0] ?? -1) === Entity::DATA_TYPE_STRING && !isset($metadata[EntityMetadataProperties::DATA_NAMETAG]);
+        $isLegacy15 = isset($metadata[15]) && ($metadata[15][0] ?? -1) === Entity::DATA_TYPE_BYTE && !isset($metadata[EntityMetadataProperties::DATA_FLAGS]) && !isset($metadata[EntityMetadataProperties::DATA_ALWAYS_SHOW_NAMETAG]);
+        if(!$isLegacy2 && !$isLegacy15){
+            return $metadata;
+        }
+        $flags = isset($metadata[EntityMetadataProperties::DATA_FLAGS]) ? (int) $metadata[EntityMetadataProperties::DATA_FLAGS][1] : 0;
+        if($isLegacy2){
+            $metadata[EntityMetadataProperties::DATA_NAMETAG] = $metadata[2];
+            unset($metadata[2]);
+            $flags |= (1 << EntityMetadataFlags::DATA_FLAG_CAN_SHOW_NAMETAG);
+        }
+        if(isset($metadata[3]) && ($metadata[3][0] ?? -1) === Entity::DATA_TYPE_BYTE){
+            $show = ((int) $metadata[3][1]) !== 0;
+            $metadata[EntityMetadataProperties::DATA_ALWAYS_SHOW_NAMETAG] = [Entity::DATA_TYPE_BYTE, $show ? 1 : 0];
+            if($show){
+                $flags |= (1 << EntityMetadataFlags::DATA_FLAG_ALWAYS_SHOW_NAMETAG) | (1 << EntityMetadataFlags::DATA_FLAG_CAN_SHOW_NAMETAG);
+            }
+            unset($metadata[3]);
+        }
+        if($isLegacy15){
+            if(((int) $metadata[15][1]) !== 0){
+                $flags |= (1 << EntityMetadataFlags::DATA_FLAG_IMMOBILE);
+            }
+            unset($metadata[15]);
+        }
+        unset($metadata[23], $metadata[24]);
+        $metadata[EntityMetadataProperties::DATA_FLAGS] = [Entity::DATA_TYPE_LONG, $flags];
+        return $metadata;
+    }
+
     public static function init() : void{
         ActorMetadataConvertor::init(
             (new ReflectionClass(EntityMetadataProperties::class))->getConstants(),
@@ -25,6 +59,7 @@ final class MetadataConvertor{
     }
 
     public static function updateMeta(array $metadata, int $playerProtocol) : array{
+        $metadata = self::normalizeLegacyKeys($metadata);
         $flags = $flags2 = null;
 
         if(isset($metadata[EntityMetadataProperties::DATA_FLAGS])){

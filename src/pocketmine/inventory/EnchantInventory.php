@@ -14,12 +14,13 @@ use pocketmine\network\mcpe\protocol\types\WindowTypes;
 use pocketmine\item\Armor;
 use pocketmine\item\enchantment\Enchantment;
 use pocketmine\item\Item;
+use pocketmine\item\ItemFactory;
 use pocketmine\item\Tool;
 use pocketmine\block\Block;
 use pocketmine\Player;
+use function count;
 use function max;
 use function mt_rand;
-use function count;
 
 class EnchantInventory extends ContainerInventory{
 
@@ -141,7 +142,7 @@ class EnchantInventory extends ContainerInventory{
     }
 
     public function onEnchant(Player $who, Item $before, Item $after, $slot) : bool{
-        $result = ($before->getId() === Item::BOOK) ? Item::ENCHANTED_BOOK : $before;
+        $result = ($before->getId() === Item::BOOK) ? ItemFactory::get(Item::ENCHANTED_BOOK, 0, 1) : clone $before;
         if (!$before->hasEnchantments() and $after->hasEnchantments() and $after->getId() === $result->getId() and $this->levels !== null) {
             $enchantments = $after->getEnchantments();
             foreach ($enchantments as $enchantment) {
@@ -156,14 +157,27 @@ class EnchantInventory extends ContainerInventory{
     public function countBookshelf() : int{
         $count = 0;
         $pos = $this->getHolder();
-        $offsets = [[2, 0], [-2, 0], [0, 2], [0, -2], [2, 1], [2, -1], [-2, 1], [-2, 1], [1, 2], [-1, 2], [1, -2], [-1, -2]];
-        for ($i = 0; $i < 3; $i++) {
-            foreach ($offsets as $offset) {
-                if ($pos->getLevel()->getBlockIdAt($pos->x + $offset[0], $pos->y + $i, $pos->z + $offset[1]) == Block::BOOKSHELF) {
-                    $count++;
-                }
-                if ($count >= 15) {
-                    break 2;
+        $level = $pos->getLevel();
+        if($level === null){
+            return 0;
+        }
+        $offsets = [
+            [2, 0], [-2, 0], [0, 2], [0, -2],
+            [2, 1], [2, -1], [-2, 1], [-2, -1],
+            [1, 2], [-1, 2], [1, -2], [-1, -2],
+            [2, 2], [-2, 2], [2, -2], [-2, -2],
+        ];
+        for($dy = 0; $dy <= 1; ++$dy){
+            foreach($offsets as [$ox, $oz]){
+                if($level->getBlockIdAt($pos->x + $ox, $pos->y + $dy, $pos->z + $oz) === Block::BOOKSHELF){
+                    $midX = $pos->x + ($ox === 0 ? 0 : ($ox > 0 ? 1 : -1));
+                    $midZ = $pos->z + ($oz === 0 ? 0 : ($oz > 0 ? 1 : -1));
+                    if($level->getBlockIdAt($midX, $pos->y + $dy, $midZ) === Block::AIR){
+                        ++$count;
+                        if($count >= 15){
+                            return 15;
+                        }
+                    }
                 }
             }
         }

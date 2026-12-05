@@ -784,6 +784,7 @@ class Level implements ChunkManager, Metadatable{
                     unset($this->chunkCache[$index]);
 
                     Level::getXZ($index, $chunkX, $chunkZ);
+                    \Axiom\Java\JavaInterface::invalidateJavaChunk($this->getId(), $chunkX, $chunkZ);
                     if (count($blocks) > 512) {
                         $chunk = $this->getChunk($chunkX, $chunkZ);
                         foreach ($this->getChunkPlayers($chunkX, $chunkZ) as $p) {
@@ -2387,6 +2388,7 @@ class Level implements ChunkManager, Metadatable{
 					}
 				}
 			}
+			\Axiom\Java\JavaInterface::invalidateJavaChunk($this->getId(), $x, $z);
 
 			foreach($this->getChunkLoaders($x, $z) as $loader){
 				$loader->onChunkUnloaded($chunk);

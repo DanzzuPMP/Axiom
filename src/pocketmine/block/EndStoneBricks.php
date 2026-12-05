@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\block;
 
 use pocketmine\item\TieredTool;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 
 class EndStoneBricks extends Solid{
 
@@ -33,6 +34,13 @@ class EndStoneBricks extends Solid{
 
 	public function getToolHarvestLevel() : int{
 		return TieredTool::TIER_WOODEN;
+	}
+
+	public function getBlockProtocol(int $protocol) : ?Block{
+		if($protocol < ProtocolInfo::PROTOCOL_90){
+			return BlockFactory::get(Block::SANDSTONE, Sandstone::SMOOTH);
+		}
+		return parent::getBlockProtocol($protocol);
 	}
 }
 
