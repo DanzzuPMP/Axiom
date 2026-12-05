@@ -313,8 +313,15 @@ class Server{
 	public int $mobMaxHostilePerPlayer = 16;
 
 	public $redstoneEnabled = false;
+	public bool $essentialRedstoneEnabled = true;
+	public int $hopperTransferTicks = 8;
 	public $allowFrequencyPulse = false;
 	public $pulseFrequency = 20;
+
+	public string $combatProfile = "balanced-crossplay";
+	public int $combatCooldownTicks = 10;
+	public float $combatMaxReach = 4.5;
+	public int $combatMaxCps = 20;
 
 	public function getName() : string{
 		return \pocketmine\NAME;
@@ -417,6 +424,14 @@ class Server{
 	}
 
 	/**
+	 * Returns active Overworld terrain generator profile ("axiom" or "vanilla").
+	 */
+	public function getWorldgenMode() : string{
+		$mode = strtolower(trim((string) $this->getAdvancedProperty("worldgen.mode", "axiom")));
+		return $mode === "vanilla" ? "vanilla" : "axiom";
+	}
+
+	/**
 	 * Resolves normalized Overworld structure rarity/toggle config from server.properties + axiom.yml.
 	 *
 	 * @return array<string, mixed>
@@ -424,21 +439,21 @@ class Server{
 	public function getStructureGenerationConfig() : array{
 		$globalEnabled = $this->getGenerateStructures() && (bool) $this->getAdvancedProperty("structures.enabled", true);
 		$defaults = [
-			"village" => ["enabled" => true, "region" => 20, "chance" => 90],
-			"desert-temple" => ["enabled" => true, "region" => 18, "chance" => 85],
-			"desert-feature" => ["enabled" => true, "region" => 14, "chance" => 85],
-			"jungle-temple" => ["enabled" => true, "region" => 18, "chance" => 85],
-			"witch-hut" => ["enabled" => true, "region" => 16, "chance" => 85],
-			"igloo" => ["enabled" => true, "region" => 16, "chance" => 85, "basement-chance" => 50],
-			"pillager-outpost" => ["enabled" => true, "region" => 18, "chance" => 85],
-			"woodland-mansion" => ["enabled" => true, "region" => 22, "chance" => 85],
-			"ocean-monument" => ["enabled" => true, "region" => 22, "chance" => 85],
-			"shipwreck" => ["enabled" => true, "region" => 14, "chance" => 85],
-			"ocean-ruins" => ["enabled" => true, "region" => 12, "chance" => 80],
-			"ruined-portal" => ["enabled" => true, "region" => 14, "chance" => 80],
-			"fossil" => ["enabled" => true, "region" => 16, "chance" => 75],
-			"dungeon" => ["enabled" => true, "region" => 10, "chance" => 85],
-			"regional-outposts" => ["enabled" => true, "region" => 14, "chance" => 80],
+			"village" => ["enabled" => true, "region" => 28, "chance" => 85],
+			"desert-temple" => ["enabled" => true, "region" => 30, "chance" => 80],
+			"desert-feature" => ["enabled" => true, "region" => 22, "chance" => 65],
+			"jungle-temple" => ["enabled" => true, "region" => 30, "chance" => 80],
+			"witch-hut" => ["enabled" => true, "region" => 26, "chance" => 80],
+			"igloo" => ["enabled" => true, "region" => 28, "chance" => 80, "basement-chance" => 50],
+			"pillager-outpost" => ["enabled" => true, "region" => 30, "chance" => 75],
+			"woodland-mansion" => ["enabled" => true, "region" => 56, "chance" => 75],
+			"ocean-monument" => ["enabled" => true, "region" => 34, "chance" => 75],
+			"shipwreck" => ["enabled" => true, "region" => 22, "chance" => 75],
+			"ocean-ruins" => ["enabled" => true, "region" => 18, "chance" => 70],
+			"ruined-portal" => ["enabled" => true, "region" => 26, "chance" => 75],
+			"fossil" => ["enabled" => true, "region" => 22, "chance" => 65],
+			"dungeon" => ["enabled" => true, "region" => 12, "chance" => 80],
+			"regional-outposts" => ["enabled" => false, "region" => 36, "chance" => 50],
 		];
 
 		$out = [
@@ -929,6 +944,20 @@ class Server{
 
 		$level = new Level($this, $name, new $providerClass($path));
 		$this->levels[$level->getId()] = $level;
+
+		// Ensure newly generated Overworld spawn matches the generator's safe continental spawn instead of legacy (256, 70, 256)
+		if(is_a($generator, \pocketmine\level\generator\normal\Normal::class, true)){
+			$genOpts = $options;
+			if(!isset($genOpts["axiomStructures"])){
+				$genOpts["axiomStructures"] = $this->getStructureGenerationConfig();
+			}
+			if(!isset($genOpts["worldgenMode"])){
+				$genOpts["worldgenMode"] = $this->getWorldgenMode();
+			}
+			$genInstance = new $generator($genOpts);
+			$genInstance->init(new \pocketmine\level\SimpleChunkManager($seed), new \pocketmine\utils\Random($seed));
+			$level->setSpawnLocation($genInstance->getSpawn());
+		}
 
 		(new LevelInitEvent($level))->call();
 
@@ -1636,8 +1665,22 @@ class Server{
 		$this->mobMaxHostilePerPlayer = max(1, (int) $this->getAdvancedProperty("mobs.max-hostile-per-player", 16));
 
 		$this->redstoneEnabled = $this->getAdvancedProperty("redstone.enable", false);
+		$this->essentialRedstoneEnabled = (bool) $this->getAdvancedProperty("redstone.essential", true);
+		$this->hopperTransferTicks = max(1, min(40, (int) $this->getAdvancedProperty("redstone.hopper-transfer-ticks", 8)));
 		$this->allowFrequencyPulse = $this->getAdvancedProperty("redstone.allow-frequency-pulse", false);
 		$this->pulseFrequency = $this->getAdvancedProperty("redstone.pulse-frequency", 20);
+
+		$profile = strtolower(trim((string) $this->getAdvancedProperty("entity.combat.profile", "balanced-crossplay")));
+		if($profile !== "classic-015" && $profile !== "modern"){
+			$profile = "balanced-crossplay";
+		}
+		$this->combatProfile = $profile;
+		$defaultCd = $profile === "classic-015" ? 8 : ($profile === "modern" ? 12 : 10);
+		$cdOverride = (int) $this->getAdvancedProperty("entity.combat.attack-cooldown-ticks", -1);
+		$this->combatCooldownTicks = $cdOverride > 0 ? max(1, min(40, $cdOverride)) : $defaultCd;
+		$defaultReach = $profile === "classic-015" ? 5.0 : ($profile === "modern" ? 4.2 : 4.5);
+		$this->combatMaxReach = max(3.0, min(8.0, (float) $this->getAdvancedProperty("entity.combat.max-reach", $defaultReach)));
+		$this->combatMaxCps = max(0, min(100, (int) $this->getAdvancedProperty("entity.combat.max-cps", 20)));
 
 		$this->resourcePacksEnabled = (bool) $this->getAdvancedProperty("resource-packs.enabled", true);
 		$this->resourcePacksAutoDiscover = (bool) $this->getAdvancedProperty("resource-packs.auto-discover", true);

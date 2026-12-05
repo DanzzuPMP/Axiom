@@ -146,10 +146,13 @@ class Enderman extends Monster{
             $lookVector = $player->getDirectionVector()->normalize();
             $toEnderman = new Vector3(
                 $this->getX() - $player->getX(),
-                $this->getEyeHeight() - $player->getEyeHeight(),
+                ($this->getY() + $this->getEyeHeight()) - ($player->getY() + $player->getEyeHeight()),
                 $this->getZ() - $player->getZ()
             );
             $distance = $toEnderman->length();
+            if($distance <= 0.0001){
+                return false;
+            }
             $toEnderman = $toEnderman->normalize();
             $dotProduct = $lookVector->dot($toEnderman);
 
@@ -187,7 +190,10 @@ class Enderman extends Monster{
 
     public function entityBaseTick(int $diff = 1) : bool{
         if(!$this->isImmobile()){
-            if($this->isInsideOfWater() or (in_array($this->level->getWeather()->getWeather(), [Weather::RAIN, Weather::RAINY_THUNDER, Weather::THUNDER]) and $this->level->getBiomeId($this->getFloorX(), $this->getFloorZ()) !== Biome::DESERT)){
+            $inRain = $this->level->canSeeSky($this)
+                and in_array($this->level->getWeather()->getWeather(), [Weather::RAIN, Weather::RAINY_THUNDER, Weather::THUNDER])
+                and $this->level->getBiomeId($this->getFloorX(), $this->getFloorZ()) !== Biome::DESERT;
+            if($this->isInsideOfWater() or $inRain){
                 $this->attack(new EntityDamageEvent($this, EntityDamageEvent::CAUSE_DROWNING, 1));
                 $this->shouldTeleport = true;
             }
@@ -298,8 +304,14 @@ class Enderman extends Monster{
     public function findSafeY(int $x, int $z) : ?int{
         for($y = $this->level->getHighestBlockAt($x, $z); $y > 0; $y--){
             $block = $this->level->getBlockAt($x, $y, $z);
-            if(!$this->isUnsafeBlock($block)){
-                return $y + 1;
+            if($block->isSolid() && !$this->isUnsafeBlock($block)){
+                if(
+                    !$this->level->getBlockAt($x, $y + 1, $z)->isSolid() &&
+                    !$this->level->getBlockAt($x, $y + 2, $z)->isSolid() &&
+                    !$this->level->getBlockAt($x, $y + 3, $z)->isSolid()
+                ){
+                    return $y + 1;
+                }
             }
         }
         return null;

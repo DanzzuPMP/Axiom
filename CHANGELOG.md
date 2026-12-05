@@ -2,6 +2,31 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.8
+
+Official vanilla `.nbt` Overworld structures with proper spacing, selectable world generation mode (`axiom` / `vanilla`), Adaptive Combat profiles, cross-edition sound & particle parity, lightweight redstone & Hopper transfer, and critical stability fixes across Java `1.21.4`, Bedrock `26.66+`, and MCPE `0.15.10`.
+
+### Added & Improved
+
+- **Vanilla `.nbt` Overworld Structures & Global Spacing (`VanillaNbtStructure`, `OverworldStructuresExtension`):**
+  - Replaced legacy hand-built templates with 184 official Mojang `.nbt` templates across **Woodland Mansions** (`woodland_mansion/*.nbt` modular assembly with grand entrance, staircase, library, cellar, exterior walls, and pitched roof), **Pillager Outposts** (`watchtower`, tents, cages, logs, targets), **Igloos** (with `top`/`middle`/`bottom` trapdoor lab basement), **Shipwrecks**, **Ocean Ruins**, **Ruined Portals**, and **Underground Fossils**.
+  - Added priority-ordered cross-structure mutual separation and updated default `structures.*` grid spacing so rare landmarks (`Woodland Mansion`, `Ocean Monument`, `Pillager Outpost`, `Desert/Jungle Temple`, `Village`) generate naturally well apart.
+  - Extended `StructureLootHelper` to hydrate `EnchantTable`, `Furnace`, `BrewingStand`, `Cauldron`, `FlowerPot`, `Bed`, `Banner`, `TrappedChest`, and `Chest`/`Spawner`/`Dispenser` tiles on chunk load.
+- **Selectable Overworld Terrain Mode (`worldgen.mode`):**
+  - Added `worldgen.mode` (`"axiom"` | `"vanilla"`) in `axiom.yml` so server owners can switch between Axiom's TerraForged highland terrain and classic Vanilla rolling terrain.
+  - Updated `Normal::getSpawn()`, `Server::generateLevel()`, and `Level::getSafeSpawn()` to anchor world spawns reliably on wide dry continental land instead of oceans or the legacy `(256, 70, 256)` fallback.
+- **Adaptive Combat Profiles, Cross-Edition Sound/Particle Sync & Essential Redstone:**
+  - Added configurable combat presets under `entity.combat.*` (`"classic-015"`, `"balanced-crossplay"`, `"modern"`) with cooldown, ping-compensated reach checks, and sliding CPS protection.
+  - Expanded Java sound/particle & entity event translation in `OutboundTranslator` (doors, trapdoors, fence gates, pistons, portals, explosions, love/tame/totem/critical hit animations).
+  - Added `redstone.essential: true` & configurable `hopper-transfer-ticks` (`Hopper`) supporting levers, buttons, pressure plates, doors, trapdoors, gates, TNT, and directional hopper transfers with redstone lock.
+
+### Fixed
+
+- **Java Edition `1.21.4` Login Crash:** Implemented `JavaInterface::getSessionForPlayer()` so Java clients join cleanly without throwing an undefined method error.
+- **Bedrock `26.66` (`proto=2225`) Resource Pack Protocol:** Added the missing `forceDisableVibrantVisuals` flag (`PROTOCOL_818+`) in `ResourcePacksInfoPacket` to eliminate `0x06` packet violations when custom title/resource packs are enabled.
+- **MCPE `0.15.10` Enchanting Table Crash:** Ensured `EnchantTable` block entities exist and sync (`BlockActorDataPacket`) before `ContainerOpenPacket` (`WindowTypes::ENCHANTMENT`) opens on `0.15.10`.
+- **Mob AI, Targeting & Spawning Fixes:** Fixed `Mob` default `Immobile`/`NoAI` state, `BehaviorPool` re-starting active behaviors, `NearestAttackableTargetBehavior` distance comparison precedence, `Mob::faceEntity()` vertical look angle calculation, `Villager` movement speeds, `Monster::canDespawn()`, `Enderman` stare/rain/teleport checks, and `AnimalSpawner` surface sampling.
+
 ## AV1.2.7-1
 
 Expanded Overworld world generation with classic vanilla structures, configurable per-structure rarity settings in `axiom.yml`, full cross-edition block translation, and Java Edition fence/wall/pane connection parity.

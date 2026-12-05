@@ -94,7 +94,7 @@ class NearestAttackableTargetBehavior extends TargetBehavior{
 			$nearest = null;
 			$lastDistance = PHP_INT_MAX;
 			foreach($list as $entity){
-				if($d = $entity->distance($this->mob) < $lastDistance){
+				if(($d = $entity->distance($this->mob)) < $lastDistance){
 					$lastDistance = $d;
 					$nearest = $entity;
 				}

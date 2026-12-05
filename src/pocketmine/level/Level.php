@@ -406,6 +406,9 @@ class Level implements ChunkManager, Metadatable{
 		if(!isset($options["axiomStructures"])){
 			$options["axiomStructures"] = $this->server->getStructureGenerationConfig();
 		}
+		if(!isset($options["worldgenMode"])){
+			$options["worldgenMode"] = $this->server->getWorldgenMode();
+		}
 		$this->server->getAsyncPool()->submitTaskToWorker(new GeneratorRegisterTask($this, $this->generator, $options), $worker);
 	}
 
@@ -2423,7 +2426,9 @@ class Level implements ChunkManager, Metadatable{
 	}
 
 	public function getSafeSpawn(?Vector3 $spawn = null) : Position{
+		$isWorldSpawn = false;
 		if(!($spawn instanceof Vector3) or $spawn->y < 1){
+			$isWorldSpawn = true;
 			$spawn = $this->getSpawnLocation();
 		}
 
@@ -2449,6 +2454,21 @@ class Level implements ChunkManager, Metadatable{
 			for(; $y >= 0 and $y < $max; ++$y){
 				if(!$this->isFullBlock($this->getBlockAt($x, $y + 1, $z))){
 					if(!$this->isFullBlock($this->getBlockAt($x, $y, $z))){
+						// Relocate accidental ocean/liquid default world spawn onto continental dry land
+						$groundId = $this->getBlockIdAt($x, max(0, $y - 1), $z);
+						$feetId = $this->getBlockIdAt($x, $y, $z);
+						if($isWorldSpawn and $this->dimensionId === DimensionIds::OVERWORLD and is_a($this->generator, \pocketmine\level\generator\normal\Normal::class, true) and ($groundId === Block::WATER or $groundId === Block::STILL_WATER or $feetId === Block::WATER or $feetId === Block::STILL_WATER)){
+							$genOpts = $this->provider->getGeneratorOptions();
+							$genOpts["axiomStructures"] = $this->server->getStructureGenerationConfig();
+							$genOpts["worldgenMode"] = $this->server->getWorldgenMode();
+							$genClass = $this->generator;
+							$genInstance = new $genClass($genOpts);
+							$genInstance->init(new SimpleChunkManager($this->getSeed()), new Random($this->getSeed()));
+							$dry = $genInstance->getSpawn();
+							$this->setSpawnLocation($dry);
+							$this->populateChunk($dry->getFloorX() >> 4, $dry->getFloorZ() >> 4, true);
+							return new Position($dry->x, $dry->y, $dry->z, $this);
+						}
 						return new Position($spawn->x, $y === (int) $spawn->y ? $spawn->y : $y, $spawn->z, $this);
 					}
 				}else{

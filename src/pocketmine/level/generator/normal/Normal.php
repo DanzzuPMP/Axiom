@@ -92,11 +92,23 @@ class Normal extends Generator{
 
 	/** @var array<string, mixed> */
 	private array $structureConfig = [];
+	/** @var string */
+	private string $worldgenMode = "axiom";
 
 	public function __construct(array $options = []){
 		if(isset($options["axiomStructures"]) && is_array($options["axiomStructures"])){
 			$this->structureConfig = $options["axiomStructures"];
 		}
+		if(isset($options["worldgenMode"]) && is_string($options["worldgenMode"])){
+			$mode = strtolower(trim($options["worldgenMode"]));
+			if($mode === "vanilla" || $mode === "axiom"){
+				$this->worldgenMode = $mode;
+			}
+		}
+	}
+
+	public function getWorldgenMode() : string{
+		return $this->worldgenMode;
 	}
 
 	/**
@@ -206,12 +218,15 @@ class Normal extends Generator{
 	}
 
 	/**
-	 * Evaluate continuous TerraForged/Larion-inspired column properties at world coordinates.
+	 * Evaluate column properties using either Axiom TerraForged or Vanilla-style generator.
 	 *
 	 * @return array{0:float,1:int,2:float,3:float,4:float,5:float,6:float,7:float}
 	 *         [height, biomeId, detail, floorPatch, channelMask, temp, rain, desertWeight]
 	 */
 	private function sampleColumn(int $wx, int $wz) : array{
+		if($this->worldgenMode === "vanilla"){
+			return $this->sampleVanillaColumn($wx, $wz);
+		}
 		// Domain-warp coordinates for sweeping organic coastlines & biome curves
 		$warpX = $this->noiseWarpX->noise2D($wx, $wz, true) * 26.0;
 		$warpZ = $this->noiseWarpZ->noise2D($wx, $wz, true) * 26.0;
@@ -356,6 +371,69 @@ class Normal extends Generator{
 		return [$height, $biomeId, $detail, $floor, $channel, $temp, $rain, $desertWeight];
 	}
 
+	/**
+	 * Classic Vanilla-style Overworld column evaluation (gentle rolling terrain, broader plains/forests, classic hills).
+	 *
+	 * @return array{0:float,1:int,2:float,3:float,4:float,5:float,6:float,7:float}
+	 */
+	private function sampleVanillaColumn(int $wx, int $wz) : array{
+		$continent = $this->noiseContinent->noise2D($wx * 0.85, $wz * 0.85, true) + 0.16 + $this->noiseCoast->noise2D($wx, $wz, true) * 0.12;
+		$erosion   = $this->noiseErosion->noise2D($wx, $wz, true);
+		$uplift    = $this->noiseUplift->noise2D($wx, $wz, true);
+		$temp      = $this->noiseTemperature->noise2D($wx, $wz, true);
+		$rain      = $this->noiseRainfall->noise2D($wx, $wz, true);
+		$detail    = $this->noiseDetail->noise2D($wx, $wz, true);
+		$floor     = $this->noiseFloor->noise2D($wx, $wz, true);
+
+		$riverVal  = abs($this->noiseRiver->noise2D($wx * 0.9, $wz * 0.9, true) + $detail * 0.01);
+		$inland    = self::smoothstep(-0.08, 0.16, $continent);
+		$channel   = (1.0 - self::smoothstep(0.015, 0.038, $riverVal)) * $inland;
+
+		if($continent < -0.11){
+			$height = 42.0 + self::clamp($continent + 0.45, 0.0, 0.4) * 28.0 + $detail * 1.8;
+			$biomeId = Biome::OCEAN;
+			return [$height, $biomeId, $detail, $floor, $channel, $temp, $rain, 0.0];
+		}
+
+		$hillFactor = self::smoothstep(0.18, 0.62, $uplift + 0.08) * $inland;
+		$mountainFactor = self::smoothstep(0.52, 0.85, $uplift - $erosion * 0.35) * $inland;
+
+		// Classic vanilla surface heights (64..70 flatplains/forests, 72..86 hills, 84..104 extreme hills)
+		$height = 64.5 + $continent * 4.5 + $detail * 2.2 + $floor * 1.1;
+		$height += $hillFactor * (9.0 + $detail * 2.8);
+		$height += $mountainFactor * (19.0 + abs($this->noiseRidge->noise2D($wx, $wz, true)) * 12.0);
+
+		if($channel > 0.001){
+			$height = self::lerp($height, 56.0 + $detail * 1.1, $channel * 0.94);
+		}
+		$height = self::clamp($height, 38.0, 108.0);
+
+		$desertWeight = ($temp > 0.16 && $rain < 0.02) ? 1.0 : 0.0;
+		if($channel > 0.54 and $height < 64.0){
+			$biomeId = Biome::RIVER;
+		}elseif($temp > 0.16 and $rain < 0.02){
+			$biomeId = Biome::DESERT;
+		}elseif($temp < -0.26){
+			$biomeId = Biome::ICE_PLAINS;
+		}elseif($mountainFactor > 0.32){
+			$biomeId = Biome::MOUNTAINS;
+		}elseif($hillFactor > 0.50){
+			$biomeId = Biome::SMALL_MOUNTAINS;
+		}elseif($rain > 0.14 and $temp > -0.10 and $uplift < 0.15){
+			$biomeId = Biome::SWAMP;
+		}elseif($temp < 0.00 and $rain > -0.05){
+			$biomeId = Biome::TAIGA;
+		}elseif($rain > 0.08 and $temp <= 0.22){
+			$biomeId = Biome::BIRCH_FOREST;
+		}elseif($rain > -0.04){
+			$biomeId = Biome::FOREST;
+		}else{
+			$biomeId = Biome::PLAINS;
+		}
+
+		return [$height, $biomeId, $detail, $floor, $channel, $temp, $rain, $desertWeight];
+	}
+
 	public function generateChunk(int $chunkX, int $chunkZ) : void{
 		$this->random->setSeed(0xdeadbeef ^ ($chunkX << 8) ^ $chunkZ ^ $this->level->getSeed());
 
@@ -442,7 +520,7 @@ class Normal extends Generator{
 						$subBlock   = Block::SANDSTONE;
 						$coverDepth = 4;
 					}
-				}elseif($slope >= 2.05 + $detail * 0.25){
+				}elseif($slope >= ($this->worldgenMode === "vanilla" ? 2.55 : 2.05) + $detail * 0.25){
 					// Steep mountain crags & cliff walls: layered stone + subtle andesite strata
 					$strataBand = ($surfaceY + (int) round($floor * 3.0)) % 9;
 					$topBlock   = Block::STONE;
@@ -588,17 +666,53 @@ class Normal extends Generator{
 	}
 
 	public function getSpawn() : Vector3{
-		// Deterministic scan near world origin for dry, gentle ground above sea level
-		for($r = 0; $r <= 256; $r += 16){
+		// Locate a broad, dry continental spawn (avoid oceans, rivers, tiny islands, and sheer cliffs)
+		$bestScore = -999999.0;
+		$bestPos = null;
+		for($r = 0; $r <= 2048; $r += 32){
 			$pts = $r === 0 ? [[0, 0]] : [[$r, 0], [-$r, 0], [0, $r], [0, -$r], [$r, $r], [-$r, $r], [$r, -$r], [-$r, -$r]];
 			foreach($pts as [$sx, $sz]){
 				$col     = $this->sampleColumn($sx, $sz);
 				$y       = (int) round($col[0]);
 				$biomeId = $col[1];
-				if($y > $this->waterHeight + 1 and $y <= 88 and $biomeId !== Biome::OCEAN and $biomeId !== Biome::RIVER){
-					return new Vector3($sx + 0.5, $y + 1, $sz + 0.5);
+				if($y <= $this->waterHeight + 2 or $y > 84 or $biomeId === Biome::OCEAN or $biomeId === Biome::RIVER){
+					continue;
+				}
+				$dryCount = 0;
+				$oceanHit = false;
+				$minY = $y;
+				$maxY = $y;
+				foreach([[24, 0], [-24, 0], [0, 24], [0, -24], [48, 48], [-48, 48], [48, -48], [-48, -48]] as [$ox, $oz]){
+					$nc = $this->sampleColumn($sx + $ox, $sz + $oz);
+					$ny = (int) round($nc[0]);
+					$nb = $nc[1];
+					if($nb === Biome::OCEAN){
+						$oceanHit = true;
+						break;
+					}
+					if($ny > $this->waterHeight){
+						$dryCount++;
+					}
+					if($ny < $minY) $minY = $ny;
+					if($ny > $maxY) $maxY = $ny;
+				}
+				if($oceanHit or $dryCount < 7){
+					continue;
+				}
+				$flatness = $maxY - $minY;
+				$biomeBonus = ($biomeId === Biome::PLAINS || $biomeId === Biome::FOREST || $biomeId === Biome::BIRCH_FOREST || $biomeId === Biome::TAIGA) ? 18.0 : 0.0;
+				$score = $dryCount * 10.0 + $biomeBonus - $flatness * 1.5 - ($r * 0.01);
+				if($score > $bestScore){
+					$bestScore = $score;
+					$bestPos = new Vector3($sx + 0.5, $y + 1, $sz + 0.5);
+				}
+				if($dryCount === 8 and $flatness <= 7 and $biomeBonus > 0){
+					return $bestPos;
 				}
 			}
+		}
+		if($bestPos !== null){
+			return $bestPos;
 		}
 		return new Vector3(0.5, 68.0, 0.5);
 	}

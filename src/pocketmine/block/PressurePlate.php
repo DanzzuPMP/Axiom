@@ -27,8 +27,12 @@ class PressurePlate extends RedstoneSource{
 		return true;
 	}
 
+	public function canCalc() : bool{
+		return $this->canCalcEssential();
+	}
+
 	public function onEntityCollide(Entity $entity) : void{
-		if($this->getLevelNonNull()->getServer()->redstoneEnabled and $this->canActivate){
+		if($this->canCalc() and $this->canActivate){
 			$entities = $this->getLevelNonNull()->getNearbyEntities($this->getHitCollision());
 			$entities = array_filter($entities, fn($entity) => $entity instanceof Living && !($entity instanceof Player && $entity->isSpectator()));
 			if(count($entities) === 0){

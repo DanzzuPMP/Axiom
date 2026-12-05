@@ -10,6 +10,13 @@ kill-thread:
  timeout: 10
 
 entity:
+ combat:
+  # Профиль боя: "classic-015", "balanced-crossplay" или "modern"
+  profile: "balanced-crossplay"
+  # Переопределения (-1 = значение по умолчанию профиля)
+  attack-cooldown-ticks: -1
+  max-reach: 4.5
+  max-cps: 20
  knockBack:
   #Если vanilla=true, то настройки ниже работать не будут.
   vanilla: true
@@ -73,8 +80,12 @@ mobs:
  max-hostile-per-player: 16
 
 redstone:
- #Выберите, включена ли система редстоуна
+ # Полная симуляция редстоуна (провода, повторители, факелы)
  enable: false
+ # Облегчённый базовый редстоун (рычаги, кнопки, плиты, двери, люки, TNT, воронки)
+ essential: true
+ # Интервал передачи предметов воронками в тиках (по умолчанию 8)
+ hopper-transfer-ticks: 8
  #Выберите, если включены импульсы частоты
  frequency-pulse: false
  #Установите частоту импульса. По умолчанию = 1 сек
@@ -152,6 +163,10 @@ anti-mcbot:
  short-drop-threshold: -1
  surge-pattern-filter: true
 
+worldgen:
+ # Режим генерации Обычного мира: "axiom" или "vanilla"
+ mode: "axiom"
+
 structures:
  # Автоматическая генерация структур в обычном мире (Overworld)
  enabled: true
@@ -160,62 +175,62 @@ structures:
  # Редкость: region = размер сетки в чанках (меньше = чаще), chance = шанс 0..100%
  village:
   enabled: true
-  region: 20
-  chance: 90
+  region: 28
+  chance: 85
  desert-temple:
   enabled: true
-  region: 18
-  chance: 85
+  region: 30
+  chance: 80
  desert-feature:
   enabled: true
-  region: 14
-  chance: 85
+  region: 22
+  chance: 65
  jungle-temple:
   enabled: true
-  region: 18
-  chance: 85
+  region: 30
+  chance: 80
  witch-hut:
   enabled: true
-  region: 16
-  chance: 85
+  region: 26
+  chance: 80
  igloo:
   enabled: true
-  region: 16
-  chance: 85
+  region: 28
+  chance: 80
   basement-chance: 50
  pillager-outpost:
   enabled: true
-  region: 18
-  chance: 85
+  region: 30
+  chance: 75
  woodland-mansion:
   enabled: true
-  region: 22
-  chance: 85
+  region: 56
+  chance: 75
  ocean-monument:
   enabled: true
-  region: 22
-  chance: 85
+  region: 34
+  chance: 75
  shipwreck:
   enabled: true
-  region: 14
-  chance: 85
+  region: 22
+  chance: 75
  ocean-ruins:
+  enabled: true
+  region: 18
+  chance: 70
+ ruined-portal:
+  enabled: true
+  region: 26
+  chance: 75
+ fossil:
+  enabled: true
+  region: 22
+  chance: 65
+ dungeon:
   enabled: true
   region: 12
   chance: 80
- ruined-portal:
-  enabled: true
-  region: 14
-  chance: 80
- fossil:
-  enabled: true
-  region: 16
-  chance: 75
- dungeon:
-  enabled: true
-  region: 10
-  chance: 85
  regional-outposts:
-  enabled: true
-  region: 14
-  chance: 80
+  enabled: false
+  region: 36
+  chance: 50

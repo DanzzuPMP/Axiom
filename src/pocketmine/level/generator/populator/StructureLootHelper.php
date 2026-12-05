@@ -15,8 +15,15 @@ use pocketmine\item\ItemFactory;
 use pocketmine\level\format\Chunk;
 use pocketmine\level\Level;
 use pocketmine\math\Vector3;
+use pocketmine\tile\Banner as TileBanner;
+use pocketmine\tile\Bed as TileBed;
+use pocketmine\tile\BrewingStand as TileBrewingStand;
+use pocketmine\tile\Cauldron as TileCauldron;
 use pocketmine\tile\Chest as TileChest;
 use pocketmine\tile\Dispenser as TileDispenser;
+use pocketmine\tile\EnchantTable as TileEnchantTable;
+use pocketmine\tile\FlowerPot as TileFlowerPot;
+use pocketmine\tile\Furnace as TileFurnace;
 use pocketmine\tile\MobSpawner as TileSpawner;
 use pocketmine\tile\Tile;
 use pocketmine\utils\Random;
@@ -42,22 +49,29 @@ final class StructureLootHelper{
 			if($sub->isEmpty(false)){
 				continue;
 			}
-			$hasChest = false;
-			$hasSpawner = false;
-			$hasDispenser = false;
+			$needsScan = false;
 			foreach($sub->getBlockLayers() as $layer){
 				foreach($layer->getPalette() as $fullId){
 					$blockId = $fullId >> Block::INTERNAL_METADATA_BITS;
-					if($blockId === Block::CHEST){
-						$hasChest = true;
-					}elseif($blockId === Block::MONSTER_SPAWNER){
-						$hasSpawner = true;
-					}elseif($blockId === Block::DISPENSER){
-						$hasDispenser = true;
+					if(
+						$blockId === Block::CHEST ||
+						$blockId === Block::TRAPPED_CHEST ||
+						$blockId === Block::MONSTER_SPAWNER ||
+						$blockId === Block::DISPENSER ||
+						$blockId === Block::ENCHANTING_TABLE ||
+						$blockId === Block::FURNACE ||
+						$blockId === Block::BREWING_STAND_BLOCK ||
+						$blockId === Block::CAULDRON_BLOCK ||
+						$blockId === Block::FLOWER_POT_BLOCK ||
+						$blockId === Block::BED_BLOCK ||
+						$blockId === Block::WALL_BANNER
+					){
+						$needsScan = true;
+						break 2;
 					}
 				}
 			}
-			if(!$hasChest and !$hasSpawner and !$hasDispenser){
+			if(!$needsScan){
 				continue;
 			}
 
@@ -66,7 +80,19 @@ final class StructureLootHelper{
 				for($lz = 0; $lz < 16; ++$lz){
 					for($ly = 0; $ly < 16; ++$ly){
 						$id = $sub->getBlockId($lx, $ly, $lz);
-						if($id !== Block::CHEST and $id !== Block::MONSTER_SPAWNER and $id !== Block::DISPENSER){
+						if(
+							$id !== Block::CHEST &&
+							$id !== Block::TRAPPED_CHEST &&
+							$id !== Block::MONSTER_SPAWNER &&
+							$id !== Block::DISPENSER &&
+							$id !== Block::ENCHANTING_TABLE &&
+							$id !== Block::FURNACE &&
+							$id !== Block::BREWING_STAND_BLOCK &&
+							$id !== Block::CAULDRON_BLOCK &&
+							$id !== Block::FLOWER_POT_BLOCK &&
+							$id !== Block::BED_BLOCK &&
+							$id !== Block::WALL_BANNER
+						){
 							continue;
 						}
 						$wx = $baseX + $lx;
@@ -96,6 +122,20 @@ final class StructureLootHelper{
 									$inv->setItem(4, ItemFactory::get(Item::ARROW, 0, 9));
 								}
 							}
+						}elseif($id === Block::ENCHANTING_TABLE){
+							Tile::createTile(Tile::ENCHANT_TABLE, $level, TileEnchantTable::createNBT($pos));
+						}elseif($id === Block::FURNACE){
+							Tile::createTile(Tile::FURNACE, $level, TileFurnace::createNBT($pos));
+						}elseif($id === Block::BREWING_STAND_BLOCK){
+							Tile::createTile(Tile::BREWING_STAND, $level, TileBrewingStand::createNBT($pos));
+						}elseif($id === Block::CAULDRON_BLOCK){
+							Tile::createTile(Tile::CAULDRON, $level, TileCauldron::createNBT($pos));
+						}elseif($id === Block::FLOWER_POT_BLOCK){
+							Tile::createTile(Tile::FLOWER_POT, $level, TileFlowerPot::createNBT($pos));
+						}elseif($id === Block::BED_BLOCK){
+							Tile::createTile(Tile::BED, $level, TileBed::createNBT($pos));
+						}elseif($id === Block::WALL_BANNER){
+							Tile::createTile(Tile::BANNER, $level, TileBanner::createNBT($pos));
 						}else{
 							$tile = Tile::createTile(Tile::CHEST, $level, TileChest::createNBT($pos));
 							if($tile instanceof TileChest){

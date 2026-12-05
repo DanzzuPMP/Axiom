@@ -70,8 +70,11 @@ class Hopper extends Spawnable implements InventoryHolder, Container, Nameable{
         return $this->inventory;
     }
 
+	/**
+	 * Resolves server-configured cooldown (default 8 ticks) for balanced hopper item transfer.
+	 */
     public function resetCooldownTicks(){
-        $this->transferCooldown = 8;
+        $this->transferCooldown = $this->getLevel()->getServer()->hopperTransferTicks ?? 8;
     }
 
     public function onUpdate(): bool{
@@ -107,31 +110,42 @@ class Hopper extends Spawnable implements InventoryHolder, Container, Nameable{
             return true;
         }
 
-        
-        $source = $this->getLevel()->getTile($this->getBlock()->getSide(Vector3::SIDE_UP));
+        // Pause hopper transfers when powered by an adjacent active redstone source
+        $level = $this->getLevel();
+        $block = $this->getBlock();
+        for($side = 0; $side <= 5; ++$side){
+            $adj = $block->getSide($side);
+            if($adj instanceof \pocketmine\block\RedstoneSource && $adj->isActivated($block)){
+                return true;
+            }
+        }
+
+        $source = $level->getTile($block->getSide(Vector3::SIDE_UP));
         if($source instanceof ShulkerBox){
             return true;
         }
 
-        
         if($source instanceof Tile and $source instanceof InventoryHolder and !($source instanceof Furnace)){
             $inventory = $source->getInventory();
-            $item = clone $inventory->getItem($inventory->firstOccupied());
-            $item->setCount(1);
-            if($this->inventory->canAddItem($item)){
-                $this->inventory->addItem($item);
-                $inventory->removeItem($item);
-                $this->resetCooldownTicks();
-                if($source instanceof Hopper){
-                    $source->resetCooldownTicks();
+            $firstSlot = $inventory->firstOccupied();
+            if($firstSlot >= 0){
+                $item = clone $inventory->getItem($firstSlot);
+                $item->setCount(1);
+                if(!$item->isNull() && $this->inventory->canAddItem($item)){
+                    $this->inventory->addItem($item);
+                    $inventory->removeItem($item);
+                    $this->resetCooldownTicks();
+                    if($source instanceof Hopper){
+                        $source->resetCooldownTicks();
+                    }
                 }
             }
         }
 
-        
-        
-        if(!($this->getLevel()->getTile($this->getBlock()->getSide(Vector3::SIDE_DOWN)) instanceof Hopper)){
-            $target = $this->getLevel()->getTile($this->getBlock()->getSide($this->getBlock()->getDamage()));
+        $facing = $block->getDamage();
+        $belowHopper = ($facing === Vector3::SIDE_DOWN && $level->getTile($block->getSide(Vector3::SIDE_DOWN)) instanceof Hopper);
+        if(!$belowHopper){
+            $target = $level->getTile($block->getSide($facing));
             if($target instanceof Tile and $target instanceof InventoryHolder){
                 $inv = $target->getInventory();
                 foreach($this->inventory->getContents() as $item){

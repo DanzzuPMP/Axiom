@@ -69,20 +69,20 @@ Dokumen ini menyimpan **15 fitur terencana** untuk pengembangan bertahap **Axiom
   - Mapping ID enchant & window type konsisten antara `0.14–0.15.10`, `1.26.66+`, dan Java `1.21.4–26.3`.
 - **Verifikasi:** Test smelting, brewing awkwards/healing potion, enchanting, dan anvil cost calculation.
 
-### 06. Adaptive Combat & Hit-Registration Profile (`axiom.yml`)
+### 06. Adaptive Combat & Hit-Registration Profile (`axiom.yml`) [DONE - AV1.2.8]
 - **Tujuan:** Duel adil dan responsif antara pemain mobile (`0.14–1.26+`) dan PC Java.
 - **Detail Teknis:**
   - Preset di `axiom.yml`: `entity.combat.profile`: `"classic-015"` | `"balanced-crossplay"` | `"modern"`.
   - Pengaturan hit delay (`attack-cooldown-ticks`), knockback horizontal/vertical (`modX`, `modY`, `verticalLimit`), **anti-reach / anti-autoclick CPS guard** dengan toleransi ping player.
 - **Verifikasi:** Simulasi combat event `EntityDamageByEntityEvent` antar profil dan batas reach/CPS.
 
-### 07. Cross-Edition Sound & Particle Synchronization
+### 07. Cross-Edition Sound & Particle Synchronization [DONE - AV1.2.8]
 - **Tujuan:** Semua efek suara & partikel penting konsisten di setiap client.
 - **Detail Teknis:**
   - Lengkapi pemetaan `LevelSoundEventPacket`, `LevelEventPacket`, dan `EntityEventPacket` ke packet sound/particle Java di `OutboundTranslator.php` (hit crit, bow shoot/hit, block break/place, chest open/close, explosion, portal travel), plus fallback aman untuk `0.14–0.15.10`.
 - **Verifikasi:** Inspeksi packet translation table `OutboundTranslator` untuk Java & Bedrock.
 
-### 08. Lightweight Essential Redstone & Hopper Transfer
+### 08. Lightweight Essential Redstone & Hopper Transfer [DONE - AV1.2.8]
 - **Tujuan:** Aktifkan redstone dasar yang paling sering dibutuhkan player survival tanpa lag.
 - **Detail Teknis:**
   - Pastikan `redstone.enable` mendukung mekanik esensial yang ringan: iron/wood door, trapdoor, fence gate, lever, button, pressure plate, repeater dasar, TNT ignition, dan **Hopper** item transfer berbasis cooldown (`hopper-transfer-ticks: 8`) tanpa loop flood.

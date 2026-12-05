@@ -51,9 +51,9 @@ abstract class Monster extends Mob{
 		return $this->level->getDifficulty() !== Level::DIFFICULTY_PEACEFUL and $this->isValidLightLevel();
 	}
 
-        public function canDespawn() : bool{
-		return false;
-        }
+	public function canDespawn() : bool{
+		return !$this->isImmobile() and !$this->isLeashed() and $this->getOwningEntityId() === null and !$this->hasCustomName();
+	}
 	
 	public function getBlockPathWeight(Vector3 $pos) : float{
 		return 0.5 - max(

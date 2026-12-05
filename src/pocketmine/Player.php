@@ -423,6 +423,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	protected $hiddenPlayers = [];
 	protected int $lastSlapperClickTick = -10;
+	/** @var float[] */
+	private array $combatClickWindow = [];
 	protected int $endGatewayCooldownTick = 0;
 
     protected $moveRateLimit = 10 * self::MOVES_PER_TICK;
@@ -2769,6 +2771,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				$pk->resourcePackEntries = [];
 				$pk->mustAccept = false;
 			}
+	    	$pk->forceDisableVibrantVisuals = false;
 	    	$pk->worldTemplateId = UUID::fromBinary(str_repeat("\x00", 16), 0);
 	    	$pk->worldTemplateVersion = "";
 	    	$this->dataPacket($pk);
@@ -3189,11 +3192,27 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 		$cancelled = false;
 
+		$maxCps = $this->server->combatMaxCps ?? 20;
+		if($maxCps > 0){
+			$now = microtime(true);
+			$this->combatClickWindow[] = $now;
+			while(!empty($this->combatClickWindow) && ($now - $this->combatClickWindow[0]) > 1.0){
+				array_shift($this->combatClickWindow);
+			}
+			if(count($this->combatClickWindow) > $maxCps){
+				$cancelled = true;
+			}
+		}
+
 		$heldItem = $this->inventory->getItemInHand();
+
+		$baseReach = $this->server->combatMaxReach ?? 4.5;
+		$pingAllowance = min(1.5, max(0, $this->getPing()) / 160.0);
+		$effectiveReach = $baseReach + ($this->isCreative() ? 2.5 : $pingAllowance);
 
 		if($this->isSpectator()){
 			$cancelled = true;
-		}elseif(!$this->canInteractEntity($target, 8)){
+		}elseif(!$this->canInteractEntity($target, $effectiveReach)){
 			$cancelled = true;
 		}elseif($target instanceof Player){
 			if(!$this->server->getConfigBool("pvp") || $target->isCreative()){
@@ -3207,6 +3226,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 
 		$ev = new EntityDamageByEntityEvent($this, $target, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $heldItem->getAttackPoints(), [], $knockBack);
+		$ev->setAttackCooldown($this->server->combatCooldownTicks ?? 10);
 
 		$meleeEnchantmentDamage = 0;
 		$meleeEnchantments = [];

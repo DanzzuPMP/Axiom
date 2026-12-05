@@ -40,8 +40,8 @@ use function strpos;
  */
 class VillagePopulator extends Populator{
 
-	/** Default village grid spacing in chunks (20x20 chunks = 320x320 blocks) */
-	private const DEFAULT_REGION_CHUNKS = 20;
+	/** Default village grid spacing in chunks (28x28 chunks = 448x448 blocks) */
+	private const DEFAULT_REGION_CHUNKS = 28;
 
 	/** @var array<string, array{size: array<int,int>, blocks: array<int, array<int,mixed>>, doorDir: int}> */
 	private static $structures = [];
@@ -80,7 +80,7 @@ class VillagePopulator extends Populator{
 		$v = $config["village"] ?? [];
 		$enabled = (bool) ($v["enabled"] ?? true);
 		$region = max(12, min(64, (int) ($v["region"] ?? self::DEFAULT_REGION_CHUNKS)));
-		$chance = max(0, min(100, (int) ($v["chance"] ?? 90)));
+		$chance = max(0, min(100, (int) ($v["chance"] ?? 85)));
 		return [$enabled && $chance > 0, $region, $chance];
 	}
 
@@ -191,15 +191,19 @@ class VillagePopulator extends Populator{
 	/**
 	 * @param array<string, mixed> $config
 	 */
-	public static function hasVillageInRegion(int $chunkX, int $chunkZ, int $seed, array $config = []) : bool{
+	public static function hasVillageInRegion(int $chunkX, int $chunkZ, int $seed, array $config = [], int $excludeRadiusChunks = 8) : bool{
 		[, $region] = self::villageRule($config);
 		$rx = self::floorDiv($chunkX, $region);
 		$rz = self::floorDiv($chunkZ, $region);
-		$resolved = self::resolveVillageRegionCenter($rx, $rz, $seed, $config, Normal::forSeed($seed));
-		if($resolved === null){
-			return false;
+		for($dx = -1; $dx <= 1; ++$dx){
+			for($dz = -1; $dz <= 1; ++$dz){
+				$resolved = self::resolveVillageRegionCenter($rx + $dx, $rz + $dz, $seed, $config, Normal::forSeed($seed));
+				if($resolved !== null && abs($chunkX - $resolved[1]) <= $excludeRadiusChunks && abs($chunkZ - $resolved[2]) <= $excludeRadiusChunks){
+					return true;
+				}
+			}
 		}
-		return abs($chunkX - $resolved[1]) <= 3 and abs($chunkZ - $resolved[2]) <= 3;
+		return false;
 	}
 
 	private function setBlock(int $x, int $y, int $z, int $id, int $data = 0) : void{

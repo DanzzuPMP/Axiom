@@ -2313,21 +2313,32 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 	}
  
 	private static function initDefaultKnockBackData() : void{
-		$kbData = Server::getInstance()->getAdvancedProperty("entity.knockBack", [
+		$server = Server::getInstance();
+		$kbData = $server->getAdvancedProperty("entity.knockBack", [
 			"vanilla" => true,
 		]);
 
-		self::$defaultKnockBackData = $kbData["vanilla"] ?
-		    new KnockBackData() :
-		    new KnockBackData(
-		        false,
-		        $kbData["modX"],
-		        $kbData["modY"],
-		        $kbData["delay"],
-		        $kbData["verticalLimitEnabled"],
-		        $kbData["verticalLimit"],
-		        $kbData["verticalLimitMultiplier"]
-		    );
+		if($kbData["vanilla"] ?? true){
+			$profile = $server->combatProfile ?? "balanced-crossplay";
+			if($profile === "classic-015"){
+				self::$defaultKnockBackData = new KnockBackData(true, 0.42, 0.38, $server->combatCooldownTicks ?? 8, true, 2.6, 0.88);
+			}elseif($profile === "modern"){
+				self::$defaultKnockBackData = new KnockBackData(true, 0.38, 0.40, $server->combatCooldownTicks ?? 12, true, 2.3, 0.82);
+			}else{
+				self::$defaultKnockBackData = new KnockBackData(true, 0.40, 0.39, $server->combatCooldownTicks ?? 10, true, 2.5, 0.85);
+			}
+			return;
+		}
+
+		self::$defaultKnockBackData = new KnockBackData(
+			false,
+			$kbData["modX"],
+			$kbData["modY"],
+			$kbData["delay"],
+			$kbData["verticalLimitEnabled"],
+			$kbData["verticalLimit"],
+			$kbData["verticalLimitMultiplier"]
+		);
 	}
 
 	public function __toString(){

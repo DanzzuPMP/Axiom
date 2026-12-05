@@ -7,6 +7,13 @@ kill-thread:
  timeout: 10
 
 entity:
+ combat:
+  # Preset: "classic-015", "balanced-crossplay", or "modern"
+  profile: "balanced-crossplay"
+  # Overrides (-1 uses active profile default)
+  attack-cooldown-ticks: -1
+  max-reach: 4.5
+  max-cps: 20
  knockBack:
   #If vanilla is true, then the settings below will not work.
   vanilla: true
@@ -69,8 +76,12 @@ mobs:
  max-hostile-per-player: 16
 
 redstone:
- #Choose if the redstone system is enabled (disables redstone when false)
+ # Full redstone circuit simulation (wire, repeaters, redstone torches)
  enable: false
+ # Lightweight essential redstone controls (levers, buttons, plates, doors, trapdoors, TNT, hoppers)
+ essential: true
+ # Item transfer interval in game ticks for Hoppers (default 8)
+ hopper-transfer-ticks: 8
  #Choose if frequency pulses are enabled
  frequency-pulse: false
  #Set pulse frequency in seconds (default 1s)
@@ -157,6 +168,10 @@ anti-mcbot:
  # Filter obvious bot-wave usernames & headless spam during active join surges
  surge-pattern-filter: true
 
+worldgen:
+ # Overworld terrain generator style: "axiom" (TerraForged highlands) or "vanilla" (classic rolling terrain)
+ mode: "axiom"
+
 structures:
  # Enable automatic Overworld vanilla structure generation
  enabled: true
@@ -165,62 +180,62 @@ structures:
  # Per-structure generation settings: region = chunk grid spacing (smaller = more frequent), chance = 0..100%
  village:
   enabled: true
-  region: 20
-  chance: 90
+  region: 28
+  chance: 85
  desert-temple:
   enabled: true
-  region: 18
-  chance: 85
+  region: 30
+  chance: 80
  desert-feature:
   enabled: true
-  region: 14
-  chance: 85
+  region: 22
+  chance: 65
  jungle-temple:
   enabled: true
-  region: 18
-  chance: 85
+  region: 30
+  chance: 80
  witch-hut:
   enabled: true
-  region: 16
-  chance: 85
+  region: 26
+  chance: 80
  igloo:
   enabled: true
-  region: 16
-  chance: 85
+  region: 28
+  chance: 80
   basement-chance: 50
  pillager-outpost:
   enabled: true
-  region: 18
-  chance: 85
+  region: 30
+  chance: 75
  woodland-mansion:
   enabled: true
-  region: 22
-  chance: 85
+  region: 56
+  chance: 75
  ocean-monument:
   enabled: true
-  region: 22
-  chance: 85
+  region: 34
+  chance: 75
  shipwreck:
   enabled: true
-  region: 14
-  chance: 85
+  region: 22
+  chance: 75
  ocean-ruins:
+  enabled: true
+  region: 18
+  chance: 70
+ ruined-portal:
+  enabled: true
+  region: 26
+  chance: 75
+ fossil:
+  enabled: true
+  region: 22
+  chance: 65
+ dungeon:
   enabled: true
   region: 12
   chance: 80
- ruined-portal:
-  enabled: true
-  region: 14
-  chance: 80
- fossil:
-  enabled: true
-  region: 16
-  chance: 75
- dungeon:
-  enabled: true
-  region: 10
-  chance: 85
  regional-outposts:
-  enabled: true
-  region: 14
-  chance: 80
+  enabled: false
+  region: 36
+  chance: 50

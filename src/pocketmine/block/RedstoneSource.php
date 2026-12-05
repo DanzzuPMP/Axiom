@@ -31,6 +31,11 @@ class RedstoneSource extends Flowable{
 		return $this->getLevelNonNull()->getServer()->redstoneEnabled;
 	}
 
+	public function canCalcEssential() : bool{
+		$server = $this->getLevelNonNull()->getServer();
+		return $server->redstoneEnabled || $server->essentialRedstoneEnabled;
+	}
+
 	public function place(Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, Player $player = null) : bool{
 		$place = $this->getLevelNonNull()->setBlock($this, $this, true);
 		if($this->isActivated()){

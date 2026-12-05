@@ -35,9 +35,7 @@ class BehaviorPool{
 
 						unset($this->workingBehaviors[$id]);
 					}
-				}
-
-				if($this->canUse($entry) and $behavior->canStart()){
+				}elseif($this->canUse($entry) and $behavior->canStart()){
 					$behavior->onStart();
 
 					$this->workingBehaviors[$id] = $entry;

@@ -20,6 +20,7 @@ use pocketmine\entity\helper\EntityMoveHelper;
 use pocketmine\entity\pathfinder\EntityNavigator;
 use pocketmine\math\Vector3;
 use pocketmine\Player;
+use pocketmine\Server;
 use pocketmine\timings\Timings;
 use function abs;
 use function boolval;
@@ -103,7 +104,8 @@ abstract class Mob extends Living{
 		$this->bodyHelper = new EntityBodyHelper($this);
 
 		$this->addBehaviors();
-		$this->setImmobile(boolval($this->namedtag->getByte("Immobile", $this->namedtag->getByte("NoAI", 1))));
+		$defaultImmobile = ($this->server->mobAiEnabled ?? false) ? 0 : 1;
+		$this->setImmobile(boolval($this->namedtag->getByte("Immobile", $this->namedtag->getByte("NoAI", $defaultImmobile))));
 
 		$this->stepHeight = 0.6;
 	}
@@ -133,6 +135,14 @@ abstract class Mob extends Living{
 				$interval = $this->server->mobAiTickInterval ?? 2;
 				if($interval <= 1 || (($currentTick + $this->id) % $interval) === 0){
 					$hasUpdate = $this->onBehaviorUpdate();
+				}else{
+					// Preserve smooth ground/water motion on skipped AI ticks so mobs do not stutter at half speed
+					if($this->isJumping && $this->isInsideOfWater()){
+						$this->handleWaterJump();
+					}elseif($this->moveForward != 0.0 or $this->moveStrafing != 0.0){
+						$this->moveWithHeading($this->moveStrafing, $this->moveForward);
+						$hasUpdate = true;
+					}
 				}
 			}elseif(($this->ticksLived % 20) === 0){
 				$this->tryToDespawn();
@@ -407,12 +417,12 @@ abstract class Mob extends Living{
 
 	public function faceEntity(Entity $entity, float $dxz, float $dy) : void{
 		if($entity instanceof Living){
-			$d2 = $entity->y + $entity->getEyeHeight() - ($this->y + $this->getEyeHeight());
+			$targetY = $entity->y + $entity->getEyeHeight();
 		}else{
-			$d2 = ($entity->y + $entity->getBoundingBox()->maxY) / 2 - ($this->y + $this->getEyeHeight());
+			$targetY = ($entity->y + $entity->getBoundingBox()->maxY) / 2;
 		}
 
-		$this->lookAt(new Vector3($entity->x, $d2, $entity->z));
+		$this->lookAt(new Vector3($entity->x, $targetY, $entity->z));
 
 		$this->yaw = EntityLookHelper::updateRotation($this->lastYaw, $this->yaw, $dxz);
 		$this->pitch = EntityLookHelper::updateRotation($this->lastPitch, $this->pitch, $dy);

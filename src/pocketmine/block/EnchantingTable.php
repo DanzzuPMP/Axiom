@@ -55,7 +55,15 @@ class EnchantingTable extends Transparent{
 
 	public function onActivate(Item $item, Player $player = null) : bool{
 		if($player instanceof Player){
-			
+			$level = $this->getLevelNonNull();
+			$tile = $level->getTile($this);
+			if(!($tile instanceof TileEnchantTable)){
+				$tile = Tile::createTile(Tile::ENCHANT_TABLE, $level, TileEnchantTable::createNBT($this));
+			}
+			// 0.15.10 client crashes if BlockEntity is missing when ContainerOpenPacket arrives
+			if($tile instanceof TileEnchantTable){
+				$tile->spawnTo($player);
+			}
 
 			$player->addWindow(new EnchantInventory($this));
 		}

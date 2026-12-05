@@ -32,6 +32,72 @@ trait OverworldStructuresExtension{
 	private static array $anchorCache = [];
 
 	/**
+	 * Priority hierarchy for cross-structure separation:
+	 * Higher-priority (smaller index) structures claim regions first; lower-priority structures
+	 * probe alternate spots within their region if they fall within minSepChunks of another landmark.
+	 * [key => [priority, defRegion, defChance, salt, minSepChunks]]
+	 */
+	private const LANDMARK_SETS = [
+		"woodland-mansion" => [1, 56, 75, 0xC7D8E9, 12],
+		"ocean-monument"   => [2, 34, 75, 0xD8E9FA, 10],
+		"pillager-outpost" => [3, 30, 75, 0xB4C5D6, 10],
+		"desert-temple"    => [4, 30, 80, 0x11A2B3, 10],
+		"jungle-temple"    => [5, 30, 80, 0xA1B2C3, 10],
+		"igloo"            => [6, 28, 80, 0x44D8E9, 8],
+		"witch-hut"        => [7, 26, 80, 0x33C6D7, 8],
+		"ruined-portal"    => [8, 26, 75, 0x0D1E2F, 8],
+		"shipwreck"        => [9, 22, 75, 0xE1F2A3, 6],
+	];
+
+	private function isTooCloseToOtherLandmarks(int $ccx, int $ccz, int $seed, string $selfKey) : bool{
+		$selfMeta = self::LANDMARK_SETS[$selfKey] ?? null;
+		if($selfMeta === null){
+			return false;
+		}
+		[$selfPrio, , , , $selfSep] = $selfMeta;
+
+		foreach(self::LANDMARK_SETS as $otherKey => [$otherPrio, $defRegion, $defChance, $otherSalt, $otherSep]){
+			if($otherKey === $selfKey || $otherPrio >= $selfPrio){
+				continue;
+			}
+			[$enabled, $region, $chance] = $this->resolveStructureRule($otherKey, $defRegion, $defChance);
+			if(!$enabled){
+				continue;
+			}
+			$minDist = max($selfSep, $otherSep);
+			$rx = self::floorDiv($ccx, $region);
+			$rz = self::floorDiv($ccz, $region);
+			$margin = min(4, max(1, (int) ($region / 5)));
+			$span = max(1, $region - $margin * 2);
+
+			for($drx = -1; $drx <= 1; ++$drx){
+				for($drz = -1; $drz <= 1; ++$drz){
+					$orx = $rx + $drx;
+					$orz = $rz + $drz;
+					$oh = self::regionHash($orx, $orz, $seed, $otherSalt);
+					if((abs($oh >> 19) % 100) >= $chance){
+						continue;
+					}
+					// Fast check against resolved winner if cached, otherwise primary grid anchor
+					$cachePrefix = "$seed:$otherSalt:$region:$chance:$orx:$orz";
+					$cached = self::$anchorCache[$cachePrefix] ?? null;
+					if(is_array($cached)){
+						$ocx = $cached[1];
+						$ocz = $cached[2];
+					}else{
+						$ocx = $orx * $region + $margin + (abs($oh) % $span);
+						$ocz = $orz * $region + $margin + (abs($oh >> 8) % $span);
+					}
+					if(abs($ccx - $ocx) <= $minDist && abs($ccz - $ocz) <= $minDist){
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
 	 * Resolves [enabled, regionChunks, chancePct, basementChance] for a structure key.
 	 *
 	 * @return array{0:bool,1:int,2:int,3:int}
@@ -89,6 +155,9 @@ trait OverworldStructuresExtension{
 				$ccz = $rz * $region + $margin + (abs($ph >> 8) % $span);
 
 				if($skipNearVillage && VillagePopulator::hasVillageInRegion($ccx, $ccz, $seed, $this->config)){
+					continue;
+				}
+				if($this->isTooCloseToOtherLandmarks($ccx, $ccz, $seed, $key)){
 					continue;
 				}
 				$ox = ($ccx << 4) + $offsetX;
@@ -193,7 +262,7 @@ trait OverworldStructuresExtension{
 		$allowed = [Biome::FOREST => true, Biome::BIRCH_FOREST => true, Biome::SWAMP => true, Biome::SMALL_MOUNTAINS => true];
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
-			"jungle-temple", 18, 85, 0xA1B2C3,
+			"jungle-temple", 30, 80, 0xA1B2C3,
 			$w, $d, 1, 1, $allowed, 5, 64, 88, false, true, 2, 20
 		);
 		if($spot === null){
@@ -354,337 +423,164 @@ trait OverworldStructuresExtension{
 	}
 
 	/**
-	 * Pillager Outpost (Watchtower + surrounding Tent, Target, Log Pile & Dark Oak Cage).
+	 * Official Mojang Pillager Outpost: Watchtower (15x21x15) + auxiliary Tents, Cage, Logs & Targets.
 	 */
 	private function tryPillagerOutpost(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
 		$allowed = [Biome::PLAINS => true, Biome::DESERT => true, Biome::TAIGA => true, Biome::ICE_PLAINS => true, Biome::FOREST => true, Biome::BIRCH_FOREST => true];
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
-			"pillager-outpost", 18, 85, 0xB4C5D6,
-			19, 19, -1, -1, $allowed, 5, 64, 88, false, true, 2, 16
+			"pillager-outpost", 30, 75, 0xB4C5D6,
+			19, 19, -2, -2, $allowed, 5, 64, 86, false, true, 2, 16
 		);
 		if($spot === null){
 			return;
 		}
-		[, $ox, $oz, $gy] = $spot;
-		$cx = $ox + 9;
-		$cz = $oz + 9;
+		[$h, $ox, $oz, $gy] = $spot;
+		$rot = abs($h >> 4) & 3;
+		$tx = $ox + 2;
+		$tz = $oz + 2;
+		$this->clearVegetatedSpace($out, $ox - 2, $gy, $oz - 2, 23, 25, 23);
 
-		$this->clearVegetatedSpace($out, $ox, $gy, $oz, 19, 17, 19);
-
-		// 1. 9x9 Watchtower anchored solidly on cobblestone skirt
-		for($dx = -4; $dx <= 4; ++$dx){
-			for($dz = -4; $dz <= 4; ++$dz){
-				$wx = $cx + $dx;
-				$wz = $cz + $dz;
-				$this->groundColumn($out, $wx, $gy, $wz, Block::COBBLESTONE, 0, 10);
-				$this->setBlock($out, $wx, $gy, $wz, (($dx * $dz) & 1) ? Block::MOSSY_COBBLESTONE : Block::COBBLESTONE, 0);
+		// Grounded cobblestone/grass earthwork apron under 15x15 watchtower base so slopes never float
+		for($lx = 0; $lx < 15; ++$lx){
+			for($lz = 0; $lz < 15; ++$lz){
+				$this->groundColumn($out, $tx + $lx, $gy, $tz + $lz, Block::COBBLESTONE, 0, 8);
 			}
 		}
 
-		// Ground cobblestone keep (y = 1..4)
-		for($ly = 1; $ly <= 4; ++$ly){
-			for($dx = -3; $dx <= 3; ++$dx){
-				for($dz = -3; $dz <= 3; ++$dz){
-					$isWall = (abs($dx) === 3 || abs($dz) === 3);
-					$isPillar = (abs($dx) === 3 && abs($dz) === 3);
-					$wx = $cx + $dx;
-					$wz = $cz + $dz;
-					if($isPillar){
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::LOG2, 1); // Dark Oak Log
-					}elseif($isWall){
-						if(($dx === 0 || $dz === 0) && $ly <= 2){
-							$this->setBlock($out, $wx, $gy + $ly, $wz, Block::AIR, 0);
-						}else{
-							$this->setBlock($out, $wx, $gy + $ly, $wz, ($ly === 4) ? Block::PLANKS : Block::COBBLESTONE, ($ly === 4) ? 5 : 0);
-						}
-					}else{
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::AIR, 0);
-					}
-				}
-			}
-		}
+		$towerTpl = ((abs($h >> 7) % 3) === 0) ? "pillager_outpost/watchtower_overgrown" : "pillager_outpost/watchtower";
+		VanillaNbtStructure::place($out, $towerTpl, $tx, $gy, $tz, $rot, false, $h);
 
-		// Middle Birch & Dark Oak timber tower shaft (y = 5..8)
-		for($ly = 5; $ly <= 8; ++$ly){
-			for($dx = -3; $dx <= 3; ++$dx){
-				for($dz = -3; $dz <= 3; ++$dz){
-					$isWall = (abs($dx) === 3 || abs($dz) === 3);
-					$isPillar = (abs($dx) === 3 && abs($dz) === 3);
-					$wx = $cx + $dx;
-					$wz = $cz + $dz;
-					if($ly === 5 && !$isWall){
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::PLANKS, 2); // Birch interior floor
-						continue;
-					}
-					if($isPillar){
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::LOG2, 1);
-					}elseif($isWall){
-						if($ly === 7 && (abs($dx) === 1 || abs($dz) === 1)){
-							$this->setBlock($out, $wx, $gy + $ly, $wz, Block::FENCE, 5); // Dark Oak Fence windows
-						}else{
-							$this->setBlock($out, $wx, $gy + $ly, $wz, Block::PLANKS, 2);
-						}
-					}else{
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::AIR, 0);
-					}
+		// Auxiliary outpost features grounded neatly around watchtower perimeter
+		$extras = [
+			["pillager_outpost/feature_tent1", -9, 2],
+			["pillager_outpost/feature_cage1", 17, 1],
+			["pillager_outpost/feature_logs", 3, -9],
+			["pillager_outpost/feature_targets", 5, 17],
+		];
+		foreach($extras as $idx => [$tpl, $dx, $dz]){
+			$fx = $tx + $dx;
+			$fz = $tz + $dz;
+			$sz = VanillaNbtStructure::getRotatedSize($tpl, ($rot + $idx) & 3);
+			if($sz === null){
+				continue;
+			}
+			[$sy,] = $this->sampleSurface($level, $fx + (int) ($sz[0] / 2), $fz + (int) ($sz[2] / 2), $gen);
+			if($sy < 63 || $sy > 90){
+				continue;
+			}
+			for($lx = 0; $lx < $sz[0]; ++$lx){
+				for($lz = 0; $lz < $sz[2]; ++$lz){
+					$this->groundColumn($out, $fx + $lx, $sy, $fz + $lz, Block::DIRT, 0, 5);
 				}
 			}
-		}
-
-		// Top lookout overhanging balcony (y = 9..13)
-		for($dx = -4; $dx <= 4; ++$dx){
-			for($dz = -4; $dz <= 4; ++$dz){
-				$wx = $cx + $dx;
-				$wz = $cz + $dz;
-				$outer = (abs($dx) === 4 || abs($dz) === 4);
-				$this->setBlock($out, $wx, $gy + 9, $wz, Block::PLANKS, 5);
-				if($outer){
-					if(abs($dx) === 4 && abs($dz) === 4){
-						for($ry = 10; $ry <= 12; ++$ry){
-							$this->setBlock($out, $wx, $gy + $ry, $wz, Block::LOG2, 1);
-						}
-					}else{
-						$this->setBlock($out, $wx, $gy + 10, $wz, Block::FENCE, 5);
-					}
-				}
-				if(abs($dx) <= 3 && abs($dz) <= 3){
-					$this->setBlock($out, $wx, $gy + 13, $wz, Block::PLANKS, 5);
-				}
-				if((abs($dx) === 4 || abs($dz) === 4) && !(abs($dx) === 4 && abs($dz) === 4)){
-					$this->setBlock($out, $wx, $gy + 13, $wz, Block::STONE_SLAB, 5);
-				}
-			}
-		}
-		// Pyramidal Dark Oak Roof peak (y = 14..15)
-		for($dx = -2; $dx <= 2; ++$dx){
-			for($dz = -2; $dz <= 2; ++$dz){
-				$this->setBlock($out, $cx + $dx, $gy + 14, $cz + $dz, Block::PLANKS, 5);
-				if(abs($dx) <= 1 && abs($dz) <= 1){
-					$this->setBlock($out, $cx + $dx, $gy + 15, $cz + $dz, Block::COBBLESTONE_WALL, 0);
-				}
-			}
-		}
-		// Internal ladder shaft to lookout + chest + banners + torches
-		for($ly = 1; $ly <= 9; ++$ly){
-			$this->setBlock($out, $cx, $gy + $ly, $cz - 2, Block::LADDER, 3);
-		}
-		$this->setBlock($out, $cx, $gy + 10, $cz + 2, Block::CHEST, 2);
-		$this->setBlock($out, $cx - 2, $gy + 10, $cz - 2, Block::CRAFTING_TABLE, 0);
-		$this->setBlock($out, $cx + 2, $gy + 10, $cz + 2, Block::TORCH, 5);
-		$this->setBlock($out, $cx, $gy + 16, $cz, Block::STANDING_BANNER, 0);
-		$this->setBlock($out, $cx, $gy + 6, $cz + 4, Block::WALL_BANNER, 3);
-
-		// 2. Surrounding Outpost features (clipped cleanly)
-		// Wool tent on West side (-7, 0)
-		[$tentY,] = $this->sampleSurface($level, $cx - 7, $cz, $gen);
-		if($tentY >= 63 && $tentY <= 88){
-			for($dz = -2; $dz <= 2; ++$dz){
-				$this->setBlock($out, $cx - 8, $tentY + 1, $cz + $dz, Block::FENCE, 5);
-				$this->setBlock($out, $cx - 6, $tentY + 1, $cz + $dz, Block::FENCE, 5);
-				$this->setBlock($out, $cx - 8, $tentY + 2, $cz + $dz, Block::WOOL, ($dz & 1) ? 14 : 0);
-				$this->setBlock($out, $cx - 6, $tentY + 2, $cz + $dz, Block::WOOL, ($dz & 1) ? 14 : 0);
-				$this->setBlock($out, $cx - 7, $tentY + 3, $cz + $dz, Block::WOOL, ($dz & 1) ? 14 : 0);
-			}
-			$this->setBlock($out, $cx - 7, $tentY + 1, $cz, Block::CRAFTING_TABLE, 0);
-		}
-
-		// Target dummy on East side (+7, +4) & Dark Oak Cage at (+7, -5)
-		[$tY,] = $this->sampleSurface($level, $cx + 7, $cz + 4, $gen);
-		if($tY >= 63 && $tY <= 88){
-			$this->setBlock($out, $cx + 7, $tY + 1, $cz + 4, Block::FENCE, 5);
-			$this->setBlock($out, $cx + 7, $tY + 2, $cz + 4, Block::HAY_BALE, 0);
-			$this->setBlock($out, $cx + 7, $tY + 3, $cz + 4, Block::PUMPKIN, 0);
-		}
-		[$cY,] = $this->sampleSurface($level, $cx + 7, $cz - 5, $gen);
-		if($cY >= 63 && $cY <= 88){
-			for($dx = -1; $dx <= 1; ++$dx){
-				for($dz = -1; $dz <= 1; ++$dz){
-					$this->groundColumn($out, $cx + 7 + $dx, $cY, $cz - 5 + $dz, Block::COBBLESTONE, 0, 4);
-					$edge = (abs($dx) === 1 || abs($dz) === 1);
-					if($edge){
-						$this->setBlock($out, $cx + 7 + $dx, $cY + 1, $cz - 5 + $dz, Block::FENCE, 5);
-						$this->setBlock($out, $cx + 7 + $dx, $cY + 2, $cz - 5 + $dz, Block::FENCE, 5);
-					}
-					$this->setBlock($out, $cx + 7 + $dx, $cY + 3, $cz - 5 + $dz, Block::WOODEN_SLAB, 5);
-				}
-			}
-			$this->setBlock($out, $cx + 7, $cY + 1, $cz - 4, Block::DARK_OAK_FENCE_GATE, 0);
+			VanillaNbtStructure::place($out, $tpl, $fx, $sy, $fz, ($rot + $idx) & 3, false, $h + $idx);
 		}
 	}
 
 	/**
-	 * Woodland Mansion (23x23, 3-story Dark Oak & Cobblestone manor with foundation skirt).
+	 * Authentic Modular Mojang Woodland Mansion assembled from official woodland_mansion/*.nbt rooms,
+	 * grand entrance foyer, staircase, exterior dark oak facade walls & pitched roof.
 	 */
 	private function tryWoodlandMansion(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$w = 23;
-		$d = 23;
-		$allowed = [Biome::FOREST => true, Biome::BIRCH_FOREST => true, Biome::TAIGA => true, Biome::SMALL_MOUNTAINS => true];
+		$w = 29;
+		$d = 25;
+		$allowed = [Biome::FOREST => true, Biome::BIRCH_FOREST => true, Biome::TAIGA => true];
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
-			"woodland-mansion", 22, 85, 0xC7D8E9,
-			$w, $d, -3, -3, $allowed, 7, 64, 88, false, true, 2, 20
+			"woodland-mansion", 56, 75, 0xC7D8E9,
+			$w, $d, -6, -4, $allowed, 6, 64, 86, false, true, 3, 20
 		);
 		if($spot === null){
 			return;
 		}
-		[, $ox, $oz, $gy] = $spot;
+		[$h, $ox, $oz, $gy] = $spot;
 
-		$this->clearVegetatedSpace($out, $ox - 1, $gy, $oz - 1, $w + 2, 19, $d + 2);
+		$this->clearVegetatedSpace($out, $ox - 1, $gy, $oz - 1, $w + 2, 24, $d + 2);
 
-		// 1. Solid Cobblestone foundation skirt (fills slopes so mansion never floats)
-		for($lx = 0; $lx < $w; ++$lx){
-			for($lz = 0; $lz < $d; ++$lz){
+		// 1. Solid Cobblestone foundation skirt (0..23 x 0..23 core + front steps porch 24..28)
+		for($lx = 0; $lx < 24; ++$lx){
+			for($lz = 0; $lz < 24; ++$lz){
 				$wx = $ox + $lx;
 				$wz = $oz + $lz;
-				if(!$out->contains($wx, $wz)){
-					continue;
-				}
-				$this->groundColumn($out, $wx, $gy, $wz, Block::COBBLESTONE, 0, 12);
-				$isBorder = ($lx <= 1 || $lx >= $w - 2 || $lz <= 1 || $lz >= $d - 2);
-				$this->setBlock($out, $wx, $gy, $wz, $isBorder ? Block::COBBLESTONE : Block::PLANKS, $isBorder ? 0 : 5);
-			}
-		}
-
-		// 2. Floor 1 (y = 1..5) & Floor 2 (y = 6..11) walls & interior clear
-		for($ly = 1; $ly <= 11; ++$ly){
-			for($lx = 1; $lx < $w - 1; ++$lx){
-				for($lz = 1; $lz < $d - 1; ++$lz){
-					$wx = $ox + $lx;
-					$wz = $oz + $lz;
-					if(!$out->contains($wx, $wz)){
-						continue;
-					}
-					$isOuter = ($lx === 1 || $lx === $w - 2 || $lz === 1 || $lz === $d - 2);
-					$isPillar = (($lx === 1 || $lx === $w - 2 || $lx === 7 || $lx === 15) && ($lz === 1 || $lz === $d - 2 || $lz === 7 || $lz === 15));
-
-					if($ly === 6){
-						// Floor 2 deck (leave grand foyer stairwell cutout lx=10..12, lz=5..8)
-						$isStairGap = ($lx >= 10 && $lx <= 12 && $lz >= 5 && $lz <= 9);
-						$this->setBlock($out, $wx, $gy + $ly, $wz, $isStairGap ? Block::AIR : Block::PLANKS, $isStairGap ? 0 : 5);
-						continue;
-					}
-
-					if(!$isOuter){
-						// Interior partition wall down the center at lx=11 except doorways
-						if($lx === 11 && $lz >= 11 && !($lz >= 14 && $lz <= 15 && $ly % 6 >= 1 && $ly % 6 <= 3)){
-							$this->setBlock($out, $wx, $gy + $ly, $wz, Block::PLANKS, 2);
-						}else{
-							$this->setBlock($out, $wx, $gy + $ly, $wz, Block::AIR, 0);
-						}
-						continue;
-					}
-
-					// Front entrance portico on South (-Z, lz = 1)
-					if($lz === 1 && $lx >= 10 && $lx <= 12 && $ly <= 3){
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::AIR, 0);
-					}elseif($isPillar){
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::LOG2, 1); // Dark Oak pillar
-					}elseif(($ly % 6 === 2 || $ly % 6 === 3) && (($lx % 4 === 3 && ($lz === 1 || $lz === $d - 2)) || ($lz % 4 === 3 && ($lx === 1 || $lx === $w - 2)))){
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::GLASS_PANE, 0);
-					}elseif($ly === 1 || $ly === 11){
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::COBBLESTONE, 0);
-					}else{
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::PLANKS, 5); // Dark Oak walls
-					}
+				if($out->contains($wx, $wz)){
+					$this->groundColumn($out, $wx, $gy, $wz, Block::COBBLESTONE, 0, 12);
+					$this->setBlock($out, $wx, $gy, $wz, Block::COBBLESTONE, 0);
 				}
 			}
 		}
 
-		// Portico archway + steps (lz = 0, lx = 9..13)
-		for($lx = 9; $lx <= 13; ++$lx){
-			$this->setBlock($out, $ox + $lx, $gy, $oz, Block::COBBLESTONE_STAIRS, 2);
-			if($lx === 9 || $lx === 13){
-				for($ly = 1; $ly <= 5; ++$ly){
-					$this->setBlock($out, $ox + $lx, $gy + $ly, $oz, Block::LOG2, 1);
+		// 2. Floor 1 (y = gy) & Floor 2 (y = gy + 8) Mojang interior rooms on 8x8 cell grid
+		// Cells (1..2, 0..1) + front porch = entrance.nbt (21x19x16)
+		VanillaNbtStructure::place($out, "woodland_mansion/entrance", $ox + 8, $gy, $oz, 0, true, $h);
+
+		// Floor 1 West wing (0, 0..1 -> [ox+1..ox+7, oz+1..oz+15]): 1x2 dining/hallway room
+		$r1x2a = ["woodland_mansion/1x2_a1", "woodland_mansion/1x2_a3", "woodland_mansion/1x2_a6", "woodland_mansion/1x2_s1"];
+		VanillaNbtStructure::place($out, $r1x2a[abs($h) % count($r1x2a)], $ox + 1, $gy, $oz + 1, 0, true, $h);
+
+		// Floor 1 & 2 South wing (0..1, 2 -> [ox+1..ox+15, oz+17..oz+23]): grand staircase connecting floors!
+		VanillaNbtStructure::place($out, "woodland_mansion/1x2_c_stairs", $ox + 1, $gy, $oz + 16, 3, true, $h);
+
+		// Floor 1 South-East corner (2, 2 -> [ox+17..ox+23, oz+17..oz+23]): library / altar / bedroom
+		$r1x1a = ["woodland_mansion/1x1_a1", "woodland_mansion/1x1_a2", "woodland_mansion/1x1_a4", "woodland_mansion/1x1_as1"];
+		VanillaNbtStructure::place($out, $r1x1a[abs($h >> 5) % count($r1x1a)], $ox + 16, $gy, $oz + 16, 0, true, $h);
+
+		// Floor 2 West wing (0, 0..1 @ y=gy+8): upper library/bedroom
+		$r1x2b = ["woodland_mansion/1x2_b1", "woodland_mansion/1x2_b2", "woodland_mansion/1x2_b3", "woodland_mansion/1x2_s2"];
+		VanillaNbtStructure::place($out, $r1x2b[abs($h >> 9) % count($r1x2b)], $ox + 1, $gy + 8, $oz + 1, 0, true, $h);
+
+		// Floor 2 South-East wing (2, 2 @ y=gy+8)
+		$r1x1b = ["woodland_mansion/1x1_b1", "woodland_mansion/1x1_b2", "woodland_mansion/1x1_b4"];
+		VanillaNbtStructure::place($out, $r1x1b[abs($h >> 12) % count($r1x1b)], $ox + 16, $gy + 8, $oz + 16, 0, true, $h);
+
+		// Interior dividers between Floor 1 & 2 rooms along z=16 & x=16
+		VanillaNbtStructure::place($out, "woodland_mansion/indoors_door_1", $ox + 15, $gy, $oz + 16, 0, false, $h);
+		VanillaNbtStructure::place($out, "woodland_mansion/indoors_wall_1", $ox, $gy, $oz + 15, 1, false, $h);
+
+		// 3. Exterior Perimeter Dark Oak & Cobblestone Walls around non-entrance edges (floors 1 & 2)
+		foreach([$gy, $gy + 8] as $fy){
+			// West facade (-X edge, x=0): z=0, 8, 16
+			foreach([0, 8, 16] as $zOff){
+				VanillaNbtStructure::place($out, $zOff === 8 ? "woodland_mansion/wall_window" : "woodland_mansion/wall_flat", $ox, $fy, $oz + $zOff, 0, false, $h);
+			}
+			// North facade (-Z edge, z=0): x=0, 8, 16
+			foreach([0, 8, 16] as $xOff){
+				if($fy === $gy && $xOff === 16){
+					continue; // Covered by entrance porch
 				}
+				VanillaNbtStructure::place($out, $xOff === 8 ? "woodland_mansion/wall_window" : "woodland_mansion/wall_flat", $ox + $xOff, $fy, $oz, 3, false, $h);
 			}
-		}
-		for($lx = 10; $lx <= 12; ++$lx){
-			$this->setBlock($out, $ox + $lx, $gy + 4, $oz, Block::PLANKS, 5);
-			$this->setBlock($out, $ox + $lx, $gy + 5, $oz, Block::COBBLESTONE, 0);
-		}
-		$this->setBlock($out, $ox + 11, $gy + 1, $oz + 1, Block::DARK_OAK_DOOR_BLOCK, 1);
-		$this->setBlock($out, $ox + 11, $gy + 2, $oz + 1, Block::DARK_OAK_DOOR_BLOCK, 8);
-		$this->setBlock($out, $ox + 10, $gy + 3, $oz, Block::WALL_BANNER, 2);
-		$this->setBlock($out, $ox + 12, $gy + 3, $oz, Block::WALL_BANNER, 2);
-
-		// Red Carpet foyer + Grand Staircase Floor 1 -> Floor 2
-		for($lz = 2; $lz <= 9; ++$lz){
-			for($lx = 10; $lx <= 12; ++$lx){
-				$this->setBlock($out, $ox + $lx, $gy + 1, $oz + $lz, Block::CARPET, 14);
+			// South facade (+Z edge, z=22..23): x=0, 8, 16
+			foreach([0, 8, 16] as $xOff){
+				VanillaNbtStructure::place($out, $xOff === 8 ? "woodland_mansion/wall_window" : "woodland_mansion/wall_flat", $ox + $xOff, $fy, $oz + 22, 1, false, $h);
 			}
-		}
-		for($s = 0; $s < 5; ++$s){
-			for($lx = 10; $lx <= 12; ++$lx){
-				$this->setBlock($out, $ox + $lx, $gy + 1 + $s, $oz + 5 + $s, Block::DARK_OAK_STAIRS, 3);
-			}
+			// East rear facade (+X edge, x=22..23) at z=16 (z=0..15 is entrance front)
+			VanillaNbtStructure::place($out, "woodland_mansion/wall_window", $ox + 22, $fy, $oz + 16, 2, false, $h);
 		}
 
-		// Floor 1 West Banquet Dining Hall & East Iron Bars Cell + Storage
-		for($lz = 13; $lz <= 19; ++$lz){
-			$this->setBlock($out, $ox + 5, $gy + 1, $oz + $lz, ($lz === 13 || $lz === 19) ? Block::FENCE : Block::WOODEN_SLAB, ($lz === 13 || $lz === 19) ? 5 : 13);
-			$this->setBlock($out, $ox + 4, $gy + 1, $oz + $lz, Block::CARPET, 12);
-			$this->setBlock($out, $ox + 6, $gy + 1, $oz + $lz, Block::CARPET, 12);
-		}
-		$this->setBlock($out, $ox + 3, $gy + 1, $oz + 19, Block::CHEST, 2);
-		$this->setBlock($out, $ox + 16, $gy + 1, $oz + 19, Block::CHEST, 2);
-		$this->setBlock($out, $ox + 18, $gy + 1, $oz + 19, Block::FURNACE, 2);
-		for($lx = 15; $lx <= 19; ++$lx){
-			$this->setBlock($out, $ox + $lx, $gy + 1, $oz + 13, Block::IRON_BARS, 0);
-			$this->setBlock($out, $ox + $lx, $gy + 2, $oz + 13, Block::IRON_BARS, 0);
-		}
-
-		// Floor 2 Library (West) & Secret Obsidian Vault (East)
-		for($lz = 13; $lz <= 19; ++$lz){
-			$this->setBlock($out, $ox + 3, $gy + 7, $oz + $lz, Block::BOOKSHELF, 0);
-			$this->setBlock($out, $ox + 3, $gy + 8, $oz + $lz, Block::BOOKSHELF, 0);
-		}
-		$this->setBlock($out, $ox + 6, $gy + 7, $oz + 16, Block::ENCHANTING_TABLE, 0);
-		$this->setBlock($out, $ox + 7, $gy + 7, $oz + 19, Block::CHEST, 2);
-
-		for($lx = 15; $lx <= 18; ++$lx){
-			for($lz = 14; $lz <= 17; ++$lz){
-				for($ly = 7; $ly <= 9; ++$ly){
-					$shell = ($lx === 15 || $lx === 18 || $lz === 14 || $lz === 17 || $ly === 9);
-					$this->setBlock($out, $ox + $lx, $gy + $ly, $oz + $lz, $shell ? Block::OBSIDIAN : Block::DIAMOND_BLOCK, 0);
-				}
-			}
-		}
-		$this->setBlock($out, $ox + 16, $gy + 7, $oz + 15, Block::CHEST, 2);
-
-		// Floor 2 balcony & Torches
-		foreach([[4, 4], [18, 4], [4, 18], [18, 18], [8, 11], [14, 11]] as [$tx, $tz]){
-			$this->setBlock($out, $ox + $tx, $gy + 4, $oz + $tz, Block::TORCH, 5);
-			$this->setBlock($out, $ox + $tx, $gy + 10, $oz + $tz, Block::TORCH, 5);
-		}
-
-		// 3. Tiered Gabled Dark Oak Roof & Attic (y = 12..17)
+		// 4. Pitched Dark Oak Roof & Attic (y = gy + 16 .. gy + 21) over 24x24 core
 		for($tier = 0; $tier <= 5; ++$tier){
-			$ry = $gy + 12 + $tier;
-			for($lx = $tier; $lx < $w - $tier; ++$lx){
-				for($lz = $tier; $lz < $d - $tier; ++$lz){
-					$wx = $ox + $lx;
-					$wz = $oz + $lz;
-					if(!$out->contains($wx, $wz)){
+			$ry = $gy + 16 + $tier;
+			for($lx = $tier; $lx < 24 - $tier; ++$lx){
+				for($lz = $tier; $lz < 24 - $tier; ++$lz){
+					// Preserve entrance front gable opening where entrance.nbt already reaches y=gy+18
+					if($lx >= 15 && $lz >= 4 && $lz <= 11 && $ry <= $gy + 18){
 						continue;
 					}
-					$edgeX = ($lx === $tier || $lx === $w - 1 - $tier);
-					$edgeZ = ($lz === $tier || $lz === $d - 1 - $tier);
-					if($edgeX || $edgeZ || $tier === 5){
-						$id = ($tier === 0 || $tier === 5) ? Block::COBBLESTONE : Block::PLANKS;
-						$meta = ($id === Block::PLANKS) ? 5 : 0;
-						$this->setBlock($out, $wx, $ry, $wz, $id, $meta);
-					}elseif($tier === 1){
-						$this->setBlock($out, $wx, $ry, $wz, Block::PLANKS, 5); // Attic floor
-					}else{
-						$this->setBlock($out, $wx, $ry, $wz, Block::AIR, 0);
+					$isEdge = ($lx === $tier || $lx === 23 - $tier || $lz === $tier || $lz === 23 - $tier);
+					if($tier === 0){
+						$this->setBlock($out, $ox + $lx, $ry, $oz + $lz, Block::PLANKS, 5);
+					}elseif($isEdge || $tier === 5){
+						$id = ($tier === 5) ? Block::COBBLESTONE : Block::PLANKS;
+						$this->setBlock($out, $ox + $lx, $ry, $oz + $lz, $id, $id === Block::PLANKS ? 5 : 0);
 					}
 				}
 			}
 		}
-		$this->setBlock($out, $ox + 11, $gy + 14, $oz + 11, Block::CHEST, 2);
-		$this->setBlock($out, $ox + 12, $gy + 14, $oz + 11, Block::TORCH, 5);
+
+		// Guarantee an Enchanting Table + Loot Chest inside Floor 2 altar/library room (cell 2,2)
+		$this->setBlock($out, $ox + 19, $gy + 9, $oz + 19, Block::ENCHANTING_TABLE, 0);
+		$this->setBlock($out, $ox + 18, $gy + 9, $oz + 21, Block::CHEST, 2);
 	}
 
 	/**
@@ -695,7 +591,7 @@ trait OverworldStructuresExtension{
 		$d = 23;
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
-			"ocean-monument", 22, 85, 0xD8E9FA,
+			"ocean-monument", 34, 75, 0xD8E9FA,
 			$w, $d, -3, -3, [Biome::OCEAN => true], 7, 36, 54, true, false, 2, 16
 		);
 		if($spot === null){
@@ -780,104 +676,74 @@ trait OverworldStructuresExtension{
 	}
 
 	/**
-	 * Sunken Wooden Shipwreck (7x17) resting on seabed with masts, cabin & 2 loot chests.
+	 * Official Mojang Sunken Shipwreck (shipwreck/*.nbt variants, mast/full/sideways/upsidedown).
 	 */
 	private function tryShipwreck(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$w = 7;
-		$d = 17;
+		$tpls = [
+			"shipwreck/with_mast",
+			"shipwreck/with_mast_degraded",
+			"shipwreck/rightsideup_full",
+			"shipwreck/rightsideup_full_degraded",
+			"shipwreck/sideways_full",
+			"shipwreck/upsidedown_full",
+			"shipwreck/rightsideup_fronthalf",
+			"shipwreck/rightsideup_backhalf",
+		];
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
-			"shipwreck", 14, 85, 0xE1F2A3,
-			$w, $d, 4, 0, [Biome::OCEAN => true], 6, 36, 56, true, false, 2, 14
-		);
-		if($spot === null){
-			return;
-		}
-		[, $ox, $oz, $gy] = $spot;
-		$gy = max(36, $gy);
-
-		// Wooden galleon hull (Spruce + Dark Oak ribs)
-		for($lz = 0; $lz < $d; ++$lz){
-			$halfW = ($lz <= 2 || $lz >= 14) ? 1 : (($lz === 3 || $lz === 13) ? 2 : 3);
-			for($lx = 3 - $halfW; $lx <= 3 + $halfW; ++$lx){
-				$wx = $ox + $lx;
-				$wz = $oz + $lz;
-				if(!$out->contains($wx, $wz)){
-					continue;
-				}
-				$this->groundColumn($out, $wx, $gy, $wz, Block::GRAVEL, 0, 4);
-				$this->setBlock($out, $wx, $gy, $wz, Block::PLANKS, 1);
-				$isSide = ($lx === 3 - $halfW || $lx === 3 + $halfW || $lz === 0 || $lz === $d - 1);
-				$wallTop = ($lz >= 11) ? 4 : 3;
-				for($ly = 1; $ly <= $wallTop; ++$ly){
-					if($isSide){
-						$id = ($ly === $wallTop) ? Block::PLANKS : Block::LOG;
-						$meta = ($id === Block::LOG) ? 1 : 5;
-						$this->setBlock($out, $wx, $gy + $ly, $wz, $id, $meta);
-					}elseif($ly === 2 && $lz >= 12){
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::PLANKS, 0); // Aft quarterdeck floor
-					}elseif($ly === 4 && $lz >= 12){
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::PLANKS, 5); // Cabin roof
-					}else{
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::STILL_WATER, 0);
-					}
-				}
-			}
-		}
-		// Bowsprit & broken mainmast + wool sails (clamped below Y=61 underwater or emerging cleanly)
-		for($my = 1; $my <= 10; ++$my){
-			$this->setBlock($out, $ox + 3, $gy + $my, $oz + 7, Block::LOG, 1);
-		}
-		for($dx = -2; $dx <= 2; ++$dx){
-			for($sy = 6; $sy <= 9; ++$sy){
-				if($gy + $sy <= 61){
-					$this->setBlock($out, $ox + 3 + $dx, $gy + $sy, $oz + 8, Block::WOOL, 0);
-				}
-			}
-		}
-		// Supply & Captain's Treasure Chests
-		$this->setBlock($out, $ox + 3, $gy + 1, $oz + 5, Block::CHEST, 3);
-		$this->setBlock($out, $ox + 3, $gy + 3, $oz + 14, Block::CHEST, 2);
-	}
-
-	/**
-	 * Submerged Stone Brick Ocean Ruins (7x7) with Magma, Sea Lantern & buried Chest.
-	 */
-	private function tryOceanRuins(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$spot = $this->findValidatedSpot(
-			$level, $chunkX, $chunkZ, $seed, $gen,
-			"ocean-ruins", 12, 80, 0xF2A3B4,
-			7, 7, 4, 4, [Biome::OCEAN => true], 4, 36, 58, true, false, 1, 14
+			"shipwreck", 22, 75, 0xE1F2A3,
+			15, 22, -2, -2, [Biome::OCEAN => true], 6, 36, 55, true, false, 2, 14
 		);
 		if($spot === null){
 			return;
 		}
 		[$h, $ox, $oz, $gy] = $spot;
-		for($lx = 0; $lx < 7; ++$lx){
-			for($lz = 0; $lz < 7; ++$lz){
-				$wx = $ox + $lx;
-				$wz = $oz + $lz;
-				if(!$out->contains($wx, $wz)){
-					continue;
-				}
-				$this->groundColumn($out, $wx, $gy, $wz, Block::GRAVEL, 0, 3);
-				$mh = abs($wx * 11 + $wz * 19 + $h);
-				$isWall = ($lx === 0 || $lx === 6 || $lz === 0 || $lz === 6);
-				$this->setBlock($out, $wx, $gy, $wz, ($mh % 5 === 0) ? Block::MAGMA : Block::STONE_BRICK, ($mh % 3));
-				if($isWall && !($lx === 3 && $lz === 0)){
-					$wh = 1 + ($mh % 3);
-					for($ly = 1; $ly <= $wh; ++$ly){
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::STONE_BRICK, ($ly + $mh) % 3);
-					}
-				}
+		$gy = max(36, $gy - 1);
+		$tpl = $tpls[abs($h >> 3) % count($tpls)];
+		$rot = abs($h >> 6) & 3;
+		$sz = VanillaNbtStructure::getRotatedSize($tpl, $rot) ?? [9, 9, 24];
+
+		for($lx = 0; $lx < $sz[0]; ++$lx){
+			for($lz = 0; $lz < $sz[2]; ++$lz){
+				$this->groundColumn($out, $ox + $lx, $gy, $oz + $lz, Block::GRAVEL, 0, 4);
 			}
 		}
-		$this->setBlock($out, $ox + 3, $gy + 2, $oz + 3, Block::SEA_LANTERN, 0);
-		$this->setBlock($out, $ox + 5, $gy, $oz + 5, Block::CHEST, 2);
+		VanillaNbtStructure::place($out, $tpl, $ox, $gy, $oz, $rot, false, $h, true);
 	}
 
 	/**
-	 * Overworld Ruined Nether Portal (9x9) with Netherrack sprawl, Gold Block, Crying Obsidian & Chest.
+	 * Official Mojang Submerged Ocean Ruins (underwater_ruin/*.nbt brick/cracked/mossy/warm ruins).
+	 */
+	private function tryOceanRuins(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
+		$small = [
+			"underwater_ruin/brick_1", "underwater_ruin/brick_2", "underwater_ruin/brick_3",
+			"underwater_ruin/cracked_1", "underwater_ruin/cracked_2", "underwater_ruin/mossy_1",
+			"underwater_ruin/mossy_2", "underwater_ruin/warm_4", "underwater_ruin/warm_5",
+			"underwater_ruin/big_brick_1", "underwater_ruin/big_mossy_1", "underwater_ruin/big_warm_4",
+		];
+		$spot = $this->findValidatedSpot(
+			$level, $chunkX, $chunkZ, $seed, $gen,
+			"ocean-ruins", 18, 70, 0xF2A3B4,
+			12, 12, 2, 2, [Biome::OCEAN => true], 5, 36, 57, true, false, 1, 14
+		);
+		if($spot === null){
+			return;
+		}
+		[$h, $ox, $oz, $gy] = $spot;
+		$tpl = $small[abs($h >> 4) % count($small)];
+		$rot = abs($h >> 7) & 3;
+		$sz = VanillaNbtStructure::getRotatedSize($tpl, $rot) ?? [7, 7, 7];
+
+		for($lx = 0; $lx < $sz[0]; ++$lx){
+			for($lz = 0; $lz < $sz[2]; ++$lz){
+				$this->groundColumn($out, $ox + $lx, $gy, $oz + $lz, Block::GRAVEL, 0, 3);
+			}
+		}
+		VanillaNbtStructure::place($out, $tpl, $ox, $gy, $oz, $rot, false, $h, true);
+	}
+
+	/**
+	 * Official Mojang Ruined Nether Portals (ruined_portal/portal_1..10 & rare giant_portal_1..3).
 	 */
 	private function tryRuinedPortal(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
 		$land = [
@@ -887,93 +753,49 @@ trait OverworldStructuresExtension{
 		];
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
-			"ruined-portal", 14, 80, 0x0D1E2F,
-			9, 9, 4, 4, $land, 4, 63, 88, false, true, 1, 14
+			"ruined-portal", 26, 75, 0x0D1E2F,
+			12, 12, 2, 2, $land, 4, 63, 86, false, true, 1, 14
 		);
 		if($spot === null){
 			return;
 		}
 		[$h, $ox, $oz, $gy] = $spot;
-		$cx = $ox + 4;
-		$cz = $oz + 4;
-		$this->clearVegetatedSpace($out, $ox, $gy + 1, $oz, 9, 8, 9);
+		$isGiant = (abs($h >> 14) % 7) === 0;
+		$tpl = $isGiant
+			? "ruined_portal/giant_portal_" . (1 + (abs($h) % 3))
+			: "ruined_portal/portal_" . (1 + (abs($h) % 10));
+		$rot = abs($h >> 5) & 3;
+		$sz = VanillaNbtStructure::getRotatedSize($tpl, $rot) ?? [9, 9, 9];
 
-		// Netherrack & Magma crater patch
-		for($dx = -4; $dx <= 4; ++$dx){
-			for($dz = -4; $dz <= 4; ++$dz){
-				$dist = sqrt($dx * $dx + $dz * $dz);
-				if($dist <= 3.9){
-					$wx = $cx + $dx;
-					$wz = $cz + $dz;
-					$mh = abs($wx * 13 + $wz * 29 + $h);
-					$this->groundColumn($out, $wx, $gy, $wz, Block::NETHERRACK, 0, 3);
-					$id = ($mh % 7 === 0) ? Block::MAGMA : Block::NETHERRACK;
-					$this->setBlock($out, $wx, $gy, $wz, $id, 0);
-				}
+		$this->clearVegetatedSpace($out, $ox, $gy + 1, $oz, $sz[0], $sz[1], $sz[2]);
+		for($lx = 0; $lx < $sz[0]; ++$lx){
+			for($lz = 0; $lz < $sz[2]; ++$lz){
+				$this->groundColumn($out, $ox + $lx, $gy, $oz + $lz, Block::NETHERRACK, 0, 5);
 			}
 		}
-
-		// Stone brick altar apron & weathered Obsidian / Crying Obsidian portal frame
-		for($lx = -2; $lx <= 2; ++$lx){
-			$this->setBlock($out, $cx + $lx, $gy + 1, $cz, ($lx >= -1 && $lx <= 1) ? Block::OBSIDIAN : Block::STONE_BRICK, 2);
-		}
-		// Left pillar (cx - 2) height 5 + right broken pillar (cx + 2) height 3
-		for($ly = 1; $ly <= 5; ++$ly){
-			$id = (($ly === 3 || $ly === 5) && ($h & 1) === 0) ? Block::CRYING_OBSIDIAN : Block::OBSIDIAN;
-			$this->setBlock($out, $cx - 2, $gy + $ly, $cz, $id, 0);
-		}
-		for($ly = 1; $ly <= 3; ++$ly){
-			$id = ($ly === 3) ? Block::CRYING_OBSIDIAN : Block::OBSIDIAN;
-			$this->setBlock($out, $cx + 2, $gy + $ly, $cz, $id, 0);
-		}
-		// Broken lintel & Gold Block crown
-		$this->setBlock($out, $cx - 1, $gy + 5, $cz, Block::OBSIDIAN, 0);
-		$this->setBlock($out, $cx, $gy + 5, $cz, Block::GOLD_BLOCK, 0);
-		$this->setBlock($out, $cx + 2, $gy + 1, $cz + 2, Block::CHEST, 2);
-		$this->setBlock($out, $cx - 2, $gy + 1, $cz + 2, Block::IRON_BARS, 0);
-		$this->setBlock($out, $cx - 2, $gy + 2, $cz + 2, Block::STONE_BRICK, 1);
+		VanillaNbtStructure::place($out, $tpl, $ox, $gy - 1, $oz, $rot, false, $h);
 	}
 
 	/**
-	 * Underground Bone Block Fossil Ribcage (Y = 36..50 in Desert & Swamp).
+	 * Official Mojang Underground Fossils (fossil/skull_1..4 & spine_1..4 with coal ore variants).
 	 */
 	private function tryFossil(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
-			"fossil", 16, 75, 0x1E2F40,
-			9, 11, 4, 3, [Biome::DESERT => true, Biome::SWAMP => true, Biome::PLAINS => true], 12, 56, 94, false, false, 1, 14
+			"fossil", 22, 65, 0x1E2F40,
+			11, 11, 2, 2, [Biome::DESERT => true, Biome::SWAMP => true, Biome::PLAINS => true], 12, 56, 94, false, false, 1, 14
 		);
 		if($spot === null){
 			return;
 		}
 		[$h, $ox, $oz] = $spot;
-		$cx = $ox + 4;
-		$cz = $oz + 5;
-		$fy = 36 + (abs($h >> 14) % 13);
-		// Spine along Z (dz = -4..4) + 4 arched ribcage rings
-		for($dz = -4; $dz <= 4; ++$dz){
-			$this->setBlock($out, $cx, $fy + 4, $cz + $dz, Block::BONE_BLOCK, 8);
-			if(abs($dz) % 2 === 0){
-				foreach([-3, 3] as $side){
-					$sign = $side < 0 ? -1 : 1;
-					$this->setBlock($out, $cx + $sign * 3, $fy + 1, $cz + $dz, Block::BONE_BLOCK, 0);
-					$this->setBlock($out, $cx + $sign * 3, $fy + 2, $cz + $dz, Block::BONE_BLOCK, 0);
-					$this->setBlock($out, $cx + $sign * 2, $fy + 3, $cz + $dz, Block::BONE_BLOCK, 4);
-					$this->setBlock($out, $cx + $sign * 1, $fy + 4, $cz + $dz, Block::BONE_BLOCK, 4);
-				}
-			}
-			// Hollow inside ribcage with scattered coal/diamond ore fossils
-			for($dx = -2; $dx <= 2; ++$dx){
-				for($ly = 0; $ly <= 3; ++$ly){
-					if($ly === 0 && $dx === 0 && $dz === 0){
-						$this->setBlock($out, $cx, $fy, $cz, Block::DIAMOND_ORE, 0);
-					}elseif($ly === 1 && abs($dx) <= 1 && abs($dz) <= 1 && (abs($dx + $dz) & 1) === 1){
-						$this->setBlock($out, $cx + $dx, $fy + $ly, $cz + $dz, Block::COAL_ORE, 0);
-					}else{
-						$this->setBlock($out, $cx + $dx, $fy + $ly, $cz + $dz, Block::AIR, 0);
-					}
-				}
-			}
-		}
+		$templates = [
+			"fossil/skull_1", "fossil/skull_2", "fossil/skull_3", "fossil/skull_4",
+			"fossil/spine_1", "fossil/spine_2", "fossil/spine_3", "fossil/spine_4",
+		];
+		$tpl = $templates[abs($h >> 11) % count($templates)];
+		$fy = 32 + (abs($h >> 14) % 15);
+		$rot = abs($h >> 5) & 3;
+		VanillaNbtStructure::place($out, $tpl, $ox, $fy, $oz, $rot, false, $h);
 	}
 }

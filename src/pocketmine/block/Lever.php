@@ -26,6 +26,10 @@ class Lever extends RedstoneSource{
 		return "Lever";
 	}
 
+	public function canCalc() : bool{
+		return $this->canCalcEssential();
+	}
+
 	public function getHardness() : float{
 		return 0.5;
 	}

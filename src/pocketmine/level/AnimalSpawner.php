@@ -30,6 +30,7 @@ use pocketmine\entity\WaterAnimal;
 use pocketmine\level\biome\Biome;
 use pocketmine\level\biome\SpawnListEntry;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use pocketmine\Player;
 use pocketmine\utils\Random;
 use pocketmine\utils\WeightedRandomItem;
@@ -154,7 +155,11 @@ class AnimalSpawner{
 	public static function getRandomChunkPosition(Level $level, int $x, int $z){
 		$i = $x * 16 + $level->random->nextBoundedInt(16);
 		$j = $z * 16 + $level->random->nextBoundedInt(16);
-		$k = $level->getHeightMap($i, $j) + 1;
+		$surfaceY = max(1, $level->getHeightMap($i, $j) + 1);
+		if($level->getDimensionId() === DimensionIds::OVERWORLD and $level->random->nextBoundedInt(10) < 6){
+			return new Vector3($i, $surfaceY, $j);
+		}
+		$k = $surfaceY;
 		if($k % 16 !== 0){
 			$k = $k + 16 - ($k % 16);
 		}
@@ -229,7 +234,7 @@ class AnimalSpawner{
 
 						$j += $random->nextBoundedInt(5) - $random->nextBoundedInt(5);
 
-						for($k += $random->nextBoundedInt(5) - $random->nextBoundedInt(5); $j < $sourceX or $j >= $sourceX + $xRange or $k < $sourceZ or $k >= $sourceZ + $xRange; $k = $i1 + $random->nextBoundedInt(5) - $random->nextBoundedInt(5)){
+						for($k += $random->nextBoundedInt(5) - $random->nextBoundedInt(5); $j < $sourceX or $j >= $sourceX + $xRange or $k < $sourceZ or $k >= $sourceZ + $zRange; $k = $i1 + $random->nextBoundedInt(5) - $random->nextBoundedInt(5)){
 							$j = $l + $random->nextBoundedInt(5) - $random->nextBoundedInt(5);
 						}
 					}

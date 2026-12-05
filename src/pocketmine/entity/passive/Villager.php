@@ -80,14 +80,15 @@ class Villager extends Mob implements Ageable{
 
 	protected function addBehaviors() : void{
 		$this->behaviorPool->setBehavior(0, new FloatBehavior($this));
-		$this->behaviorPool->setBehavior(1, new PanicBehavior($this, 4.0));
-		$this->behaviorPool->setBehavior(2, new RandomStrollBehavior($this, 2.0));
+		$this->behaviorPool->setBehavior(1, new PanicBehavior($this, 1.35));
+		$this->behaviorPool->setBehavior(2, new RandomStrollBehavior($this, 0.9));
 		$this->behaviorPool->setBehavior(3, new LookAtPlayerBehavior($this, 6.0));
 		$this->behaviorPool->setBehavior(4, new RandomLookAroundBehavior($this));
-		$this->behaviorPool->setBehavior(5, new AvoidMobTypeBehavior($this, Zombie::class, 6.0, 4.0, 4.2));
+		$this->behaviorPool->setBehavior(5, new AvoidMobTypeBehavior($this, Zombie::class, 6.0, 1.15, 1.3));
 	}
 
 	protected function initEntity() : void{
+		$this->setMovementSpeed(0.25);
 		parent::initEntity();
 
 		$profession = $this->namedtag->getInt("Profession", self::PROFESSION_FARMER);

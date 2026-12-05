@@ -777,6 +777,13 @@ final class JavaInterface implements AdvancedSourceInterface{
 		}
 	}
 
+	public static function getSessionForPlayer(Player $player) : ?JavaSession{
+		if(self::$instance === null){
+			return null;
+		}
+		return self::$instance->playerToSession[spl_object_hash($player)] ?? null;
+	}
+
 	public function putPacket(Player $player, DataPacket $packet, bool $needACK = false, bool $immediate = true){
 		$hash = spl_object_hash($player);
 		$session = $this->playerToSession[$hash] ?? null;

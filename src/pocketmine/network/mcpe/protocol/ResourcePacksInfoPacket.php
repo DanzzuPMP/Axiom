@@ -20,6 +20,7 @@ class ResourcePacksInfoPacket extends DataPacket{
 	public $mustAccept = false; 
 	public $hasAddons = false;
 	public $hasScripts = false; 
+	public $forceDisableVibrantVisuals = false;
 	public $worldTemplateId;
 	public $worldTemplateVersion;
 	public $forceServerPacks = false;
@@ -34,6 +35,9 @@ class ResourcePacksInfoPacket extends DataPacket{
 				$this->hasAddons = $this->getBool();
 			}
 	    	$this->hasScripts = $this->getBool();
+	    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_818){
+	    		$this->forceDisableVibrantVisuals = $this->getBool();
+	    	}
 	    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_448 && $this->getProtocol() < ProtocolInfo::PROTOCOL_729){
 	    	    $this->forceServerPacks = $this->getBool();
 	    	}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_766){
@@ -114,6 +118,9 @@ class ResourcePacksInfoPacket extends DataPacket{
                 $this->putBool($this->hasAddons);
 			}
             $this->putBool($this->hasScripts);
+            if($this->getProtocol() >= ProtocolInfo::PROTOCOL_818){
+            	$this->putBool($this->forceDisableVibrantVisuals);
+            }
 	    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_448 && $this->getProtocol() < ProtocolInfo::PROTOCOL_729){
 	    	    $this->putBool($this->forceServerPacks);
 	    	}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_766){

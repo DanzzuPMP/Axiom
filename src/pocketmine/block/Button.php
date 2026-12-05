@@ -20,6 +20,10 @@ abstract class Button extends RedstoneSource{
 		$this->meta = $meta;
 	}
 
+	public function canCalc() : bool{
+		return $this->canCalcEssential();
+	}
+
 	public function getVariantBitmask() : int{
 		return 0;
 	}

@@ -135,10 +135,12 @@ class StructurePopulator extends Populator{
 		$this->tryOceanRuins($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryRuinedPortal($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryFossil($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
-		$this->tryTaigaCabin($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
-		$this->tryForestShrine($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
-		$this->tryMountainOutpost($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
-		$this->tryStoneRuinOrCamp($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		if((bool) ($this->config["regional-outposts"]["enabled"] ?? false)){
+			$this->tryTaigaCabin($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+			$this->tryForestShrine($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+			$this->tryMountainOutpost($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+			$this->tryStoneRuinOrCamp($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		}
 		$this->tryDungeon($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 	}
 
@@ -208,8 +210,8 @@ class StructurePopulator extends Populator{
 		$d = 21;
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
-			"desert-temple", 18, 85, 0x11A2B3,
-			$w, $d, -2, -2, [Biome::DESERT => true], 6, 63, 88, false, true, 2, 16
+			"desert-temple", 30, 80, 0x11A2B3,
+			$w, $d, -2, -2, [Biome::DESERT => true], 5, 63, 86, false, true, 2, 16
 		);
 		if($spot === null){
 			return;
@@ -333,7 +335,7 @@ class StructurePopulator extends Populator{
 	 * 2. Desert Wells & Natural Palm Oases (16x16 chunk grid).
 	 */
 	private function tryDesertFeature(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "desert-feature", 14, 85, 0x22B4C5, 1);
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "desert-feature", 22, 65, 0x22B4C5, 1);
 		if($anchor === null){
 			return;
 		}
@@ -459,7 +461,7 @@ class StructurePopulator extends Populator{
 		$d = 9;
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
-			"witch-hut", 16, 85, 0x33C6D7,
+			"witch-hut", 26, 80, 0x33C6D7,
 			$w, $d, 4, 4, [Biome::SWAMP => true], 6, 40, 72, true, false, 1, 16
 		);
 		if($spot === null){
@@ -529,80 +531,48 @@ class StructurePopulator extends Populator{
 	}
 
 	/**
-	 * 4. Snowy Igloo Cabin (9x9) in Ice Plains using strictly 0.15.10 blocks (18x18 chunk grid).
+	 * 4. Official Mojang Snowy Igloo (igloo/top.nbt + 50% ladder shaft middle.nbt & bottom.nbt lab).
 	 */
 	private function trySnowyIgloo(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
-			"igloo", 16, 85, 0x44D8E9,
-			9, 11, 4, 4, [Biome::ICE_PLAINS => true], 3, 63, 92, false, true, 1, 16
+			"igloo", 28, 80, 0x44D8E9,
+			9, 11, 4, 4, [Biome::ICE_PLAINS => true, Biome::TAIGA => true], 4, 63, 92, false, true, 1, 16
 		);
 		if($spot === null){
 			return;
 		}
 		[$h, $ox, $oz, $gy] = $spot;
-		[, , , $basementChance] = $this->resolveStructureRule("igloo", 16, 85, 50);
-		$cx = $ox + 4;
-		$cz = $oz + 4;
-		$this->clearVegetatedSpace($out, $ox - 1, $gy + 1, $oz - 1, 11, 8, 12);
+		[, , , $basementChance] = $this->resolveStructureRule("igloo", 28, 80, 50);
+		$hasBasement = (abs($h >> 22) % 100) < $basementChance;
+		$this->clearVegetatedSpace($out, $ox - 1, $gy + 1, $oz - 1, 10, 8, 11);
 
-		// Snow dome igloo (radius 4.2) + south tunnel entrance
-		for($dx = -4; $dx <= 4; ++$dx){
-			for($dz = -4; $dz <= 4; ++$dz){
-				$wx = $cx + $dx;
-				$wz = $cz + $dz;
-				$r2 = $dx * $dx + $dz * $dz;
-				if($r2 > 18){
-					continue;
-				}
-				$this->groundColumn($out, $wx, $gy, $wz, Block::SNOW_BLOCK, 0, 3);
-				$this->setBlock($out, $wx, $gy, $wz, $r2 <= 8 ? Block::PLANKS : Block::SNOW_BLOCK, $r2 <= 8 ? 1 : 0);
-
-				$maxH = $r2 <= 5 ? 4 : ($r2 <= 11 ? 3 : 2);
-				for($ly = 1; $ly <= $maxH; ++$ly){
-					$isShell = ($ly === $maxH or $r2 >= 12);
-					if($isShell){
-						$isWindow = ($ly === 2 and (($dx === -4 or $dx === 4) and $dz === 0));
-						$this->setBlock($out, $wx, $gy + $ly, $wz, $isWindow ? Block::ICE : Block::SNOW_BLOCK, 0);
-					}else{
-						$this->setBlock($out, $wx, $gy + $ly, $wz, Block::AIR, 0);
-					}
-				}
+		// Snow skirt foundation so igloo never overhangs uneven slopes
+		for($lx = 0; $lx < 7; ++$lx){
+			for($lz = 0; $lz < 8; ++$lz){
+				$this->groundColumn($out, $ox + $lx, $gy + 1, $oz + $lz, Block::SNOW_BLOCK, 0, 4);
 			}
 		}
 
-		// South arched entrance tunnel (dz = 4..6, dx = -1..1)
-		for($dz = 4; $dz <= 6; ++$dz){
-			$this->groundColumn($out, $cx - 1, $gy, $cz + $dz, Block::SNOW_BLOCK, 0, 3);
-			$this->groundColumn($out, $cx, $gy, $cz + $dz, Block::SNOW_BLOCK, 0, 3);
-			$this->groundColumn($out, $cx + 1, $gy, $cz + $dz, Block::SNOW_BLOCK, 0, 3);
-			$this->setBlock($out, $cx - 1, $gy + 1, $cz + $dz, Block::SNOW_BLOCK, 0);
-			$this->setBlock($out, $cx + 1, $gy + 1, $cz + $dz, Block::SNOW_BLOCK, 0);
-			$this->setBlock($out, $cx - 1, $gy + 2, $cz + $dz, Block::SNOW_BLOCK, 0);
-			$this->setBlock($out, $cx, $gy + 2, $cz + $dz, Block::SNOW_BLOCK, 0);
-			$this->setBlock($out, $cx + 1, $gy + 2, $cz + $dz, Block::SNOW_BLOCK, 0);
-			$this->setBlock($out, $cx, $gy + 1, $cz + $dz, Block::AIR, 0);
-			$this->setBlock($out, $cx, $gy, $cz + $dz, Block::PACKED_ICE, 0);
-		}
-
-		// Cozy interior
-		$this->setBlock($out, $cx, $gy + 1, $cz, Block::CARPET, 14); // Red carpet
-		$this->setBlock($out, $cx - 1, $gy + 1, $cz, Block::CARPET, 0);
-		$this->setBlock($out, $cx + 1, $gy + 1, $cz, Block::CARPET, 0);
-		$this->setBlock($out, $cx - 2, $gy + 1, $cz - 2, Block::FURNACE, 3);
-		$this->setBlock($out, $cx + 2, $gy + 1, $cz - 2, Block::CRAFTING_TABLE, 0);
-		$this->setBlock($out, $cx, $gy + 1, $cz - 2, Block::CHEST, 3);
-		$this->setBlock($out, $cx, $gy + 2, $cz - 2, Block::TORCH, 5);
-		if((abs($h >> 22) % 100) < $basementChance){
-			$this->buildIglooBasement($out, $cx, $gy, $cz);
+		// Top cabin (7x5x8; trapdoor at local 3,0,5)
+		VanillaNbtStructure::place($out, "igloo/top", $ox, $gy, $oz, 0, true, $h);
+		if($hasBasement){
+			// 3x3 vertical shafts aligned at (ox+2, y, oz+4) so ladder(1,*,1) meets trapdoor(ox+3, gy, oz+5)
+			VanillaNbtStructure::place($out, "igloo/middle", $ox + 2, $gy - 3, $oz + 4, 0, true, $h);
+			VanillaNbtStructure::place($out, "igloo/middle", $ox + 2, $gy - 6, $oz + 4, 0, true, $h);
+			VanillaNbtStructure::place($out, "igloo/middle", $ox + 2, $gy - 9, $oz + 4, 0, true, $h);
+			// Basement stone-brick lab (7x6x9; ladder at local 3,2..5,7) -> (ox, gy-11, oz-2)
+			VanillaNbtStructure::place($out, "igloo/bottom", $ox, $gy - 11, $oz - 2, 0, true, $h);
+			// Ensure shaft collar at gy-1..gy is ladder-accessible under trapdoor
+			$this->setBlock($out, $ox + 3, $gy - 1, $oz + 5, Block::LADDER, 2);
 		}
 	}
 
 	/**
-	 * 5. Overgrown Ancient Stone Ruins & Traveler Camps (14x14 chunk grid) in temperate biomes.
+	 * 5. Overgrown Ancient Stone Ruins & Traveler Camps (36x36 chunk grid, optional).
 	 */
 	private function tryStoneRuinOrCamp(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 14, 80, 0x55E9FA, 1);
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 36, 50, 0x55E9FA, 1);
 		if($anchor === null){
 			return;
 		}
@@ -702,7 +672,7 @@ class StructurePopulator extends Populator{
 	 * 6. Classic Underground Monster Dungeons (10x10 chunk grid, Y = 18..46).
 	 */
 	private function tryDungeon(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "dungeon", 10, 85, 0x66AABB, 1, false);
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "dungeon", 12, 80, 0x66AABB, 1, false);
 		if($anchor === null){
 			return;
 		}
@@ -763,7 +733,7 @@ class StructurePopulator extends Populator{
 	 * 7. Taiga Hunter Cabin (7x7, grounded stone base, spruce walls, hearth, chest & crafting bench).
 	 */
 	private function tryTaigaCabin(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 14, 80, 0x77CDEF, 1);
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 36, 50, 0x77CDEF, 1);
 		if($anchor === null){
 			return;
 		}
@@ -855,7 +825,7 @@ class StructurePopulator extends Populator{
 	 * 8. Forest Mossy Shrine (7x7 overgrown stone brick ruins with brazier & buried chest).
 	 */
 	private function tryForestShrine(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 14, 80, 0x88E1F2, 1);
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 36, 50, 0x88E1F2, 1);
 		if($anchor === null){
 			return;
 		}
@@ -920,7 +890,7 @@ class StructurePopulator extends Populator{
 	 * 9. Mountain Miner Outpost (7x7 ore-prospector camp on high foothills & mountain shelves).
 	 */
 	private function tryMountainOutpost(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
-		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 14, 80, 0x99F3A4, 1, false);
+		$anchor = $this->pickRegionAnchor($chunkX, $chunkZ, $seed, "regional-outposts", 36, 50, 0x99F3A4, 1, false);
 		if($anchor === null){
 			return;
 		}

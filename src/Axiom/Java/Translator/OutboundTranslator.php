@@ -386,6 +386,7 @@ final class OutboundTranslator{
 			$eventSound = match($packet->evid){
 				LevelEventPacket::EVENT_SOUND_SHOOT => "entity.arrow.shoot",
 				LevelEventPacket::EVENT_SOUND_DOOR => "block.wooden_door.open",
+				LevelEventPacket::EVENT_SOUND_DOOR_BUMP, LevelEventPacket::EVENT_SOUND_DOOR_CRASH => "block.iron_door.close",
 				LevelEventPacket::EVENT_SOUND_FIZZ => "entity.generic.extinguish_fire",
 				LevelEventPacket::EVENT_SOUND_IGNITE => "entity.tnt.primed",
 				LevelEventPacket::EVENT_SOUND_ANVIL_BREAK => "block.anvil.destroy",
@@ -393,11 +394,28 @@ final class OutboundTranslator{
 				LevelEventPacket::EVENT_SOUND_ANVIL_FALL => "block.anvil.land",
 				LevelEventPacket::EVENT_SOUND_POP => "entity.item.pickup",
 				LevelEventPacket::EVENT_SOUND_ORB => "entity.experience_orb.pickup",
-				LevelEventPacket::EVENT_SOUND_CLICK => "ui.button.click",
+				LevelEventPacket::EVENT_SOUND_CLICK, LevelEventPacket::EVENT_SOUND_CLICK_FAIL => "ui.button.click",
+				LevelEventPacket::EVENT_SOUND_ENDERMAN_TELEPORT, LevelEventPacket::EVENT_SOUND_PORTAL => "entity.splash_potion.throw",
+				LevelEventPacket::EVENT_SOUND_ZOMBIE_INFECTED, LevelEventPacket::EVENT_SOUND_ZOMBIE_CONVERT => "entity.player.hurt",
 				default => null
 			};
 			if($eventSound !== null){
 				self::emitSoundAt($session, $eventSound, (float) $packet->position->x, (float) $packet->position->y, (float) $packet->position->z);
+			}elseif($packet->evid === LevelEventPacket::EVENT_PARTICLE_EXPLODE || $packet->evid === LevelEventPacket::EVENT_PARTICLE_BLOCK_EXPLODE){
+				self::emitSoundAt($session, "entity.generic.explode", (float) $packet->position->x, (float) $packet->position->y, (float) $packet->position->z);
+				$lvl = new JavaBinaryStream();
+				$lvl->writeInt(2004); // Spawner/explode smoke puff on Java
+				$lvl->writePosition($packet->position->getFloorX(), $packet->position->getFloorY(), $packet->position->getFloorZ());
+				$lvl->writeInt(0);
+				$lvl->writeBool(false);
+				$session->sendPlayPacket("level_event", $lvl->getBuffer());
+			}elseif($packet->evid === LevelEventPacket::EVENT_PARTICLE_SPAWN || $packet->evid === LevelEventPacket::EVENT_PARTICLE_SHOOT){
+				$lvl = new JavaBinaryStream();
+				$lvl->writeInt($packet->evid === LevelEventPacket::EVENT_PARTICLE_SPAWN ? 2004 : 2000);
+				$lvl->writePosition($packet->position->getFloorX(), $packet->position->getFloorY(), $packet->position->getFloorZ());
+				$lvl->writeInt($packet->evid === LevelEventPacket::EVENT_PARTICLE_SPAWN ? 0 : 4);
+				$lvl->writeBool(false);
+				$session->sendPlayPacket("level_event", $lvl->getBuffer());
 			}
 		}
 	}
@@ -432,6 +450,14 @@ final class OutboundTranslator{
 			LevelSoundEventPacket::SOUND_NOTE => "block.note_block.harp",
 			LevelSoundEventPacket::SOUND_SPLASH, LevelSoundEventPacket::SOUND_SWIM => "entity.fishing_bobber.splash",
 			LevelSoundEventPacket::SOUND_FLOP => "entity.fishing_bobber.throw",
+			LevelSoundEventPacket::SOUND_DOOR_OPEN, LevelSoundEventPacket::SOUND_TRAPDOOR_OPEN, LevelSoundEventPacket::SOUND_FENCE_GATE_OPEN => "block.wooden_door.open",
+			LevelSoundEventPacket::SOUND_DOOR_CLOSE, LevelSoundEventPacket::SOUND_TRAPDOOR_CLOSE, LevelSoundEventPacket::SOUND_FENCE_GATE_CLOSE => "block.wooden_door.close",
+			LevelSoundEventPacket::SOUND_PISTON_OUT => "block.iron_door.open",
+			LevelSoundEventPacket::SOUND_PISTON_IN => "block.iron_door.close",
+			LevelSoundEventPacket::SOUND_ITEM_BREAK => "entity.item.break",
+			LevelSoundEventPacket::SOUND_TELEPORT, LevelSoundEventPacket::SOUND_PORTAL => "entity.splash_potion.throw",
+			LevelSoundEventPacket::SOUND_BOTTLE_FILL, LevelSoundEventPacket::SOUND_BUCKET_FILL_WATER, LevelSoundEventPacket::SOUND_BUCKET_EMPTY_WATER => "entity.fishing_bobber.splash",
+			LevelSoundEventPacket::SOUND_DEATH => "entity.player.hurt",
 			default => null
 		};
 		if($soundName === null){
@@ -1039,6 +1065,36 @@ final class OutboundTranslator{
 			$status->writeInt($packet->entityRuntimeId);
 			$status->writeByte(9);
 			$session->sendPlayPacket("entity_event", $status->getBuffer());
+		}elseif($packet->event === ActorEventPacket::LOVE_PARTICLES){
+			$status = new JavaBinaryStream();
+			$status->writeInt($packet->entityRuntimeId);
+			$status->writeByte(18);
+			$session->sendPlayPacket("entity_event", $status->getBuffer());
+		}elseif($packet->event === ActorEventPacket::TAME_FAIL){
+			$status = new JavaBinaryStream();
+			$status->writeInt($packet->entityRuntimeId);
+			$status->writeByte(6);
+			$session->sendPlayPacket("entity_event", $status->getBuffer());
+		}elseif($packet->event === ActorEventPacket::TAME_SUCCESS){
+			$status = new JavaBinaryStream();
+			$status->writeInt($packet->entityRuntimeId);
+			$status->writeByte(7);
+			$session->sendPlayPacket("entity_event", $status->getBuffer());
+		}elseif($packet->event === ActorEventPacket::EAT_GRASS_ANIMATION){
+			$status = new JavaBinaryStream();
+			$status->writeInt($packet->entityRuntimeId);
+			$status->writeByte(10);
+			$session->sendPlayPacket("entity_event", $status->getBuffer());
+		}elseif($packet->event === ActorEventPacket::TOTEM_SPEW){
+			$status = new JavaBinaryStream();
+			$status->writeInt($packet->entityRuntimeId);
+			$status->writeByte(35);
+			$session->sendPlayPacket("entity_event", $status->getBuffer());
+		}elseif($packet->event === ActorEventPacket::ARM_SWING){
+			$out = new JavaBinaryStream();
+			$out->writeVarInt($packet->entityRuntimeId);
+			$out->writeByte(0);
+			$session->sendPlayPacket("animate", $out->getBuffer());
 		}
 	}
 
