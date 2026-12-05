@@ -9,20 +9,23 @@ declare(strict_types=1);
 
 namespace Axiom\Telemetry;
 
+use Axiom\Java\JavaServerIcon;
 use pocketmine\Server;
 use pocketmine\utils\Internet;
+use pocketmine\utils\TextFormat;
 use Throwable;
 use function bin2hex;
 use function chr;
+use function count;
 use function file_get_contents;
 use function file_put_contents;
 use function is_file;
 use function json_encode;
-use function max;
 use function ord;
 use function random_bytes;
 use function rtrim;
 use function sprintf;
+use function strlen;
 use function substr;
 use function time;
 use function trim;
@@ -32,13 +35,15 @@ use const pocketmine\DATA;
 
 final class TelemetryManager{
 
-	private const DEFAULT_INTERVAL_SECONDS = 90;
+	private const DEFAULT_INTERVAL_SECONDS = 60;
 
 	private static ?string $serverId = null;
 	private static string $cachedRemoteUrl = "";
 	private static string $cachedRemoteKey = "";
+	private static string $cachedPublicIp = "";
 	private static int $lastLookupAt = 0;
-	private static int $intervalTicks = 1800;
+	private static int $publicListingBackoffUntil = 0;
+	private static int $intervalTicks = 1200;
 	private static int $nextHeartbeatTick = -1;
 
 	public static function start(Server $server) : void{
@@ -68,6 +73,17 @@ final class TelemetryManager{
 		self::$lastLookupAt = time();
 	}
 
+	public static function cachePublicIp(string $ip) : void{
+		$ip = trim($ip);
+		if($ip !== "" && strlen($ip) <= 64){
+			self::$cachedPublicIp = $ip;
+		}
+	}
+
+	public static function backoffPublicListing(int $seconds = 900) : void{
+		self::$publicListingBackoffUntil = time() + $seconds;
+	}
+
 	public static function buildPayload(Server $server) : array{
 		$bedrockPlayers = 0;
 		$javaPlayers = 0;
@@ -84,6 +100,69 @@ final class TelemetryManager{
 			"p_os" => PHP_OS_FAMILY,
 			"p_bedrock" => $bedrockPlayers,
 			"p_java" => $javaPlayers
+		];
+	}
+
+	public static function buildPublicListingPayload(Server $server) : ?array{
+		if(!(bool) $server->getAdvancedProperty("server-list.enabled", false)){
+			return null;
+		}
+		if(time() < self::$publicListingBackoffUntil){
+			return null;
+		}
+
+		$bedrockPlayers = 0;
+		$javaPlayers = 0;
+		foreach($server->getOnlinePlayers() as $player){
+			if($player->isJavaClient()){
+				$javaPlayers++;
+			}else{
+				$bedrockPlayers++;
+			}
+		}
+
+		$customName = trim((string) $server->getAdvancedProperty("server-list.name", ""));
+		$name = $customName !== "" ? $customName : trim(TextFormat::clean($server->getMotd()));
+		if($name === ""){
+			$name = "Axiom Server";
+		}
+
+		$address = trim((string) $server->getAdvancedProperty("server-list.address", ""));
+		if($address === "" && self::$cachedPublicIp !== ""){
+			$address = self::$cachedPublicIp;
+		}
+
+		$bedrockPort = (int) $server->getAdvancedProperty("server-list.bedrock-port", 0);
+		if($bedrockPort <= 0){
+			$bedrockPort = $server->getPort();
+		}
+
+		$javaPort = (int) $server->getAdvancedProperty("server-list.java-port", 0);
+		if($javaPort <= 0){
+			$javaPort = (int) $server->getProperty("java-port", $server->getPort() + 1);
+		}
+
+		$icon = "";
+		if((bool) $server->getAdvancedProperty("server-list.share-icon", true)){
+			$favicon = JavaServerIcon::getFavicon($server);
+			if($favicon !== null && strlen($favicon) <= 32768){
+				$icon = $favicon;
+			}
+		}
+
+		return [
+			"p_server_id" => self::getOrCreateServerId($server),
+			"p_name" => substr($name, 0, 80),
+			"p_address" => substr($address, 0, 128),
+			"p_bedrock_port" => $bedrockPort,
+			"p_java_port" => $javaPort,
+			"p_version" => "AV" . BASE_VERSION,
+			"p_online_players" => count($server->getOnlinePlayers()),
+			"p_max_players" => $server->getMaxPlayers(),
+			"p_bedrock_players" => $bedrockPlayers,
+			"p_java_players" => $javaPlayers,
+			"p_description" => substr(trim((string) $server->getAdvancedProperty("server-list.description", "")), 0, 180),
+			"p_icon" => $icon
 		];
 	}
 
@@ -105,7 +184,10 @@ final class TelemetryManager{
 		if($payload === false){
 			return;
 		}
-		$server->getAsyncPool()->submitTask(new TelemetryTask($url, $key, $payload, $allowLookup));
+		$publicPayloadArr = self::buildPublicListingPayload($server);
+		$publicPayload = $publicPayloadArr !== null ? (string) json_encode($publicPayloadArr, JSON_UNESCAPED_SLASHES) : "";
+		$needIpResolve = $publicPayloadArr !== null && ($publicPayloadArr["p_address"] ?? "") === "";
+		$server->getAsyncPool()->submitTask(new TelemetryTask($url, $key, $payload, $allowLookup, $publicPayload, $needIpResolve));
 	}
 
 	public static function getOrCreateServerId(Server $server) : string{

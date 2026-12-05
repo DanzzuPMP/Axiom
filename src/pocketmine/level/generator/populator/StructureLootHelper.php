@@ -20,6 +20,7 @@ use pocketmine\tile\MobSpawner as TileSpawner;
 use pocketmine\tile\Tile;
 use pocketmine\utils\Random;
 use function count;
+use function max;
 
 /**
  * Hydrates Tile entities (loot chests and monster spawners) on the main thread after
@@ -75,14 +76,18 @@ final class StructureLootHelper{
 						if($id === Block::MONSTER_SPAWNER){
 							$tile = Tile::createTile(Tile::MOB_SPAWNER, $level, TileSpawner::createNBT($pos));
 							if($tile instanceof TileSpawner){
-								$mobs = [32, 34, 35, 32]; // Zombie, Skeleton, Spider (0.15.10 IDs)
+								$isNether = $level->getDimensionId() === 1 || $level->getBlockIdAt($wx, max(1, $wy - 1), $wz) === Block::NETHER_BRICK_BLOCK;
+								$mobs = $isNether
+									? [43, 43, 36, 34] // Blaze (43), Zombie Pigman (36), Skeleton (34)
+									: [32, 34, 35, 32]; // Zombie, Skeleton, Spider (0.15.10 IDs)
 								$r = new Random(($wx * 73856093) ^ ($wy * 19349663) ^ ($wz * 83492791) ^ $seed);
 								$tile->setEntityId($mobs[$r->nextBoundedInt(count($mobs))]);
 							}
 						}else{
 							$tile = Tile::createTile(Tile::CHEST, $level, TileChest::createNBT($pos));
 							if($tile instanceof TileChest){
-								self::fillChestLoot($tile, $wx, $wy, $wz, $seed);
+								$isNether = $level->getDimensionId() === 1 || $level->getBlockIdAt($wx, max(1, $wy - 1), $wz) === Block::NETHER_BRICK_BLOCK;
+								self::fillChestLoot($tile, $wx, $wy, $wz, $seed, $isNether);
 							}
 						}
 					}
@@ -91,15 +96,33 @@ final class StructureLootHelper{
 		}
 	}
 
-	private static function fillChestLoot(TileChest $tile, int $wx, int $wy, int $wz, int $seed) : void{
+	private static function fillChestLoot(TileChest $tile, int $wx, int $wy, int $wz, int $seed, bool $isNether = false) : void{
 		$r = new Random(($wx * 49979687) ^ ($wy * 67867967) ^ ($wz * 86028121) ^ $seed);
 		$inv = $tile->getRealInventory();
 		if($inv === null){
 			return;
 		}
 
-		// Strictly 0.15.10-allowed loot pool
-		if($wy < 54){
+		// Strictly 0.14 / 0.15.10-allowed loot pool
+		if($isNether){
+			// Nether Fortress & Ruined Portal loot pool
+			$pool = [
+				[Item::GOLD_INGOT, 0, 2, 6],
+				[Item::IRON_INGOT, 0, 1, 5],
+				[Item::DIAMOND, 0, 1, 3],
+				[Item::NETHER_WART, 0, 2, 7],
+				[Item::OBSIDIAN, 0, 2, 5],
+				[Item::FLINT_AND_STEEL, 0, 1, 1],
+				[Item::GOLDEN_SWORD, 0, 1, 1],
+				[Item::GOLDEN_CHESTPLATE, 0, 1, 1],
+				[Item::BLAZE_ROD, 0, 1, 3],
+				[Item::GLOWSTONE_DUST, 0, 2, 6],
+				[Item::QUARTZ, 0, 2, 8],
+				[Item::GOLDEN_APPLE, 0, 1, 1],
+				[Item::SADDLE, 0, 1, 1],
+			];
+			$rolls = 4 + $r->nextBoundedInt(4);
+		}elseif($wy < 54){
 			// Underground dungeon / desert temple vault loot
 			$pool = [
 				[Item::IRON_INGOT, 0, 1, 4],

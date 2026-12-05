@@ -37,6 +37,11 @@ final class ClippedChunkManager implements ChunkManager{
 		return $x >= $this->minX and $x <= $this->maxX and $z >= $this->minZ and $z <= $this->maxZ;
 	}
 
+	public function getMinX() : int{ return $this->minX; }
+	public function getMaxX() : int{ return $this->maxX; }
+	public function getMinZ() : int{ return $this->minZ; }
+	public function getMaxZ() : int{ return $this->maxZ; }
+
 	public function getBlockIdAt(int $x, int $y, int $z) : int{
 		return $this->inner->getBlockIdAt($x, $y, $z);
 	}

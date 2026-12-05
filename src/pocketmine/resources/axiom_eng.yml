@@ -87,6 +87,22 @@ java:
  # Server list icon displayed to Minecraft: Java Edition clients (auto-resized to 64x64 PNG if needed)
  server-icon: "server-icon.png"
 
+server-list:
+ # Opt-in to publish your server on https://axiommc.bond/#servers (default: false)
+ enabled: false
+ # Public display name shown in #servers (leave empty to use server.properties motd)
+ name: ""
+ # Public IP address or domain shown to players (leave empty to auto-detect public IPv4)
+ address: ""
+ # Public Bedrock UDP port (0 = use server-port from server.properties)
+ bedrock-port: 0
+ # Public Java TCP port (0 = use java-port from server.properties)
+ java-port: 0
+ # Share server-icon.png (64x64 PNG) on https://axiommc.bond/#servers
+ share-icon: true
+ # Optional short server description / tags shown on the website directory
+ description: ""
+
 resource-packs:
  # Enable server resource packs (custom title screen, loading UI, textures) for modern Bedrock clients
  enabled: true

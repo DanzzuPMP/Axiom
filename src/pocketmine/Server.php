@@ -1166,7 +1166,8 @@ class Server{
 			$this->pluginPath = realpath($pluginPath) . DIRECTORY_SEPARATOR;
 
 			$this->logger->info("Loading pocketmine.yml...");
-			if(!file_exists($this->dataPath . "pocketmine.yml")){
+			$pocketmineExisted = file_exists($this->dataPath . "pocketmine.yml");
+			if(!$pocketmineExisted){
 				$content = file_get_contents(\pocketmine\RESOURCE_PATH . "pocketmine.yml");
 				if(\pocketmine\IS_DEVELOPMENT_BUILD){
 					$content = str_replace("preferred-channel: stable", "preferred-channel: beta", $content);
@@ -1174,9 +1175,12 @@ class Server{
 				@file_put_contents($this->dataPath . "pocketmine.yml", $content);
 			}
 			$this->config = new Config($this->dataPath . "pocketmine.yml", Config::YAML, []);
+			if($pocketmineExisted){
+				\Axiom\ConfigUpdater::migrateYamlConfig($this->config, \pocketmine\RESOURCE_PATH . "pocketmine.yml", "pocketmine.yml", $this->logger);
+			}
 
 			$this->logger->info("Loading server properties...");
-			$this->properties = new Config($this->dataPath . "server.properties", Config::PROPERTIES, [
+			$defaultServerProperties = [
 				"motd" => \pocketmine\NAME . " Server",
 				"server-name" => \pocketmine\NAME . " Server",
 				"server-port" => 19132,
@@ -1188,6 +1192,7 @@ class Server{
 				"java-online-mode" => false,
 				"java-compression-threshold" => 256,
 				"java-username-prefix" => ".",
+				"bedrock-resource-packs-protocol" => ProtocolInfo::PROTOCOL_370,
 				"white-list" => false,
 				"announce-player-achievements" => true,
 				"spawn-protection" => 16,
@@ -1209,7 +1214,11 @@ class Server{
 				"xbox-auth" => true,
 				"save-logs" => false,
 				"language" => "eng"
-			]);
+			];
+			if(file_exists($this->dataPath . "server.properties")){
+				\Axiom\ConfigUpdater::migratePropertiesFile($this->dataPath . "server.properties", $defaultServerProperties, $this->logger);
+			}
+			$this->properties = new Config($this->dataPath . "server.properties", Config::PROPERTIES, $defaultServerProperties);
 
 			define('pocketmine\DEBUG', (int) $this->getProperty("debug.level", 1));
 
@@ -1224,10 +1233,19 @@ class Server{
 				$content = file_get_contents($file = \pocketmine\RESOURCE_PATH . "axiom_rus.yml");
 			}
 
-			if(!file_exists($this->dataPath . "axiom.yml")){
+			$axiomExisted = file_exists($this->dataPath . "axiom.yml");
+			if(!$axiomExisted){
 				@file_put_contents($this->dataPath . "axiom.yml", $content);
 			}
 			$this->advancedConfig = new Config($this->dataPath . "axiom.yml", Config::YAML, []);
+			if($axiomExisted){
+				\Axiom\ConfigUpdater::migrateYamlConfig(
+					$this->advancedConfig,
+					\Axiom\ConfigUpdater::resolveAxiomTemplate((string) $lang),
+					"axiom.yml",
+					$this->logger
+				);
+			}
 
 			$this->loadAdvancedConfig();
 

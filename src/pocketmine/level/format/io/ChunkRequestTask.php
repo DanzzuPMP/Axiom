@@ -29,6 +29,9 @@ use function assert;
 use function strlen;
 
 class ChunkRequestTask extends AsyncTask{
+	private static bool $workerBlockFactoryReady = false;
+	private static bool $workerPalette2225Ready = false;
+
 	protected $levelId;
 	protected $chunk;
 	protected $chunkX;
@@ -76,7 +79,10 @@ class ChunkRequestTask extends AsyncTask{
 	}
 
 	public function onRun() : void{
-		BlockFactory::init();
+		if(!self::$workerBlockFactoryReady){
+			BlockFactory::init();
+			self::$workerBlockFactoryReady = true;
+		}
 
 	    $chunk = Chunk::fastDeserialize($this->chunk);
 		$dimensionId = $this->dimensionId;
@@ -93,7 +99,10 @@ class ChunkRequestTask extends AsyncTask{
 			    return $palette::toStaticRuntimeId($blockId, $meta);
 		    };
 		}elseif($protocol >= \pocketmine\network\mcpe\protocol\ProtocolInfo::PROTOCOL_2225){
-			\pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette2225::init();
+			if(!self::$workerPalette2225Ready){
+				\pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette2225::init();
+				self::$workerPalette2225Ready = true;
+			}
 			$legacyToRuntime = function(int $blockId, int $meta) : int{
 				return \pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette2225::toStaticRuntimeId($blockId, $meta);
 			};

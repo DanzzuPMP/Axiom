@@ -1131,9 +1131,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
         Timings::$playerChunkSendTimer->startTiming();
 
+        $limit = !$this->spawned ? max($this->chunksPerTick, 12) : $this->chunksPerTick;
         $count = 0;
         foreach ($this->loadQueue as $index => $distance) {
-            if ($count >= $this->chunksPerTick) {
+            if ($count >= $limit) {
                 break;
             }
 

@@ -2127,11 +2127,21 @@ class Level implements ChunkManager, Metadatable{
 
 	public function requestChunk(int $x, int $z, Player $player){
         $index = Level::chunkHash($x, $z);
+		$protocol = $player->getChunkProtocol();
+		if(
+			isset($this->chunkCache[$index][$protocol]) &&
+			!isset($this->chunkSendTasks[$index][$protocol]) &&
+			isset($player->usedChunks[$index]) &&
+			$player->isConnected()
+		){
+			$player->sendChunk($x, $z, $this->chunkCache[$index][$protocol]);
+			return;
+		}
 		if(!isset($this->chunkSendQueue[$index])){
 			$this->chunkSendQueue[$index] = [];
 		}
 
-		$this->chunkSendQueue[$index][$player->getChunkProtocol()][$player->getLoaderId()] = $player;
+		$this->chunkSendQueue[$index][$protocol][$player->getLoaderId()] = $player;
 	}
 
 	private function sendChunkFromCache(int $x, int $z, int $protocol){

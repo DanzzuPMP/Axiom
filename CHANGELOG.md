@@ -2,6 +2,25 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.6
+
+Major Nether dimension overhaul inspired by BetterNether, opt-in public `#servers` directory on `axiommc.bond`, automatic non-destructive config migrator across updates, and chunk rendering & network latency optimizations.
+
+### Added & Optimized
+
+- **Nether Dimension Overhaul (`Nether`, `NetherStructurePopulator`, `StructureLootHelper`):**
+  - Added 4 BetterNether-inspired Nether sub-biomes (`Nether Wastes`, `Soul Sand Valley`, `Fungal Mushroom Grove`, `Quartz Spire Rift`) with giant Nether mushrooms, fossil quartz rib arches, obsidian basalt pillars, soul-sand shelves, gravel shores, multi-branch ceiling glowstone clusters, Nether quartz ore veins, fire patches, and lava cascades.
+  - Added deterministic chunk-clipped Nether structures (`NetherStructurePopulator`): connected Nether Fortresses (lava-anchored bridges, cross-junctions, Nether Wart halls, Blaze spawner balconies, and treasure keeps), BetterNether-inspired Obsidian/Quartz Ancient Spires, and Ruined Nether Portal shrines, all using universal `0.14.0 – 1.26.66+` & Java-compatible blocks.
+  - Updated `Nether::getSpawn()` to locate safe cavern ground instead of spawning players on the `Y=128` bedrock roof, and updated `StructureLootHelper` with Blaze/Pigman Nether spawners and Nether Fortress chest loot.
+- **Opt-In Live `#servers` Directory (`docs/servers.js`, `TelemetryManager`, `TelemetryTask`, `axiom.yml`):**
+  - Added `#servers` page on the Axiom website displaying live opt-in servers with `64x64` icons, Bedrock/Java `IP:port` copy buttons, live player counts, and search/filter controls (backed by `docs/data/supabase_servers.sql`).
+  - Opt-in only via `server-list.enabled: true` in `axiom.yml` (disabled by default; respects privacy).
+- **Non-Destructive Config Auto-Migrator (`ConfigUpdater`, `Server`):**
+  - Automatically appends newly added config keys to existing `axiom.yml`, `pocketmine.yml`, and `server.properties` files on boot after updating Axiom, without overwriting or resetting server owners' custom settings.
+- **Chunk Rendering & Network Optimizations (`ChunkRequestTask`, `Level`, `Player`, `pocketmine.yml`):**
+  - Cached `BlockFactory::init()` and `BlockPalette2225::init()` once per async worker thread in `ChunkRequestTask` instead of re-initializing and re-parsing block states on every single chunk.
+  - Added instant cached chunk delivery in `Level::requestChunk()`, initial spawn chunk burst (`12/tick`) in `Player::sendNextChunk()`, increased default `chunk-sending.per-tick` (`8`) and `population-queue-size` (`16`), and tuned default zlib compression level (`6`).
+
 ## AV1.2.5
 
 Added modern server Resource Pack loading with automatic skip for legacy MCPE clients (`0.14.0 – 0.15.10`), Java Edition `server-icon.png` server list favicon support, and flexible `axiom.yml` / `/anti` control modes for Anti-DDoS & Anti-McBot.

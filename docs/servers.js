@@ -1,0 +1,396 @@
+(function () {
+  "use strict";
+
+  var mounted = false;
+  var cfg = { supabaseUrl: "", supabaseAnonKey: "", pollIntervalMs: 15000 };
+  var serversCache = [];
+  var liveSummary = null;
+  var pollTimer = null;
+  var ws = null;
+  var wsHb = null;
+  var filterQuery = "";
+  var activeFilter = "all";
+
+  function escHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function isJwt(k) {
+    return typeof k === "string" && k.indexOf("eyJ") === 0;
+  }
+
+  function buildHeaders() {
+    var h = {
+      apikey: cfg.supabaseAnonKey,
+      "Content-Type": "application/json"
+    };
+    if (isJwt(cfg.supabaseAnonKey)) {
+      h.Authorization = "Bearer " + cfg.supabaseAnonKey;
+    }
+    return h;
+  }
+
+  function createServersSection() {
+    var sec = document.createElement("section");
+    sec.id = "servers";
+    sec.className = "swiss-section doc-page";
+    sec.innerHTML = [
+      '<div class="section-grid">',
+      '  <div class="section-meta">',
+      '    <div class="section-num">06</div>',
+      '    <h2>Active Servers</h2>',
+      '    <p class="section-note">Opt-in public Axiom servers streaming live status, IP/ports, and icons.</p>',
+      '  </div>',
+      '  <div class="section-body">',
+      '    <div class="servers-summary" id="servers-summary">',
+      '      <span class="spec-tag" id="srv-live-badge">Syncing network...</span>',
+      '      <span class="muted-copy" id="srv-live-counts">Checking active Axiom instances...</span>',
+      '    </div>',
+      '    <div class="servers-toolbar">',
+      '      <input id="servers-search" class="servers-search" type="search" placeholder="Filter by server name, IP, or version..." autocomplete="off">',
+      '      <div class="servers-filters">',
+      '        <button type="button" class="srv-chip active" data-filter="all">All</button>',
+      '        <button type="button" class="srv-chip" data-filter="players">With Players</button>',
+      '        <button type="button" class="srv-chip" data-filter="refresh">Refresh</button>',
+      '      </div>',
+      '    </div>',
+      '    <div id="servers-grid" class="servers-grid">',
+      '      <div class="swiss-details">Loading public servers...</div>',
+      '    </div>',
+      '    <div class="callout" style="margin-top:20px">',
+      '      <strong>List Your Server Here (Optional)</strong>',
+      '      <p>Server listing is strictly opt-in. To publish your server in <code>#servers</code>, enable <code>server-list.enabled: true</code> in <code>axiom.yml</code> and set your public IP/domain (or leave blank to auto-detect).</p>',
+      '    </div>',
+      '  </div>',
+      '</div>'
+    ].join("\n");
+    return sec;
+  }
+
+  function formatAgo(iso) {
+    if (!iso) return "just now";
+    var ts = Date.parse(iso);
+    if (!ts) return "online";
+    var sec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (sec < 60) return sec + "s ago";
+    if (sec < 3600) return Math.floor(sec / 60) + "m ago";
+    return Math.floor(sec / 3600) + "h ago";
+  }
+
+  function renderSummary() {
+    var badge = document.getElementById("srv-live-badge");
+    var counts = document.getElementById("srv-live-counts");
+    if (!badge || !counts) return;
+
+    var onlineServers = serversCache.length;
+    if (liveSummary && liveSummary.active_servers != null) {
+      badge.textContent = "LIVE · " + Number(liveSummary.active_servers) + " Active";
+      counts.textContent =
+        Number(liveSummary.online_players || 0) + " players online (" +
+        Number(liveSummary.bedrock_players || 0) + " Bedrock · " +
+        Number(liveSummary.java_players || 0) + " Java) · " +
+        Number(liveSummary.total_registered_servers || 0) + " total registered · " +
+        onlineServers + " listed publicly";
+    } else {
+      badge.textContent = "PUBLIC · " + onlineServers + " Listed";
+      counts.textContent = onlineServers + " public opt-in server(s) active";
+    }
+  }
+
+  function renderGrid(errorHint) {
+    var grid = document.getElementById("servers-grid");
+    if (!grid) return;
+
+    renderSummary();
+
+    var q = filterQuery.trim().toLowerCase();
+    var filtered = serversCache.filter(function (srv) {
+      if (activeFilter === "players" && Number(srv.online_players || 0) <= 0) {
+        return false;
+      }
+      if (!q) return true;
+      var hay = [
+        srv.name || "",
+        srv.address || "",
+        srv.axiom_version || "",
+        srv.description || ""
+      ].join(" ").toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+
+    if (filtered.length === 0) {
+      var msg = errorHint
+        ? escHtml(errorHint)
+        : (serversCache.length === 0
+            ? "No public opt-in servers are active right now. Enable server-list.enabled: true in axiom.yml to publish yours."
+            : "No servers matched \"" + escHtml(filterQuery) + "\".");
+      grid.innerHTML = '<div class="swiss-details">' + msg + "</div>";
+      return;
+    }
+
+    grid.innerHTML = filtered.map(function (srv) {
+      var name = escHtml(srv.name || "Axiom Server");
+      var addr = escHtml(srv.address || "");
+      var bPort = Number(srv.bedrock_port || 19132);
+      var jPort = Number(srv.java_port || 0);
+      var ver = escHtml(srv.axiom_version || "AV1.2.6");
+      var online = Number(srv.online_players || 0);
+      var maxP = Math.max(1, Number(srv.max_players || 20));
+      var bOnline = Number(srv.bedrock_players || 0);
+      var jOnline = Number(srv.java_players || 0);
+      var desc = srv.description ? '<p class="server-desc">' + escHtml(srv.description) + "</p>" : "";
+      var iconHtml = (typeof srv.icon === "string" && srv.icon.indexOf("data:image/png;base64,") === 0)
+        ? '<img src="' + escHtml(srv.icon) + '" alt="' + name + ' icon" loading="eager">'
+        : '<span>' + escHtml((srv.name || "A").trim().charAt(0).toUpperCase() || "A") + "</span>";
+
+      var bedrockEndpoint = addr + ":" + bPort;
+      var javaEndpoint = jPort > 0 ? addr + ":" + jPort : "";
+
+      var endpointsHtml = [
+        '<div class="srv-ep">',
+        '  <span class="srv-ep-label">Bedrock</span>',
+        '  <code>' + bedrockEndpoint + "</code>",
+        '  <button type="button" class="copy-btn" data-copy="' + bedrockEndpoint + '">Copy</button>',
+        "</div>"
+      ];
+      if (javaEndpoint) {
+        endpointsHtml.push(
+          '<div class="srv-ep">',
+          '  <span class="srv-ep-label">Java</span>',
+          '  <code>' + javaEndpoint + "</code>",
+          '  <button type="button" class="copy-btn" data-copy="' + javaEndpoint + '">Copy</button>',
+          "</div>"
+        );
+      }
+
+      return [
+        '<article class="server-card">',
+        '  <div class="server-head">',
+        '    <div class="server-icon">' + iconHtml + "</div>",
+        '    <div class="server-title-wrap">',
+        '      <div class="server-title-row">',
+        '        <strong>' + name + "</strong>",
+        '        <span class="srv-pill srv-pill-ok">' + online + "/" + maxP + " online</span>",
+        "      </div>",
+        '      <div class="server-meta-row">',
+        '        <span class="spec-tag">' + ver + "</span>",
+        '        <span class="muted-copy">Bedrock ' + bOnline + " · Java " + jOnline + " · " + escHtml(formatAgo(srv.last_seen)) + "</span>",
+        "      </div>",
+        "    </div>",
+        "  </div>",
+        desc,
+        '  <div class="server-endpoints">' + endpointsHtml.join("") + "</div>",
+        "</article>"
+      ].join("\n");
+    }).join("\n");
+
+    grid.querySelectorAll(".copy-btn[data-copy]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var text = btn.getAttribute("data-copy") || "";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(function () {});
+        }
+        var old = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(function () { btn.textContent = old; }, 1200);
+      });
+    });
+  }
+
+  async function fetchServers() {
+    if (!cfg.supabaseUrl || !cfg.supabaseAnonKey) return;
+    var headers = buildHeaders();
+    try {
+      var statsPromise = fetch(cfg.supabaseUrl + "/rest/v1/rpc/get_axiom_live_stats", {
+        method: "POST",
+        headers: headers,
+        body: "{}"
+      }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; });
+
+      var cutoff = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+      var listUrl = cfg.supabaseUrl +
+        "/rest/v1/axiom_public_servers?select=server_id,name,address,bedrock_port,java_port,axiom_version,online_players,max_players,bedrock_players,java_players,description,icon,last_seen&last_seen=gte." +
+        encodeURIComponent(cutoff) +
+        "&order=online_players.desc,last_seen.desc&limit=100";
+
+      var listResp = await fetch(listUrl, { method: "GET", headers: headers, cache: "no-store" });
+      liveSummary = await statsPromise;
+
+      if (listResp.ok) {
+        var rows = await listResp.json();
+        serversCache = Array.isArray(rows) ? rows : [];
+        renderGrid("");
+      } else {
+        serversCache = [];
+        renderGrid(listResp.status === 404
+          ? "Public server directory table is waiting for Supabase migration (docs/data/supabase_servers.sql)."
+          : "");
+      }
+    } catch (e) {
+      renderGrid("");
+    }
+  }
+
+  function connectRealtime() {
+    if (!cfg.supabaseUrl || !cfg.supabaseAnonKey || typeof WebSocket === "undefined" || ws) return;
+    try {
+      var wsUrl = cfg.supabaseUrl.replace(/^https:/, "wss:").replace(/^http:/, "ws:") +
+        "/realtime/v1/websocket?apikey=" + encodeURIComponent(cfg.supabaseAnonKey) + "&vsn=1.0.0";
+      ws = new WebSocket(wsUrl);
+      var ref = 1;
+      ws.onopen = function () {
+        ws.send(JSON.stringify({
+          topic: "realtime:public:axiom_public_servers",
+          event: "phx_join",
+          payload: {
+            config: {
+              broadcast: { self: false },
+              presence: { key: "" },
+              postgres_changes: [{ event: "*", schema: "public", table: "axiom_public_servers" }]
+            }
+          },
+          ref: String(ref++)
+        }));
+        wsHb = setInterval(function () {
+          if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({ topic: "phoenix", event: "heartbeat", payload: {}, ref: String(ref++) }));
+          }
+        }, 25000);
+      };
+      ws.onmessage = function (ev) {
+        try {
+          var msg = JSON.parse(ev.data);
+          if (msg && msg.event === "postgres_changes") {
+            fetchServers();
+          }
+        } catch (e) {}
+      };
+      ws.onclose = function () {
+        if (wsHb) { clearInterval(wsHb); wsHb = null; }
+        ws = null;
+      };
+    } catch (e) {}
+  }
+
+  function bindUi() {
+    var search = document.getElementById("servers-search");
+    if (search) {
+      search.addEventListener("input", function () {
+        filterQuery = search.value || "";
+        renderGrid("");
+      });
+    }
+    var toolbar = document.querySelector("#servers .servers-filters");
+    if (toolbar) {
+      toolbar.querySelectorAll(".srv-chip").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var mode = btn.getAttribute("data-filter");
+          if (mode === "refresh") {
+            fetchServers();
+            return;
+          }
+          activeFilter = mode || "all";
+          toolbar.querySelectorAll(".srv-chip").forEach(function (b) {
+            if (b.getAttribute("data-filter") !== "refresh") {
+              b.classList.toggle("active", b === btn);
+            }
+          });
+          renderGrid("");
+        });
+      });
+    }
+  }
+
+  function initTelemetryAndLoad() {
+    fetch("data/telemetry.json?v=1.2.6", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        if (data && data.supabaseUrl && data.supabaseAnonKey) {
+          cfg.supabaseUrl = String(data.supabaseUrl).replace(/\/+$/, "");
+          cfg.supabaseAnonKey = String(data.supabaseAnonKey).trim();
+          if (typeof data.pollIntervalMs === "number" && data.pollIntervalMs >= 5000) {
+            cfg.pollIntervalMs = data.pollIntervalMs;
+          }
+          fetchServers();
+          connectRealtime();
+          if (!pollTimer) {
+            pollTimer = setInterval(fetchServers, cfg.pollIntervalMs);
+          }
+        }
+      })
+      .catch(function () {});
+  }
+
+  function mountServersSection() {
+    var root = document.getElementById("_ax");
+    if (!root || document.getElementById("servers")) {
+      return;
+    }
+
+    var topNav = root.querySelector(".nav-links");
+    if (topNav && !topNav.querySelector('a[href="#servers"]')) {
+      var link = document.createElement("a");
+      link.setAttribute("href", "#servers");
+      link.textContent = "Servers";
+      var dlTop = topNav.querySelector('a[href="#downloads"]');
+      if (dlTop) {
+        topNav.insertBefore(link, dlTop);
+      } else {
+        topNav.appendChild(link);
+      }
+    }
+
+    var sidebar = root.querySelector("#sidebar");
+    if (sidebar && !sidebar.querySelector('a[href="#servers"]')) {
+      var groups = sidebar.querySelectorAll(".side-group");
+      var refGroup = groups.length > 2 ? groups[2] : groups[groups.length - 1];
+      if (refGroup) {
+        var sideLink = document.createElement("a");
+        sideLink.setAttribute("href", "#servers");
+        sideLink.className = "nav-link";
+        sideLink.textContent = "Active Servers";
+        var dlSide = refGroup.querySelector('a[href="#downloads"]');
+        if (dlSide) {
+          refGroup.insertBefore(sideLink, dlSide);
+        } else {
+          refGroup.appendChild(sideLink);
+        }
+      }
+    }
+
+    var downloads = root.querySelector("#downloads");
+    var sec = createServersSection();
+    if (downloads && downloads.parentNode) {
+      downloads.parentNode.insertBefore(sec, downloads);
+    } else {
+      var content = root.querySelector(".content");
+      if (content) content.appendChild(sec);
+    }
+
+    if (!mounted) {
+      mounted = true;
+      bindUi();
+      initTelemetryAndLoad();
+    }
+  }
+
+  var prevMount = window.__axiomMountPluginDocs;
+  window.__axiomMountPluginDocs = function () {
+    if (typeof prevMount === "function") {
+      prevMount();
+    }
+    mountServersSection();
+  };
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", mountServersSection);
+  } else {
+    mountServersSection();
+  }
+  setTimeout(mountServersSection, 150);
+  setTimeout(mountServersSection, 600);
+}());

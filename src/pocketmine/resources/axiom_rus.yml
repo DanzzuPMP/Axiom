@@ -87,6 +87,22 @@ java:
  # Иконка сервера в списке серверов Minecraft: Java Edition (авто-ресайз до 64x64 PNG)
  server-icon: "server-icon.png"
 
+server-list:
+ # Включить публикацию сервера на https://axiommc.bond/#servers (по умолчанию false)
+ enabled: false
+ # Отображаемое имя сервера (пусто = motd из server.properties)
+ name: ""
+ # Публичный IP или домен (пусто = автоопределение публичного IPv4)
+ address: ""
+ # Публичный UDP порт Bedrock (0 = server-port из server.properties)
+ bedrock-port: 0
+ # Публичный TCP порт Java (0 = java-port из server.properties)
+ java-port: 0
+ # Передавать server-icon.png (64x64 PNG) на сайт Axiom
+ share-icon: true
+ # Короткое описание сервера на сайте
+ description: ""
+
 resource-packs:
  # Включить серверные ресурс-паки для современных клиентов Bedrock (экран загрузки, UI, текстуры)
  enabled: true
