@@ -3,7 +3,7 @@
     "name": "Axiom",
     "website": "axiommc.bond",
     "discord": "danzupmp",
-    "avatar": "brand"
+    "avatar": "assets/avatars/axiom.png"
   },
   "testers": [
     {
@@ -12,7 +12,7 @@
       "platform": "YouTube",
       "handle": "@KijangXD",
       "url": "https://youtube.com/@KijangXD",
-      "brand": "assets/avatars/kijangz.jpg"
+      "avatar": "assets/avatars/kijang.jpg"
     }
   ]
 }

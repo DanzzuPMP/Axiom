@@ -23,19 +23,20 @@
 
       var key = strong.textContent.trim().toLowerCase();
       var entry = avatarMap[key];
-      if (!entry || !entry.avatar) {
+      var srcVal = entry ? (entry.avatar || entry.brand || "") : "";
+      if (!srcVal) {
         return;
       }
 
       av.setAttribute("data-avatar-done", "1");
 
-      if (entry.avatar === "brand") {
+      if (srcVal === "brand") {
         av.className = "avatar is-brand";
         av.innerHTML = '<svg viewBox="110 50 300 224" aria-hidden="true"><use href="#axiom-mark"/></svg>';
         return;
       }
 
-      if (!isSafeImgUrl(entry.avatar)) {
+      if (!isSafeImgUrl(srcVal)) {
         return;
       }
 
@@ -48,14 +49,14 @@
         av.textContent = "";
         av.appendChild(img);
       };
-      img.src = String(entry.avatar).trim();
+      img.src = String(srcVal).trim();
     });
   }
 
   function initCreditAvatars() {
     var grid = document.getElementById("credits-grid");
     if (!grid) {
-      return;
+      return false;
     }
 
     if (typeof MutationObserver === "function") {
@@ -84,11 +85,11 @@
         applyCreditAvatars();
       })
       .catch(function () {});
+
+    return true;
   }
 
-  if (document.readyState === "loading") {
+  if (!initCreditAvatars()) {
     document.addEventListener("DOMContentLoaded", initCreditAvatars);
-  } else {
-    initCreditAvatars();
   }
 }());
