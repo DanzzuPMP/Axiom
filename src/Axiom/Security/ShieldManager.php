@@ -51,6 +51,10 @@ final class ShieldManager{
 	public const LEVEL_HIGH = "high";
 	public const LEVEL_STRICT = "strict";
 
+	public const CONTROL_BOTH = "both";
+	public const CONTROL_CONFIG = "config";
+	public const CONTROL_COMMAND = "command";
+
 	private const MAX_TRACKED_IPS = 8192;
 	private const TRUSTED_TTL_SECONDS = 86400; // 24 hours
 	private const STRIKE_DECAY_SECONDS = 45.0;
@@ -149,14 +153,22 @@ final class ShieldManager{
 	private static ?self $instance = null;
 
 	private Server $server;
+	private string $controlMode = self::CONTROL_BOTH;
 	private bool $enabled = true;
+	private bool $ddosEnabled = true;
+	private bool $mcbotEnabled = true;
 	private string $level = self::LEVEL_MEDIUM;
 	private bool $attackLogEnabled = true;
 	private int $blockSeconds = 120;
 	private bool $allowSameIpJoins = true;
+	private bool $mcbotPatternFilter = true;
 	private int $overrideMaxConnsPerIp = -1;
 	private int $overrideMaxLoginsPerSec = -1;
+	private int $overrideMaxLoginsPerIp30s = -1;
+	private int $overrideGlobalSurgePer5s = -1;
+	private int $overrideShortDropThreshold = -1;
 	private int $overrideMaxPacketsPerSec = -1;
+	private float $overrideHandshakeTimeout = -1.0;
 
 	/** @var array<string, true> */
 	private array $whitelist = [
@@ -227,6 +239,14 @@ final class ShieldManager{
 		return self::$instance;
 	}
 
+	public static function normalizeControlMode(string $mode) : string{
+		return match(strtolower(trim($mode))){
+			"config", "cfg", "yaml", "yml", "file", "axiom.yml" => self::CONTROL_CONFIG,
+			"command", "cmd", "commands", "anti" => self::CONTROL_COMMAND,
+			default => self::CONTROL_BOTH,
+		};
+	}
+
 	public static function normalizeLevel(string $level) : string{
 		return match(strtolower(trim($level))){
 			"off", "0", "false", "disabled", "none" => self::LEVEL_OFF,
@@ -238,18 +258,59 @@ final class ShieldManager{
 	}
 
 	public function reloadFromConfig() : void{
+		$this->controlMode = self::normalizeControlMode((string) $this->server->getAdvancedProperty("anti-ddos.control-mode", self::CONTROL_BOTH));
 		$enabled = (bool) $this->server->getAdvancedProperty("anti-ddos.enabled", true);
 		$rawLevel = (string) $this->server->getAdvancedProperty("anti-ddos.level", self::LEVEL_MEDIUM);
 		$normalized = self::normalizeLevel($rawLevel);
 
 		$this->enabled = $enabled && $normalized !== self::LEVEL_OFF;
+		$this->ddosEnabled = (bool) $this->server->getAdvancedProperty("anti-ddos.ddos-enabled", true);
+		$mcbotProp = $this->server->getAdvancedProperty("anti-mcbot.enabled", null);
+		if($mcbotProp === null){
+			$mcbotProp = $this->server->getAdvancedProperty("anti-ddos.mcbot.enabled", true);
+		}
+		$this->mcbotEnabled = (bool) $mcbotProp;
+
 		$this->level = $this->enabled ? ($normalized === self::LEVEL_OFF ? self::LEVEL_MEDIUM : $normalized) : self::LEVEL_OFF;
 		$this->attackLogEnabled = (bool) $this->server->getAdvancedProperty("anti-ddos.attack-log", true);
 		$this->blockSeconds = max(0, (int) $this->server->getAdvancedProperty("anti-ddos.block-seconds", 120));
 		$this->allowSameIpJoins = (bool) $this->server->getAdvancedProperty("anti-ddos.allow-same-ip-joins", true);
 		$this->overrideMaxConnsPerIp = (int) $this->server->getAdvancedProperty("anti-ddos.max-connections-per-ip", -1);
-		$this->overrideMaxLoginsPerSec = (int) $this->server->getAdvancedProperty("anti-ddos.max-logins-per-second", -1);
 		$this->overrideMaxPacketsPerSec = (int) $this->server->getAdvancedProperty("anti-ddos.max-packets-per-second", -1);
+		$this->overrideHandshakeTimeout = (float) $this->server->getAdvancedProperty("anti-ddos.handshake-timeout", -1);
+
+		$maxLoginsPerSec = $this->server->getAdvancedProperty("anti-mcbot.max-logins-per-second", null);
+		if($maxLoginsPerSec === null){
+			$maxLoginsPerSec = $this->server->getAdvancedProperty("anti-ddos.mcbot.max-logins-per-second", null);
+		}
+		if($maxLoginsPerSec === null){
+			$maxLoginsPerSec = $this->server->getAdvancedProperty("anti-ddos.max-logins-per-second", -1);
+		}
+		$this->overrideMaxLoginsPerSec = (int) $maxLoginsPerSec;
+
+		$maxLogins30s = $this->server->getAdvancedProperty("anti-mcbot.max-logins-per-ip-30s", null);
+		if($maxLogins30s === null){
+			$maxLogins30s = $this->server->getAdvancedProperty("anti-ddos.mcbot.max-logins-per-ip-30s", -1);
+		}
+		$this->overrideMaxLoginsPerIp30s = (int) $maxLogins30s;
+
+		$globalSurge = $this->server->getAdvancedProperty("anti-mcbot.global-surge-per-5s", null);
+		if($globalSurge === null){
+			$globalSurge = $this->server->getAdvancedProperty("anti-ddos.mcbot.global-surge-per-5s", -1);
+		}
+		$this->overrideGlobalSurgePer5s = (int) $globalSurge;
+
+		$shortDrop = $this->server->getAdvancedProperty("anti-mcbot.short-drop-threshold", null);
+		if($shortDrop === null){
+			$shortDrop = $this->server->getAdvancedProperty("anti-ddos.mcbot.short-drop-threshold", -1);
+		}
+		$this->overrideShortDropThreshold = (int) $shortDrop;
+
+		$patternFilter = $this->server->getAdvancedProperty("anti-mcbot.surge-pattern-filter", null);
+		if($patternFilter === null){
+			$patternFilter = $this->server->getAdvancedProperty("anti-ddos.mcbot.surge-pattern-filter", true);
+		}
+		$this->mcbotPatternFilter = (bool) $patternFilter;
 
 		$this->whitelist = [
 			"127.0.0.1" => true,
@@ -269,21 +330,41 @@ final class ShieldManager{
 		if($this->attackLogEnabled){
 			$this->ensureLogHandles();
 		}
+		$this->syncInterfaces();
 	}
 
 	public function saveToConfig() : void{
 		$cfg = new Config($this->server->getDataPath() . "axiom.yml", Config::YAML, []);
+		$cfg->setNested("anti-ddos.control-mode", $this->controlMode);
 		$cfg->setNested("anti-ddos.enabled", $this->enabled);
+		$cfg->setNested("anti-ddos.ddos-enabled", $this->ddosEnabled);
 		$cfg->setNested("anti-ddos.level", $this->enabled ? $this->level : self::LEVEL_MEDIUM);
 		$cfg->setNested("anti-ddos.attack-log", $this->attackLogEnabled);
 		$cfg->setNested("anti-ddos.block-seconds", $this->blockSeconds);
 		$cfg->setNested("anti-ddos.allow-same-ip-joins", $this->allowSameIpJoins);
 		$cfg->setNested("anti-ddos.whitelist", array_keys($this->whitelist));
+		$cfg->setNested("anti-mcbot.enabled", $this->mcbotEnabled);
 		$cfg->save();
 	}
 
+	public function getControlMode() : string{
+		return $this->controlMode;
+	}
+
+	public function allowsCommandControl() : bool{
+		return $this->controlMode !== self::CONTROL_CONFIG;
+	}
+
 	public function isEnabled() : bool{
-		return $this->enabled;
+		return $this->enabled && ($this->ddosEnabled || $this->mcbotEnabled);
+	}
+
+	public function isDdosEnabled() : bool{
+		return $this->enabled && $this->ddosEnabled;
+	}
+
+	public function isMcbotEnabled() : bool{
+		return $this->enabled && $this->mcbotEnabled;
 	}
 
 	public function getLevel() : string{
@@ -292,16 +373,50 @@ final class ShieldManager{
 
 	public function setEnabled(bool $enabled, bool $persist = true) : void{
 		$this->enabled = $enabled;
-		if($enabled && $this->level === self::LEVEL_OFF){
-			$this->level = self::LEVEL_MEDIUM;
-		}
-		if(!$enabled){
+		if($enabled){
+			if(!$this->ddosEnabled && !$this->mcbotEnabled){
+				$this->ddosEnabled = true;
+				$this->mcbotEnabled = true;
+			}
+			if($this->level === self::LEVEL_OFF){
+				$this->level = self::LEVEL_MEDIUM;
+			}
+		}else{
 			$this->surgeActive = false;
 		}
 		if($persist){
 			$this->saveToConfig();
 		}
 		$this->syncInterfaces();
+	}
+
+	public function setDdosEnabled(bool $enabled, bool $persist = true) : void{
+		$this->ddosEnabled = $enabled;
+		if($enabled && !$this->enabled){
+			$this->enabled = true;
+			if($this->level === self::LEVEL_OFF){
+				$this->level = self::LEVEL_MEDIUM;
+			}
+		}
+		if($persist){
+			$this->saveToConfig();
+		}
+		$this->syncInterfaces();
+	}
+
+	public function setMcbotEnabled(bool $enabled, bool $persist = true) : void{
+		$this->mcbotEnabled = $enabled;
+		if($enabled && !$this->enabled){
+			$this->enabled = true;
+			if($this->level === self::LEVEL_OFF){
+				$this->level = self::LEVEL_MEDIUM;
+			}
+		}elseif(!$enabled){
+			$this->surgeActive = false;
+		}
+		if($persist){
+			$this->saveToConfig();
+		}
 	}
 
 	public function setLevel(string $level, bool $persist = true) : void{
@@ -363,12 +478,25 @@ final class ShieldManager{
 				$preset["udpPacketLimit"] = $this->overrideMaxPacketsPerSec;
 				$preset["javaPacketsPerSec"] = $this->overrideMaxPacketsPerSec;
 			}
-			if($this->overrideMaxLoginsPerSec > 0){
+			if($this->overrideHandshakeTimeout > 0.0){
+				$preset["javaHandshakeTimeout"] = $this->overrideHandshakeTimeout;
+			}
+			if($this->overrideMaxLoginsPerIp30s > 0){
+				$preset["loginPerIpPer30s"] = $this->overrideMaxLoginsPerIp30s;
+			}
+			if($this->overrideGlobalSurgePer5s > 0){
+				$preset["globalSurgePer5s"] = $this->overrideGlobalSurgePer5s;
+			}elseif($this->overrideMaxLoginsPerSec > 0){
 				$preset["globalSurgePer5s"] = $this->overrideMaxLoginsPerSec * 5;
+			}
+			if($this->overrideShortDropThreshold > 0){
+				$preset["shortDropThreshold"] = $this->overrideShortDropThreshold;
 			}
 		}
 
 		$preset["enabled"] = $this->enabled;
+		$preset["ddosEnabled"] = $this->isDdosEnabled();
+		$preset["mcbotEnabled"] = $this->isMcbotEnabled();
 		$preset["level"] = $key;
 		$preset["allowSameIpJoins"] = $this->allowSameIpJoins;
 		return $preset;
@@ -380,7 +508,7 @@ final class ShieldManager{
 	public function getRakLibOptionString() : string{
 		$p = $this->getEffectivePolicy();
 		return implode(",", [
-			$this->enabled ? "1" : "0",
+			$this->isDdosEnabled() ? "1" : "0",
 			(int) $p["udpPacketLimit"],
 			(int) $p["udpPingPer5s"],
 			(int) $p["udpOpenPer10s"],
@@ -397,11 +525,12 @@ final class ShieldManager{
 	 */
 	public function getJavaPolicy() : array{
 		$p = $this->getEffectivePolicy();
+		$ddos = $this->isDdosEnabled();
 		return [
-			"enabled" => $this->enabled,
+			"enabled" => $ddos,
 			"maxConnsPerIp" => (int) $p["javaConnPerIp"],
 			"maxConnsPer10s" => (int) $p["javaConnPer10s"],
-			"handshakeTimeout" => (float) $p["javaHandshakeTimeout"],
+			"handshakeTimeout" => $ddos ? (float) $p["javaHandshakeTimeout"] : 60.0,
 			"maxPacketsPerSec" => (int) $p["javaPacketsPerSec"],
 			"blockSeconds" => $this->blockSeconds,
 		];
@@ -534,7 +663,7 @@ final class ShieldManager{
 		}
 
 		// Record repeated instant-disconnect churn (classic join-and-drop bot attack)
-		if(!$this->enabled || $this->isWhitelisted($ip) || $this->isTrustedIp($ip)){
+		if(!$this->isMcbotEnabled() || $this->isWhitelisted($ip) || $this->isTrustedIp($ip)){
 			return;
 		}
 		if($sessionAgeSec < 4.0){
@@ -574,6 +703,10 @@ final class ShieldManager{
 		if($this->isIpBlocked($ip)){
 			$this->metrics["mitigated_mcbot"]++;
 			return ["allowed" => false, "reason" => "Temporarily blocked by Axiom Shield."];
+		}
+
+		if(!$this->isMcbotEnabled()){
+			return ["allowed" => true, "reason" => ""];
 		}
 
 		$now = microtime(true);
@@ -629,7 +762,7 @@ final class ShieldManager{
 
 		// Anti-McBot clustering heuristics ONLY activate during an actual global join surge
 		// (so legitimate players with numbers/underscores in names are NEVER blocked normally)
-		if($this->surgeActive && !$isOnlineAuth){
+		if($this->surgeActive && $this->mcbotPatternFilter && !$isOnlineAuth){
 			if($this->isLikelyBotWaveUsername($username)){
 				$this->metrics["mitigated_mcbot"]++;
 				$this->addStrike($ip, "MCBOT_PATTERN_SURGE", 1, "username=$username edition=$edition");
@@ -651,7 +784,7 @@ final class ShieldManager{
 	 * Rate-checks an incoming NetherNet HTTP signaling connection / request.
 	 */
 	public function allowHttpSignaling(string $ip, int $activeConnsFromIp) : bool{
-		if(!$this->enabled){
+		if(!$this->isDdosEnabled()){
 			return true;
 		}
 		$ip = self::normalizeIp($ip);
@@ -695,7 +828,7 @@ final class ShieldManager{
 	 * Rate-checks incoming UDP Query packets (\xfe\xfd) to stop query reflection/amplification.
 	 */
 	public function allowQueryPacket(string $ip) : bool{
-		if(!$this->enabled){
+		if(!$this->isDdosEnabled()){
 			return true;
 		}
 		$ip = self::normalizeIp($ip);
@@ -731,7 +864,7 @@ final class ShieldManager{
 	 * Records mitigation reports emitted from transport worker threads (RakLib UDP / Java TCP).
 	 */
 	public function recordTransportMitigation(string $transport, string $vector, string $ip, int $count = 1, bool $addStrike = false, string $detail = "") : void{
-		if(!$this->enabled){
+		if(!$this->isDdosEnabled()){
 			return;
 		}
 		$ip = self::normalizeIp($ip);
@@ -801,7 +934,10 @@ final class ShieldManager{
 	public function getStatusSnapshot() : array{
 		$this->pruneExpired(microtime(true));
 		return [
-			"enabled" => $this->enabled,
+			"controlMode" => $this->controlMode,
+			"enabled" => $this->isEnabled(),
+			"ddosEnabled" => $this->isDdosEnabled(),
+			"mcbotEnabled" => $this->isMcbotEnabled(),
 			"level" => $this->getLevel(),
 			"attackLog" => $this->attackLogEnabled,
 			"logPath" => $this->logPath,

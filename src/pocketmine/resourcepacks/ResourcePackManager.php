@@ -20,11 +20,19 @@ use function copy;
 use function file_exists;
 use function file_get_contents;
 use function gettype;
+use function in_array;
 use function is_array;
 use function is_dir;
+use function is_file;
 use function mkdir;
+use function natsort;
+use function pathinfo;
+use function scandir;
+use function strpos;
 use function strtolower;
+use function substr;
 use const DIRECTORY_SEPARATOR;
+use const PATHINFO_EXTENSION;
 use const pocketmine\RESOURCE_PATH;
 
 class ResourcePackManager{
@@ -39,7 +47,7 @@ class ResourcePackManager{
 
 	private $encryptionKeys = [];
 
-	public function __construct(string $path, Logger $logger){
+	public function __construct(string $path, Logger $logger, bool $autoDiscover = false){
 		$this->path = $path;
 
 		if(!file_exists($this->path)){
@@ -62,55 +70,91 @@ class ResourcePackManager{
 			throw new InvalidArgumentException("\"resource_stack\" key should contain a list of pack names");
 		}
 
-		foreach($resourceStack as $pos => $pack){
-			try{
-				$pack = (string) $pack;
-			}catch(ErrorException $e){
-				$logger->critical("Found invalid entry in resource pack list at offset $pos of type " . gettype($pack));
-				continue;
+		if(count($resourceStack) > 0){
+			foreach($resourceStack as $pos => $pack){
+				try{
+					$pack = (string) $pack;
+				}catch(ErrorException $e){
+					$logger->critical("Found invalid entry in resource pack list at offset $pos of type " . gettype($pack));
+					continue;
+				}
+				$this->loadPackFile($pack, $logger);
 			}
-			try{
-				$packPath = $this->path . DIRECTORY_SEPARATOR . $pack;
-				if(!file_exists($packPath)){
-					throw new ResourcePackException("File or directory not found");
-				}
-				if(is_dir($packPath)){
-					throw new ResourcePackException("Directory resource packs are unsupported");
-				}
-
-				$newPack = null;
-				
-				$info = new SplFileInfo($packPath);
-				switch($info->getExtension()){
-					case "zip":
-					case "mcpack":
-						$newPack = new ZippedResourcePack($packPath);
-						break;
-				}
-
-				if($newPack instanceof ResourcePack){
-					$this->resourcePacks[] = $newPack;
-					$this->uuidList[strtolower($newPack->getPackId())] = $newPack;
-
-					$keyPath = $this->path . DIRECTORY_SEPARATOR . $pack . ".key";
-					if(file_exists($keyPath)){
-						try{
-							$key = file_get_contents($keyPath);
-							if($key === false){
-								throw new LogicException("Block must not return false when no error occurred. Use trap() if the block may return false.");
-							}
-
-							$this->encryptionKeys[strtolower($newPack->getPackId())] = $key;
-							$newPack->setEncryptionKey($key);
-						}catch(\ErrorException $e){
-							throw new ResourcePackException("Could not read encryption key file: " . $e->getMessage(), 0, $e);
-						}
+		}elseif($autoDiscover){
+			$entries = @scandir($this->path);
+			if(is_array($entries)){
+				natsort($entries);
+				foreach($entries as $entry){
+					if($entry === "." || $entry === ".."){
+						continue;
 					}
-				}else{
-					throw new ResourcePackException("Format not recognized");
+					$ext = strtolower((string) pathinfo($entry, PATHINFO_EXTENSION));
+					if(in_array($ext, ["mcpack", "zip"], true) && is_file($this->path . DIRECTORY_SEPARATOR . $entry)){
+						$this->loadPackFile($entry, $logger);
+					}
 				}
-			}catch(ResourcePackException $e){
-				$logger->critical("Could not load resource pack \"$pack\": " . $e->getMessage());
+			}
+		}
+	}
+
+	private function loadPackFile(string $pack, Logger $logger) : void{
+		try{
+			$packPath = $this->path . DIRECTORY_SEPARATOR . $pack;
+			if(!file_exists($packPath)){
+				throw new ResourcePackException("File or directory not found");
+			}
+			if(is_dir($packPath)){
+				throw new ResourcePackException("Directory resource packs are unsupported");
+			}
+
+			$newPack = null;
+
+			$info = new SplFileInfo($packPath);
+			switch(strtolower($info->getExtension())){
+				case "zip":
+				case "mcpack":
+					$newPack = new ZippedResourcePack($packPath);
+					break;
+			}
+
+			if($newPack instanceof ResourcePack){
+				$keyId = strtolower($newPack->getPackId());
+				if(isset($this->uuidList[$keyId])){
+					return;
+				}
+				$this->resourcePacks[] = $newPack;
+				$this->uuidList[$keyId] = $newPack;
+
+				$keyPath = $this->path . DIRECTORY_SEPARATOR . $pack . ".key";
+				if(file_exists($keyPath)){
+					try{
+						$key = file_get_contents($keyPath);
+						if($key === false){
+							throw new LogicException("Block must not return false when no error occurred. Use trap() if the block may return false.");
+						}
+
+						$this->encryptionKeys[$keyId] = $key;
+						$newPack->setEncryptionKey($key);
+					}catch(\ErrorException $e){
+						throw new ResourcePackException("Could not read encryption key file: " . $e->getMessage(), 0, $e);
+					}
+				}
+			}else{
+				throw new ResourcePackException("Format not recognized");
+			}
+		}catch(ResourcePackException $e){
+			$logger->critical("Could not load resource pack \"$pack\": " . $e->getMessage());
+		}
+	}
+
+	public function mergeFrom(ResourcePackManager $other) : void{
+		if($other->resourcePacksRequired()){
+			$this->serverForceResources = true;
+		}
+		foreach($other->getResourceStack() as $pack){
+			$id = strtolower($pack->getPackId());
+			if(!isset($this->uuidList[$id])){
+				$this->addPack($pack);
 			}
 		}
 	}
@@ -138,7 +182,15 @@ class ResourcePackManager{
 	}
 
 	public function getPackById(string $id){
-		return $this->uuidList[strtolower($id)] ?? null;
+		$key = strtolower($id);
+		if(isset($this->uuidList[$key])){
+			return $this->uuidList[$key];
+		}
+		$splitPos = strpos($key, "_");
+		if($splitPos !== false){
+			return $this->uuidList[substr($key, 0, $splitPos)] ?? null;
+		}
+		return null;
 	}
 
 	public function getPackIdList() : array{

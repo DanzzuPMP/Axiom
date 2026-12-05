@@ -2,6 +2,22 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.5
+
+Added modern server Resource Pack loading with automatic skip for legacy MCPE clients (`0.14.0 – 0.15.10`), Java Edition `server-icon.png` server list favicon support, and flexible `axiom.yml` / `/anti` control modes for Anti-DDoS & Anti-McBot.
+
+### Added & Fixed
+
+- **Modern Bedrock Resource Packs & Legacy Skip (`ResourcePackManager`, `ZippedResourcePack`, `Player`, `Server`):**
+  - Supports custom server `.mcpack` / `.zip` resource packs (including custom Title / Loading Screen UI packs) placed in `resource_packs/` or `bedrock_packs/` with automatic discovery when `resource_stack` is empty (`resource-packs.auto-discover: true`).
+  - Legacy MCPE clients (`0.14.0 – 0.15.10` / `< PROTOCOL_90`) and clients below `resource-packs.min-protocol` (default `370`) automatically skip server resource packs and join normally without errors.
+  - Fixed `Player::handleResourcePackChunkRequest()` failing with `disconnectionScreen.resourcePack` on modern Bedrock (`1.16+ – 1.26.66+`) due to `<uuid>_<version>` suffix handling, fixed `STATUS_REFUSED` kicking when `force_resources: false`, allowed optional `manifest.json` `description` + UTF-8 BOM stripping, and exposed `resource-packs.*` settings in `axiom.yml`.
+- **Java Edition Server List Favicon (`JavaServerIcon`, `JavaSession`):**
+  - Loads `server-icon.png` (or custom path via `java.server-icon` in `axiom.yml`), automatically validates or resizes non-64x64 images cleanly to `64x64` PNG via GD, caches the Base64 data URI by file mtime/size, and attaches `"favicon"` to Java server list ping responses (`1.21.4 – 26.3`).
+- **Flexible Anti-DDoS & Anti-McBot Config Modes (`ShieldManager`, `ShieldCommand`, `axiom.yml`):**
+  - Exposed full Anti-DDoS (`anti-ddos.*`) and Anti-McBot (`anti-mcbot.*`) settings directly in `axiom.yml`, including `anti-ddos.control-mode`: `"both"` (`axiom.yml` + `/anti`), `"config"` (`axiom.yml` only), or `"command"` (`/anti` only).
+  - Added independent `anti-ddos.ddos-enabled` and `anti-mcbot.enabled` toggles plus `/anti ddos <on|off>`, `/anti mcbot <on|off>`, and `/anti reload`.
+
 ## AV1.2.4-1
 
 Fixed Java `1.21.4` / `26.x` login crash in `MojangSkinFetchTask`, fixed `#credits` avatar image loading on the documentation site, and eliminated async batching latency on movement and player actions.

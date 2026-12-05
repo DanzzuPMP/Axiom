@@ -15,6 +15,7 @@ use RuntimeException;
 use stdClass;
 use ZipArchive;
 use function count;
+use function ctype_xdigit;
 use function fclose;
 use function feof;
 use function file_exists;
@@ -24,6 +25,12 @@ use function fread;
 use function fseek;
 use function hash_file;
 use function implode;
+use function is_array;
+use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function substr;
+use function trim;
 
 class ZippedResourcePack implements ResourcePack{
 
@@ -32,13 +39,18 @@ class ZippedResourcePack implements ResourcePack{
 			return false;
 		}
 
-		
-		return
-			isset($manifest->header->description) and
-			isset($manifest->header->name) and
-			isset($manifest->header->uuid) and
-			isset($manifest->header->version) and
-			count($manifest->header->version) === 3;
+		if(
+			!isset($manifest->header->name) or
+			!isset($manifest->header->uuid) or
+			!isset($manifest->header->version) or
+			!is_array($manifest->header->version) or
+			count($manifest->header->version) !== 3
+		){
+			return false;
+		}
+
+		$hex = str_replace("-", "", trim((string) $manifest->header->uuid));
+		return strlen($hex) === 32 && ctype_xdigit($hex);
 	}
 
 	protected $path;
@@ -72,6 +84,10 @@ class ZippedResourcePack implements ResourcePack{
 		}
 
 		$archive->close();
+
+		if(str_starts_with($manifestData, "\xEF\xBB\xBF")){
+			$manifestData = substr($manifestData, 3);
+		}
 
 		
 		try{
@@ -108,11 +124,12 @@ class ZippedResourcePack implements ResourcePack{
 	}
 
 	public function getPackId() : string{
-		return $this->manifest->header->uuid;
+		return trim((string) $this->manifest->header->uuid);
 	}
 
 	public function getPackSize() : int{
-		return filesize($this->path);
+		$size = filesize($this->path);
+		return $size === false ? 0 : $size;
 	}
 
 	public function getSha256(bool $cached = true) : string{
@@ -123,11 +140,16 @@ class ZippedResourcePack implements ResourcePack{
 	}
 
 	public function getPackChunk(int $start, int $length) : string{
+		$size = $this->getPackSize();
+		if($start < 0 || $length <= 0 || $start >= $size){
+			return "";
+		}
 		fseek($this->fileResource, $start);
 		if(feof($this->fileResource)){
-			throw new InvalidArgumentException("Requested a resource pack chunk with invalid start offset");
+			return "";
 		}
-		return fread($this->fileResource, $length);
+		$data = fread($this->fileResource, $length);
+		return $data === false ? "" : $data;
 	}
 
 	public function getEncryptionKey() : ?string{

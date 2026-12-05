@@ -11,6 +11,7 @@ namespace Axiom\Java\Session;
 
 use Axiom\Java\Auth\JavaAuthVerifyTask;
 use Axiom\Java\JavaInterface;
+use Axiom\Java\JavaServerIcon;
 use Axiom\Java\Network\JavaBinaryStream;
 use Axiom\Java\Network\JavaCipher;
 use Axiom\Java\Protocol\JavaProtocol;
@@ -518,6 +519,10 @@ final class JavaSession{
 				],
 				"enforcesSecureChat" => false
 			];
+			$favicon = JavaServerIcon::getFavicon($server);
+			if($favicon !== null){
+				$status["favicon"] = $favicon;
+			}
 			$out = new JavaBinaryStream();
 			$out->writeString((string) json_encode($status, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE));
 			$this->sendPacket(Protocol1214::STATUS_S2C_SERVER_INFO, $out->getBuffer());

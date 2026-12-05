@@ -83,9 +83,28 @@ network:
  # Write full raw & HEX trace into logs/*_raw.log
  raw-log: true
 
-anti-ddos:
- # Enable or disable Axiom Shield (Anti-DDoS & Anti-McBot multi-vector protection)
+java:
+ # Server list icon displayed to Minecraft: Java Edition clients (auto-resized to 64x64 PNG if needed)
+ server-icon: "server-icon.png"
+
+resource-packs:
+ # Enable server resource packs (custom title screen, loading UI, textures) for modern Bedrock clients
  enabled: true
+ # Minimum Bedrock protocol to receive modern server resource packs (370 = Bedrock 1.13+).
+ # Legacy clients below this (including MCPE 0.14.x - 0.15.10) automatically skip resource packs cleanly.
+ min-protocol: 370
+ # Automatically load .mcpack / .zip packs placed in resource_packs/ or bedrock_packs/ when resource_stack is empty
+ auto-discover: true
+ # Chunk size in bytes when transferring resource packs (512 KB default)
+ chunk-size: 524288
+
+anti-ddos:
+ # Control mode: "both" (axiom.yml + /anti command), "config" (axiom.yml only), or "command" (/anti command only)
+ control-mode: "both"
+ # Master switch for Axiom Shield (Anti-DDoS & Anti-McBot)
+ enabled: true
+ # Toggle Anti-DDoS transport rate-limiting independently
+ ddos-enabled: true
  # Protection tier preset: "off", "low", "medium", "high", "strict"
  level: "medium"
  # Record throttled attack & mitigation summaries into logs/security/
@@ -96,9 +115,20 @@ anti-ddos:
  allow-same-ip-joins: true
  # Optional numeric overrides (-1 keeps the active level preset)
  max-connections-per-ip: -1
- max-logins-per-second: -1
  max-packets-per-second: -1
+ handshake-timeout: -1
  # IPs / wildcard prefixes exempt from blocking
  whitelist:
   - "127.0.0.1"
   - "::1"
+
+anti-mcbot:
+ # Toggle Anti-McBot login surge & bot-pattern protection independently
+ enabled: true
+ # Optional numeric overrides (-1 keeps the active level preset)
+ max-logins-per-ip-30s: -1
+ max-logins-per-second: -1
+ global-surge-per-5s: -1
+ short-drop-threshold: -1
+ # Filter obvious bot-wave usernames & headless spam during active join surges
+ surge-pattern-filter: true

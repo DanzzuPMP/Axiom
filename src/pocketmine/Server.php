@@ -225,6 +225,9 @@ class Server{
 	private $bedrockResourcePackManager;
 
 	private $bedrockResourcePacksProtocol = ProtocolInfo::PROTOCOL_370;
+	private bool $resourcePacksEnabled = true;
+	private bool $resourcePacksAutoDiscover = true;
+	private int $resourcePackChunkSize = 524288;
 
 	private $maxPlayers;
 
@@ -548,6 +551,18 @@ class Server{
     
 	public function getBedrockResourcePacksProtocol() : int{
 		return $this->bedrockResourcePacksProtocol;
+	}
+
+	public function areResourcePacksEnabled() : bool{
+		return $this->resourcePacksEnabled;
+	}
+
+	public function getResourcePackMinProtocol() : int{
+		return $this->bedrockResourcePacksProtocol;
+	}
+
+	public function getResourcePackChunkSize() : int{
+		return $this->resourcePackChunkSize;
 	}
 
 	public function getAsyncPool() : AsyncPool{
@@ -1395,14 +1410,19 @@ class Server{
 			$this->craftingManager = new CraftingManager();
 
 			$this->logger->debug("Loading PW10 resource packs...");
-			$this->pw10ResourcePackManager = new ResourcePackManager($this->getDataPath() . "pw10_packs" . DIRECTORY_SEPARATOR, $this->logger);
-			$this->logger->debug("Successfully loaded " . count($this->pw10ResourcePackManager->getResourceStack()) . " resource packs");
+			$this->pw10ResourcePackManager = new ResourcePackManager($this->getDataPath() . "pw10_packs" . DIRECTORY_SEPARATOR, $this->logger, false);
+			$this->logger->debug("Successfully loaded " . count($this->pw10ResourcePackManager->getResourceStack()) . " PW10 resource packs");
 
-			$this->logger->debug("Loading bedrock resource packs...");
-			$this->bedrockResourcePackManager = new ResourcePackManager($this->getDataPath() . "bedrock_packs" . DIRECTORY_SEPARATOR, $this->logger);
-			$this->logger->debug("Successfully loaded " . count($this->bedrockResourcePackManager->getResourceStack()) . " resource packs");
-
-			$this->bedrockResourcePacksProtocol = (int) $this->getProperty("bedrock-resource-packs-protocol", ProtocolInfo::PROTOCOL_370);
+			$this->logger->debug("Loading modern Bedrock resource packs...");
+			$this->bedrockResourcePackManager = new ResourcePackManager($this->getDataPath() . "resource_packs" . DIRECTORY_SEPARATOR, $this->logger, $this->resourcePacksAutoDiscover);
+			if(is_dir($this->getDataPath() . "bedrock_packs")){
+				$legacyBedrockDirPacks = new ResourcePackManager($this->getDataPath() . "bedrock_packs" . DIRECTORY_SEPARATOR, $this->logger, $this->resourcePacksAutoDiscover);
+				$this->bedrockResourcePackManager->mergeFrom($legacyBedrockDirPacks);
+			}
+			$modernPackCount = count($this->bedrockResourcePackManager->getResourceStack());
+			if($modernPackCount > 0){
+				$this->logger->info("Loaded $modernPackCount server resource pack(s) for modern clients (>= protocol " . $this->bedrockResourcePacksProtocol . "; legacy <= 0.15.10 auto-skipped).");
+			}
 
 			if($this->autoKillThreadEnabled){
 				$this->logger->debug("Loading AutoKillThread...");
@@ -1518,6 +1538,11 @@ class Server{
 		}
 	}
 
+	public function reloadAdvancedConfig() : void{
+		$this->advancedConfig->reload();
+		$this->loadAdvancedConfig();
+	}
+
 	public function loadAdvancedConfig() : void{
 		$this->autoKillThreadEnabled = $this->getAdvancedProperty("kill-thread.enabled", true);
 		$this->autoKillTimeout = $this->getAdvancedProperty("kill-thread.timeout", 10);
@@ -1544,6 +1569,16 @@ class Server{
 		$this->redstoneEnabled = $this->getAdvancedProperty("redstone.enable", false);
 		$this->allowFrequencyPulse = $this->getAdvancedProperty("redstone.allow-frequency-pulse", false);
 		$this->pulseFrequency = $this->getAdvancedProperty("redstone.pulse-frequency", 20);
+
+		$this->resourcePacksEnabled = (bool) $this->getAdvancedProperty("resource-packs.enabled", true);
+		$this->resourcePacksAutoDiscover = (bool) $this->getAdvancedProperty("resource-packs.auto-discover", true);
+		$minPackProto = (int) $this->getAdvancedProperty(
+			"resource-packs.min-protocol",
+			$this->getProperty("bedrock-resource-packs-protocol", ProtocolInfo::PROTOCOL_370)
+		);
+		$this->bedrockResourcePacksProtocol = max(ProtocolInfo::PROTOCOL_90, $minPackProto);
+		$this->resourcePackChunkSize = max(65536, min(1048576, (int) $this->getAdvancedProperty("resource-packs.chunk-size", 524288)));
+
 		\Axiom\Security\ShieldManager::getInstance()?->reloadFromConfig();
 	}
 

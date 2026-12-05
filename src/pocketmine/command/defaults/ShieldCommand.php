@@ -25,7 +25,7 @@ class ShieldCommand extends VanillaCommand{
 		parent::__construct(
 			$name,
 			"Manage Axiom Anti-DDoS & Anti-McBot protection",
-			"/$name [status|on|off|level <low|medium|high|strict>|log <on|off>|block <ip> [sec]|unblock <ip>|whitelist <add|remove|list> [ip]|clear]"
+			"/$name [status|reload|on|off|ddos <on|off>|mcbot <on|off>|level <off|low|medium|high|strict>|log <on|off>|block <ip> [sec]|unblock <ip>|whitelist <add|remove|list> [ip]|clear]"
 		);
 		$this->setPermission("pocketmine.command.op");
 	}
@@ -47,14 +47,20 @@ class ShieldCommand extends VanillaCommand{
 			$m = $snap["metrics"];
 			$p = $snap["policy"];
 			$stateText = $snap["enabled"] ? TextFormat::GREEN . "ENABLED" : TextFormat::RED . "DISABLED";
+			$ddosText = $snap["ddosEnabled"] ? TextFormat::GREEN . "ON" : TextFormat::RED . "OFF";
+			$mcbotText = $snap["mcbotEnabled"] ? TextFormat::GREEN . "ON" : TextFormat::RED . "OFF";
 			$surgeText = $snap["surgeActive"] ? TextFormat::RED . "ENGAGED" : TextFormat::GREEN . "IDLE";
 			$logText = $snap["attackLog"] ? TextFormat::GREEN . "ON" : TextFormat::RED . "OFF";
+			$modeText = strtoupper((string) ($snap["controlMode"] ?? "both"));
 
 			$sender->sendMessage(TextFormat::GOLD . "=== Axiom Anti-DDoS & Anti-McBot ===");
 			$sender->sendMessage(
 				TextFormat::GRAY . "Status: " . $stateText .
+				TextFormat::GRAY . " | DDoS: " . $ddosText .
+				TextFormat::GRAY . " | McBot: " . $mcbotText .
 				TextFormat::GRAY . " | Level: " . TextFormat::AQUA . strtoupper((string) $snap["level"]) .
-				TextFormat::GRAY . " | Surge Mode: " . $surgeText
+				TextFormat::GRAY . " | Mode: " . TextFormat::YELLOW . $modeText .
+				TextFormat::GRAY . " | Surge: " . $surgeText
 			);
 			$sender->sendMessage(
 				TextFormat::GRAY . "Blocked IPs: " . TextFormat::WHITE . $snap["blockedCount"] .
@@ -86,15 +92,48 @@ class ShieldCommand extends VanillaCommand{
 			return true;
 		}
 
+		if($sub === "reload"){
+			$sender->getServer()->reloadAdvancedConfig();
+			$sender->sendMessage(
+				TextFormat::GREEN . "Reloaded Axiom Shield from axiom.yml (" .
+				"mode=" . strtoupper($shield->getControlMode()) .
+				", level=" . strtoupper($shield->getLevel()) .
+				", ddos=" . ($shield->isDdosEnabled() ? "ON" : "OFF") .
+				", mcbot=" . ($shield->isMcbotEnabled() ? "ON" : "OFF") . ")."
+			);
+			return true;
+		}
+
+		if(!$shield->allowsCommandControl()){
+			$sender->sendMessage(TextFormat::YELLOW . "Axiom Shield is in CONFIG mode (managed via axiom.yml). Edit axiom.yml and use /$commandLabel reload or /$commandLabel status.");
+			return true;
+		}
+
 		if($sub === "on" || $sub === "enable" || $sub === "1" || $sub === "true"){
 			$shield->setEnabled(true, true);
-			$sender->sendMessage(TextFormat::GREEN . "Axiom Anti-DDoS ENABLED (level=" . strtoupper($shield->getLevel()) . ").");
+			$sender->sendMessage(TextFormat::GREEN . "Axiom Anti-DDoS & Anti-McBot ENABLED (level=" . strtoupper($shield->getLevel()) . ").");
 			return true;
 		}
 
 		if($sub === "off" || $sub === "disable" || $sub === "0" || $sub === "false"){
 			$shield->setEnabled(false, true);
-			$sender->sendMessage(TextFormat::RED . "Axiom Anti-DDoS DISABLED.");
+			$sender->sendMessage(TextFormat::RED . "Axiom Anti-DDoS & Anti-McBot DISABLED.");
+			return true;
+		}
+
+		if(($sub === "ddos" || $sub === "antiddos") && isset($args[1])){
+			$val = strtolower($args[1]);
+			$on = $val === "on" || $val === "1" || $val === "true" || $val === "enable";
+			$shield->setDdosEnabled($on, true);
+			$sender->sendMessage(($on ? TextFormat::GREEN : TextFormat::RED) . "Axiom Anti-DDoS " . ($on ? "ENABLED" : "DISABLED") . " (saved to axiom.yml).");
+			return true;
+		}
+
+		if(($sub === "mcbot" || $sub === "antimcbot" || $sub === "bot") && isset($args[1])){
+			$val = strtolower($args[1]);
+			$on = $val === "on" || $val === "1" || $val === "true" || $val === "enable";
+			$shield->setMcbotEnabled($on, true);
+			$sender->sendMessage(($on ? TextFormat::GREEN : TextFormat::RED) . "Axiom Anti-McBot " . ($on ? "ENABLED" : "DISABLED") . " (saved to axiom.yml).");
 			return true;
 		}
 

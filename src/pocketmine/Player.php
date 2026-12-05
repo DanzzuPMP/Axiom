@@ -2746,15 +2746,22 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$this->server->onPlayerLogin($this);
 
 		
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
+		if(!$this->javaClient && $this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
 	    	$pk = new ResourcePacksInfoPacket();
-	    	$manager = $this->server->getResourcePackManager($this->getOriginalProtocol());
-	    	$pk->resourcePackEntries = $manager->getResourceStack();
-	    	$pk->mustAccept = $manager->resourcePacksRequired();
+			if($this->server->areResourcePacksEnabled()){
+				$manager = $this->server->getResourcePackManager($this->getOriginalProtocol());
+				$pk->resourcePackEntries = $manager->getResourceStack();
+				$pk->mustAccept = $manager->resourcePacksRequired();
+			}else{
+				$pk->resourcePackEntries = [];
+				$pk->mustAccept = false;
+			}
 	    	$pk->worldTemplateId = UUID::fromBinary(str_repeat("\x00", 16), 0);
 	    	$pk->worldTemplateVersion = "";
 	    	$this->dataPacket($pk);
 		}else{
+			$this->resourcePacksDone = true;
+			$this->haveAllPacks = true;
 		    $this->completeLoginSequence();
 		}
 	}
@@ -2765,11 +2772,27 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 		switch($packet->status){
 			case ResourcePackClientResponsePacket::STATUS_REFUSED:
-				
-				$this->close("", "You must accept resource packs to join this server.", true);
+				$manager = $this->server->getResourcePackManager($this->getOriginalProtocol());
+				if($this->server->areResourcePacksEnabled() && $manager->resourcePacksRequired()){
+					$this->close("", "You must accept resource packs to join this server.", true);
+					break;
+				}
+				$this->haveAllPacks = true;
+				$pk = new ResourcePackStackPacket();
+				$pk->resourcePackStack = [];
+				$pk->mustAccept = false;
+				$pk->baseGameVersion = $this->vanillaVersion !== "" ? $this->vanillaVersion : ProtocolInfo::MINECRAFT_VERSION_NETWORK;
+				$pk->experiments = new Experiments([], false);
+				$pk->useVanillaEditorPacks = false;
+				$this->dataPacket($pk);
 				break;
 			case ResourcePackClientResponsePacket::STATUS_SEND_PACKS:
+				if(!$this->server->areResourcePacksEnabled()){
+					$this->close("", "disconnectionScreen.resourcePack", true);
+					return false;
+				}
 				$manager = $this->server->getResourcePackManager($this->getOriginalProtocol());
+				$chunkSize = $this->server->getResourcePackChunkSize();
 				foreach($packet->packIds as $uuid){
 					
 					$splitPos = strpos($uuid, "_");
@@ -2788,8 +2811,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 					$pk = new ResourcePackDataInfoPacket();
 					$pk->packId = $pack->getPackId();
-					$pk->maxChunkSize = 1048576; 
-					$pk->chunkCount = (int) ceil($pack->getPackSize() / $pk->maxChunkSize);
+					$pk->maxChunkSize = $chunkSize; 
+					$pk->chunkCount = (int) ceil($pack->getPackSize() / $chunkSize);
 					$pk->compressedPackSize = $pack->getPackSize();
 					$pk->sha256 = $pack->getSha256();
 					$this->dataPacket($pk);
@@ -2800,7 +2823,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				$this->haveAllPacks = true;
 				$pk = new ResourcePackStackPacket();
 				$manager = $this->server->getResourcePackManager($this->getOriginalProtocol());
-				$pk->resourcePackStack = $manager->getResourceStack();
+				$pk->resourcePackStack = $this->server->areResourcePacksEnabled() ? $manager->getResourceStack() : [];
 				
 				
 				
@@ -4943,11 +4966,16 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	public function handleResourcePackChunkRequest(ResourcePackChunkRequestPacket $packet) : bool{
-		if($this->resourcePacksDone){
+		if($this->resourcePacksDone || !$this->server->areResourcePacksEnabled()){
 			return false;
 		}
 		$manager = $this->server->getResourcePackManager($this->getOriginalProtocol());
-		$pack = $manager->getPackById($packet->packId);
+		$packId = $packet->packId;
+		$splitPos = strpos($packId, "_");
+		if($splitPos !== false){
+			$packId = substr($packId, 0, $splitPos);
+		}
+		$pack = $manager->getPackById($packId);
 		if(!($pack instanceof ResourcePack)){
 			$this->close("", "disconnectionScreen.resourcePack", true);
 			$this->server->getLogger()->debug("Got a resource pack chunk request for unknown pack with UUID " . $packet->packId . ", available packs: " . implode(", ", $manager->getPackIdList()));
@@ -4955,11 +4983,14 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			return false;
 		}
 
+		$chunkSize = $this->server->getResourcePackChunkSize();
+		$offset = $chunkSize * $packet->chunkIndex;
+
 		$pk = new ResourcePackChunkDataPacket();
 		$pk->packId = $pack->getPackId();
 		$pk->chunkIndex = $packet->chunkIndex;
-		$pk->data = $pack->getPackChunk(1048576 * $packet->chunkIndex, 1048576);
-		$pk->progress = (1048576 * $packet->chunkIndex);
+		$pk->data = $pack->getPackChunk($offset, $chunkSize);
+		$pk->progress = $offset;
 		$this->dataPacket($pk);
 		return true;
 	}
