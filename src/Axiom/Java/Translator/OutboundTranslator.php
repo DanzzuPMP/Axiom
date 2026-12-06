@@ -558,8 +558,8 @@ final class OutboundTranslator{
 		$nametag = isset($meta[Entity::DATA_NAMETAG]) ? (string) $meta[Entity::DATA_NAMETAG][1] : "";
 		$alwaysShowTag = isset($meta[Entity::DATA_ALWAYS_SHOW_NAMETAG]) ? ((int) $meta[Entity::DATA_ALWAYS_SHOW_NAMETAG][1] !== 0) : true;
 
-		// Invisible AddPlayer nametag holders (e.g., SlapperEntity floating tags) map cleanly to Marker ArmorStands on Java.
-		if($packet->username === "" && $isInvisible && !($targetPlayer instanceof Player) && !($entity instanceof Human)){
+		// Invisible AddPlayer nametag holders (e.g., SlapperEntity, NPCText, NPCLines) map cleanly to Marker ArmorStands on Java.
+		if($packet->username === "" && $isInvisible && !($targetPlayer instanceof Player)){
 			$session->trackEntity(
 				$packet->entityRuntimeId,
 				(float) $packet->position->x,
@@ -979,7 +979,8 @@ final class OutboundTranslator{
 					? (((int) $metadata[Entity::DATA_ALWAYS_SHOW_NAMETAG][1]) !== 0)
 					: $entity->isNameTagAlwaysVisible();
 				if($name !== "" && $always){
-					self::syncNpcHolograms($session, $eid, (float) $entity->x, (float) $entity->y + 1.80, (float) $entity->z, $name);
+					$yOff = $entity->isInvisible() ? 1.55 : 1.80;
+					self::syncNpcHolograms($session, $eid, (float) $entity->x, (float) $entity->y + $yOff, (float) $entity->z, $name);
 				}else{
 					self::destroyNpcHolograms($session, $eid);
 				}

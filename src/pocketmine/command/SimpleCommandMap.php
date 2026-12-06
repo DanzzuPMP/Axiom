@@ -35,6 +35,7 @@ use pocketmine\command\defaults\PardonCommand;
 use pocketmine\command\defaults\PardonIpCommand;
 use pocketmine\command\defaults\ParticleCommand;
 use pocketmine\command\defaults\PluginsCommand;
+use pocketmine\command\defaults\PregenCommand;
 use pocketmine\command\defaults\ReloadCommand;
 use pocketmine\command\defaults\SaveCommand;
 use pocketmine\command\defaults\SaveOffCommand;
@@ -128,7 +129,8 @@ class SimpleCommandMap implements CommandMap{
 			new NetworkDebugCommand("netdebug"),
 			new ShieldCommand("anti"),
 			new AxiomCommand("axiom"),
-			new AxiomUpdateCommand("axiomupdate")
+			new AxiomUpdateCommand("axiomupdate"),
+			new PregenCommand("pregen")
 		]);
 	}
 

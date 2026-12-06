@@ -131,6 +131,8 @@ resource-packs:
  # Автозагрузка .mcpack / .zip из resource_packs/ или bedrock_packs/ при пустом resource_stack
  auto-discover: true
  chunk-size: 524288
+ # Внешние CDN URL для ресурс-паков (UUID или имя файла -> URL)
+ cdn-urls: []
 
 anti-ddos:
  # Режим управления: "both" (axiom.yml + команда /anti), "config" (только axiom.yml), "command" (только /anti)
@@ -234,3 +236,20 @@ structures:
   enabled: false
   region: 36
   chance: 50
+
+world-border:
+ # Границы миров (укажите enabled: true для активации)
+ enabled: false
+ default:
+  enabled: false
+  center-x: 0
+  center-z: 0
+  radius: 5000
+  damage-outside: 0.0
+ worlds:
+  world:
+   enabled: false
+   center-x: 0
+   center-z: 0
+   radius: 5000
+   damage-outside: 0.0

@@ -2,6 +2,21 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.9
+
+Per-world boundaries, external resource-pack CDN delivery, async chunk pre-generation (`/pregen`), expanded PHP 7 & legacy `NPC` plugin compatibility, native `libdeflate` network compression, and website `#servers` & cross-play showcase updates.
+
+### Added & Improved
+
+- **Per-World Border (`world-border.*`):** Added configurable per-world square boundaries in `axiom.yml` (`center-x`, `center-z`, `radius`, `damage-outside`) enforced smoothly across Bedrock and Java clients with ActionBar warnings.
+- **External Resource Pack CDN (`resource-packs.cdn-urls`):** Added `cdn-urls` mapping in `axiom.yml` (keyed by pack UUID or archive filename) to deliver direct HTTPS download URLs inside `ResourcePacksInfoPacket` (`PROTOCOL_618+`) and reduce VPS upload bandwidth.
+- **Async Chunk Pre-Generator (`/pregen`):** Added `/pregen <world> <radiusChunks> [batchSize]`, `/pregen status`, and `/pregen stop` (`PregenManager`, `PregenCommand`) to pre-generate spawn regions in throttled background batches with periodic chunk saving/unloading.
+- **Legacy PHP 7 & Cross-Edition Plugin Compatibility (`LegacyPhpCompat`, `pocketmine\network\protocol\*`):**
+  - Added automatic PHP 7 -> PHP 8 safe wrappers in `ThreadSafeClassLoader` for common null/empty-tolerant plugin calls (`arsort`, `asort`, `sort`, `max`, `min`, `strlen`, `explode`, `implode`, `each`, `create_function`) plus expanded `pocketmine\network\protocol\*` packet adapters (`MovePlayerPacket`, `MoveEntityPacket`, `SetEntityMotionPacket`, `EntityEventPacket`, `UpdateBlockPacket`, and 1:1 protocol aliases).
+  - Normalized legacy `prepareLegacyCompat()` packets early in `Player::sendDataPacket()`, auto-registered visible legacy `Human` NPC skins via `PlayerListPacket::TYPE_ADD` on modern Bedrock, fixed `Sit`/`SetActorLinkPacket` `to=0` rider links, and mapped invisible legacy floating-text NPCs (`NPCText`, `NPCLines`) cleanly to Marker ArmorStand holograms on Java Edition.
+- **Network Compression & Broadcast Optimization:** Enabled native C `libdeflate` (`libdeflate_deflate_compress` / `libdeflate_zlib_compress`) in `BatchPacket`, `OldBatchPacket`, and `JavaFrameCodec` (with automatic `zlib_encode` fallback), and pre-encoded multi-player broadcast batches once in `Server::broadcastPacketsCallback()`.
+- **Website Updates:** Added cross-play POV showcase (`assets/multiversion.png`) on the overview hero and replaced `#servers` filter chips with clean arrow pagination.
+
 ## AV1.2.8-1
 
 Critical hotfix resolving Bedrock `26.66+` resource-pack handshake disconnects and hostile mob AI server crashes.

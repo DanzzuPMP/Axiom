@@ -18,12 +18,12 @@ Dokumen ini menyimpan **15 fitur terencana** untuk pengembangan bertahap **Axiom
 | 03 | Java Chunk Packet Cache & `/axiomupdate` | Performance & Admin | `JavaInterface.php`, `AxiomUpdateCommand.php`, `AxiomUpdateTask.php` | Done (`AV1.2.7` local) |
 | 04 | Basic Passive & Hostile Vanilla AI Ringan (Opt-in) | World & Gameplay | `entity/Mob.php`, `AnimalSpawner.php`, `axiom.yml` | Done (`AV1.2.7` local) |
 | 05 | Survival Progression Parity (Brewing, Enchant, Anvil, Furnace XP) | Gameplay | `Furnace.php`, `BrewingStand.php`, `EnchantInventory.php`, `AnvilInventory.php` | Done (`AV1.2.7` local) |
-| 06 | Adaptive Combat & Hit-Registration Profile (`axiom.yml`) | Gameplay & PvP | `Player.php`, `EntityDamageByEntityEvent`, `axiom.yml` | Pending |
-| 07 | Cross-Edition Sound & Particle Synchronization | Gameplay & Immersion | `LevelSoundEventPacket`, `OutboundTranslator.php`, `Player.php` | Pending |
-| 08 | Lightweight Essential Redstone & Hopper Transfer | Gameplay | `block/Hopper.php`, `Piston.php`, `Redstone`, `tile/Hopper.php` | Pending |
-| 09 | Per-World Border (`axiom.yml`) | World & Server Guard | `Player.php`, `Server.php`, `axiom.yml` | Pending |
-| 10 | External Resource Pack CDN (`cdnUrls`) | Network & Bandwidth | `ResourcePacksInfoPacket.php`, `ResourcePackManager.php`, `axiom.yml` | Pending |
-| 11 | Async World Pre-Generator (`/pregen`) | Performance & Admin | `PregenCommand.php`, `AsyncPool`, `PopulationTask.php` | Pending |
+| 06 | Adaptive Combat & Hit-Registration Profile (`axiom.yml`) | Gameplay & PvP | `Player.php`, `EntityDamageByEntityEvent`, `axiom.yml` | Done (`AV1.2.8`) |
+| 07 | Cross-Edition Sound & Particle Synchronization | Gameplay & Immersion | `LevelSoundEventPacket`, `OutboundTranslator.php`, `Player.php` | Done (`AV1.2.8`) |
+| 08 | Lightweight Essential Redstone & Hopper Transfer | Gameplay | `block/Hopper.php`, `Piston.php`, `Redstone`, `tile/Hopper.php` | Done (`AV1.2.8`) |
+| 09 | Per-World Border (`axiom.yml`) | World & Server Guard | `WorldBorder.php`, `Player.php`, `axiom.yml` | Done (`AV1.2.9`) |
+| 10 | External Resource Pack CDN (`cdnUrls`) | Network & Bandwidth | `ResourcePacksInfoPacket.php`, `ResourcePackManager.php`, `axiom.yml` | Done (`AV1.2.9`) |
+| 11 | Async World Pre-Generator (`/pregen`) | Performance & Admin | `PregenCommand.php`, `PregenManager.php`, `AsyncPool.php` | Done (`AV1.2.9`) |
 | 12 | Adaptive TPS Guard (Auto-Throttle Pintar) | Stability & Performance | `Server.php`, `Level.php`, `axiom.yml` | Pending |
 | 13 | Scheduled Auto-Backup World & Rotation (`backups/`) | Reliability & Admin | `BackupTask.php`, `Server.php`, `axiom.yml` | Pending |
 | 14 | Enhanced `/lag` Profiler (World & Interface Breakdown) | Diagnostics & Admin | `StatusCommand.php` / `LagCommand.php`, `Network.php` | Pending |
@@ -88,21 +88,21 @@ Dokumen ini menyimpan **15 fitur terencana** untuk pengembangan bertahap **Axiom
   - Pastikan `redstone.enable` mendukung mekanik esensial yang ringan: iron/wood door, trapdoor, fence gate, lever, button, pressure plate, repeater dasar, TNT ignition, dan **Hopper** item transfer berbasis cooldown (`hopper-transfer-ticks: 8`) tanpa loop flood.
 - **Verifikasi:** Uji sirkuit lever -> piston/door & hopper chest-to-chest dalam `Level` test.
 
-### 09. Per-World Border (`axiom.yml`)
+### 09. Per-World Border (`axiom.yml`) [DONE - AV1.2.9]
 - **Tujuan:** Batasi ukuran map agar file region tidak membengkak dan pemain tidak tersesat keluar area main.
 - **Detail Teknis:**
   - Konfigurasi per world di `axiom.yml`: `world-border.<level>.{enabled, center-x, center-z, radius, damage-outside}`.
   - Cek cepat di `PlayerMoveEvent` / `Player::processMostRecentMovements()` dengan dorongan balik halus + pesan ActionBar/Popup aman lintas versi.
 - **Verifikasi:** Uji pergerakan melewati batas radius terclamp balik ke dalam border.
 
-### 10. External Resource Pack CDN (`cdnUrls`)
+### 10. External Resource Pack CDN (`cdnUrls`) [DONE - AV1.2.9]
 - **Tujuan:** Hemat bandwidth upload VPS saat menyajikan resource pack ukuran besar ke client modern.
 - **Detail Teknis:**
   - Konfigurasi `resource-packs.cdn-urls` di `axiom.yml` (map `<uuid>: "https://cdn.example.com/pack.zip"` atau `<filename>: "<url>"`).
   - Kirim URL CDN di `ResourcePacksInfoPacket` untuk protokol `>= 618` (`618..747` array `cdnUrls`, `>= 748` field `cdnUrl` per entry!) dan tetap fallback transfer lokal bila client tidak mendukung CDN.
 - **Verifikasi:** Encode `ResourcePacksInfoPacket` untuk protokol `618`, `748`, `766`, `2225` dan cek payload byte-nya.
 
-### 11. Async World Pre-Generator (`/pregen`)
+### 11. Async World Pre-Generator (`/pregen`) [DONE - AV1.2.9]
 - **Tujuan:** Render chunk radius besar sebelumnya agar TPS stabil 20 saat server ramai.
 - **Detail Teknis:**
   - Command `/pregen <world> <radiusChunks> [batchSize]` dan `/pregen stop`.

@@ -165,6 +165,7 @@ use pocketmine\network\mcpe\protocol\OpenSignPacket;
 use pocketmine\network\mcpe\protocol\PacketPool;
 use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
+use pocketmine\network\mcpe\protocol\PlayerListPacket;
 use pocketmine\network\mcpe\protocol\PlayStatusPacket;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\network\mcpe\protocol\RemoveActorPacket;
@@ -179,6 +180,7 @@ use pocketmine\network\mcpe\protocol\ResourcePackStackPacket;
 use pocketmine\network\mcpe\protocol\RespawnPacket;
 use pocketmine\network\mcpe\protocol\ServerToClientHandshakePacket;
 use pocketmine\network\mcpe\protocol\SetActorMotionPacket;
+use pocketmine\network\mcpe\protocol\SetActorLinkPacket;
 use pocketmine\network\mcpe\protocol\SetPlayerGameTypePacket;
 use pocketmine\network\mcpe\protocol\SetSpawnPositionPacket;
 use pocketmine\network\mcpe\protocol\SetTitlePacket;
@@ -195,9 +197,11 @@ use pocketmine\network\mcpe\protocol\types\CommandOverload;
 use pocketmine\network\mcpe\protocol\types\CommandParameter;
 use pocketmine\network\mcpe\protocol\types\CompressionAlgorithm;
 use pocketmine\network\mcpe\protocol\types\ContainerIds;
+use pocketmine\network\mcpe\protocol\types\EntityLink;
 use pocketmine\network\mcpe\protocol\types\Experiments;
 use pocketmine\network\mcpe\protocol\types\GameMode;
 use pocketmine\network\mcpe\protocol\types\NetworkPermissions;
+use pocketmine\network\mcpe\protocol\types\PlayerListEntry;
 use pocketmine\network\mcpe\protocol\types\NetworkInventoryAction;
 use pocketmine\network\mcpe\protocol\types\inventory\MismatchTransactionData;
 use pocketmine\network\mcpe\protocol\types\inventory\NormalTransactionData;
@@ -426,6 +430,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	/** @var float[] */
 	private array $combatClickWindow = [];
 	protected int $endGatewayCooldownTick = 0;
+	/** @var array<string, bool> */
+	private array $sentPlayerListUuids = [];
 
     protected $moveRateLimit = 10 * self::MOVES_PER_TICK;
 	protected $lastMovementProcess = null;
@@ -1916,6 +1922,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				return;
 			}
 
+			if(\Axiom\World\WorldBorder::enforce($this, $to)){
+				return;
+			}
+
 			$this->lastX = $to->x;
 			$this->lastY = $to->y;
 			$this->lastZ = $to->z;
@@ -2766,6 +2776,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			if($this->server->areResourcePacksEnabled()){
 				$manager = $this->server->getResourcePackManager($this->getOriginalProtocol());
 				$pk->resourcePackEntries = $manager->getResourceStack();
+				$pk->cdnUrls = $manager->getCdnUrls();
 				$pk->mustAccept = $manager->resourcePacksRequired();
 			}else{
 				$pk->resourcePackEntries = [];
@@ -5202,6 +5213,47 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			$packet = clone $packet;
 		    $packet->setProtocol($this->protocol);
 
+			if(method_exists($packet, "prepareLegacyCompat")){
+				$packet->prepareLegacyCompat();
+			}
+			if($packet instanceof SetActorLinkPacket && $packet->link !== null && $packet->link->toEntityUniqueId === 0 && $packet->link->type !== EntityLink::TYPE_REMOVE && ($this->isJavaClient() || $this->protocol >= ProtocolInfo::PROTOCOL_90)){
+				$packet->link = new EntityLink(
+					$packet->link->fromEntityUniqueId,
+					$this->getId(),
+					$packet->link->type,
+					$packet->link->immediate
+				);
+			}
+			if(!$this->isJavaClient() && $this->protocol >= ProtocolInfo::PROTOCOL_90){
+				if($packet instanceof PlayerListPacket){
+					foreach($packet->entries as $entry){
+						if($entry instanceof PlayerListEntry && $entry->uuid instanceof UUID){
+							$uuidRaw = $entry->uuid->toBinary();
+							if($packet->type === PlayerListPacket::TYPE_ADD){
+								$this->sentPlayerListUuids[$uuidRaw] = true;
+							}else{
+								unset($this->sentPlayerListUuids[$uuidRaw]);
+							}
+						}
+					}
+				}elseif($packet instanceof \pocketmine\network\protocol\AddPlayerPacket && $packet->uuid instanceof UUID){
+					$uuidRaw = $packet->uuid->toBinary();
+					if(!isset($this->sentPlayerListUuids[$uuidRaw]) && $this->server->getPlayerByRawUUID($uuidRaw) === null){
+						$flags = isset($packet->metadata[self::DATA_FLAGS][1]) ? (int) $packet->metadata[self::DATA_FLAGS][1] : 0;
+						if(($flags & (1 << self::DATA_FLAG_INVISIBLE)) === 0){
+							$npcEntity = $this->level?->getEntity((int) $packet->entityRuntimeId);
+							if($npcEntity instanceof Human && !($npcEntity instanceof Player)){
+								$listPk = new PlayerListPacket();
+								$listPk->type = PlayerListPacket::TYPE_ADD;
+								$npcName = $packet->username !== "" ? $packet->username : $npcEntity->getName();
+								$listPk->entries = [PlayerListEntry::createAdditionEntry($packet->uuid, (int) $packet->entityRuntimeId, $npcName, $npcEntity->getSkin())];
+								$this->sendDataPacket($listPk, false, $immediate);
+							}
+						}
+					}
+				}
+			}
+
 			if(!$this->isJavaClient() && !($packet instanceof BatchPacket) && !($packet instanceof OldBatchPacket) && $packet->getPacketIdToSend() === null && $packet->pid() !== ProtocolInfo::LOGIN_PACKET && PacketPool::getPacketIdByMagic($packet->pid(), $this->protocol) === 0){
 				return false;
 			}
@@ -5556,6 +5608,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			$this->interface->close($this, $notify ? $reason : "");
 			$this->sessionAdapter = null;
 			$this->axiomBossEid = null;
+			\Axiom\World\WorldBorder::forgetPlayer($this->id);
 
 			PermissionManager::getInstance()->unsubscribeFromPermission(Server::BROADCAST_CHANNEL_USERS, $this);
 			PermissionManager::getInstance()->unsubscribeFromPermission(Server::BROADCAST_CHANNEL_ADMINISTRATIVE, $this);

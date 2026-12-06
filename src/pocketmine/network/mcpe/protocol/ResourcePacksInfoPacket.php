@@ -183,7 +183,10 @@ class ResourcePacksInfoPacket extends DataPacket{
 		                	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_422){
 		            	        $this->putBool(false); 
 						    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_748){
-							    	$this->putString(""); 
+							    	$cdnUrl = method_exists($entry, "getCdnUrl")
+							    		? $entry->getCdnUrl()
+							    		: ($this->cdnUrls[$entry->getPackId()] ?? "");
+							    	$this->putString($cdnUrl);
 						    	}
 							}
 		            	}

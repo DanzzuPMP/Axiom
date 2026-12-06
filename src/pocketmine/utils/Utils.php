@@ -573,7 +573,10 @@ class Utils{
 				(
 					strpos($message, "Undefined array key ") === 0 ||
 					strpos($message, "Undefined variable ") === 0 ||
-					strpos($message, "Undefined property: ") === 0
+					strpos($message, "Undefined property: ") === 0 ||
+					strpos($message, "Trying to access array offset on ") === 0 ||
+					strpos($message, "Attempt to read property ") === 0 ||
+					strpos($message, "foreach() argument must be of type array|object") === 0
 				)
 			){
 				return true;

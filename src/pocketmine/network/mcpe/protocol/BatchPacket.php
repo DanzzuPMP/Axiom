@@ -18,7 +18,12 @@ use pocketmine\utils\Binary;
 use UnexpectedValueException;
 use function assert;
 use function chr;
+use function function_exists;
 use function get_class;
+use function libdeflate_deflate_compress;
+use function libdeflate_zlib_compress;
+use function max;
+use function min;
 use function ord;
 use function strlen;
 use function zlib_decode;
@@ -55,11 +60,16 @@ class BatchPacket extends DataPacket{
 
 	protected function encodePayload(){
 	    if($this->compressionEnabled){
-			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_649){
-				$payload = chr(0x00) . zlib_encode($this->payload, ZLIB_ENCODING_RAW, $this->compressionLevel);
+			$useRaw = $this->getProtocol() >= ProtocolInfo::PROTOCOL_401;
+			$lvl = max(0, min(9, (int) $this->compressionLevel));
+			if($useRaw && function_exists("libdeflate_deflate_compress")){
+				$compressed = libdeflate_deflate_compress($this->payload, $lvl);
+			}elseif(!$useRaw && function_exists("libdeflate_zlib_compress")){
+				$compressed = libdeflate_zlib_compress($this->payload, $lvl);
 			}else{
-	        	$payload = zlib_encode($this->payload, ($this->getProtocol() >= ProtocolInfo::PROTOCOL_401 ? ZLIB_ENCODING_RAW : ZLIB_ENCODING_DEFLATE), $this->compressionLevel);
+				$compressed = zlib_encode($this->payload, $useRaw ? ZLIB_ENCODING_RAW : ZLIB_ENCODING_DEFLATE, $lvl);
 			}
+			$payload = ($this->getProtocol() >= ProtocolInfo::PROTOCOL_649) ? (chr(0x00) . $compressed) : $compressed;
 	    }else{
 	        $payload = $this->payload;
 	    }

@@ -12,7 +12,9 @@ namespace Axiom\Java\Network;
 use RuntimeException;
 use Throwable;
 use function chr;
+use function function_exists;
 use function is_string;
+use function libdeflate_zlib_compress;
 use function mb_convert_encoding;
 use function ord;
 use function pack;
@@ -56,7 +58,9 @@ final class JavaFrameCodec{
 		if($compressThreshold >= 0){
 			$rawLen = strlen($inner);
 			if($rawLen >= $compressThreshold){
-				$compressed = @zlib_encode($inner, ZLIB_ENCODING_DEFLATE, 6);
+				$compressed = function_exists("libdeflate_zlib_compress")
+					? libdeflate_zlib_compress($inner, 6)
+					: @zlib_encode($inner, ZLIB_ENCODING_DEFLATE, 6);
 				if($compressed === false){
 					throw new RuntimeException("Compression failed");
 				}

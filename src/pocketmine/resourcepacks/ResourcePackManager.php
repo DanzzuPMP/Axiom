@@ -16,6 +16,7 @@ use LogicException;
 use pocketmine\utils\Config;
 use SplFileInfo;
 use function array_keys;
+use function basename;
 use function copy;
 use function file_exists;
 use function file_get_contents;
@@ -24,6 +25,7 @@ use function in_array;
 use function is_array;
 use function is_dir;
 use function is_file;
+use function is_string;
 use function mkdir;
 use function natsort;
 use function pathinfo;
@@ -31,6 +33,7 @@ use function scandir;
 use function strpos;
 use function strtolower;
 use function substr;
+use function trim;
 use const DIRECTORY_SEPARATOR;
 use const PATHINFO_EXTENSION;
 use const pocketmine\RESOURCE_PATH;
@@ -46,6 +49,9 @@ class ResourcePackManager{
 	private $uuidList = [];
 
 	private $encryptionKeys = [];
+
+	/** @var array<string, string> */
+	private array $cdnUrls = [];
 
 	public function __construct(string $path, Logger $logger, bool $autoDiscover = false){
 		$this->path = $path;
@@ -157,6 +163,11 @@ class ResourcePackManager{
 				$this->addPack($pack);
 			}
 		}
+		foreach($other->getCdnUrls() as $packId => $url){
+			if(!isset($this->cdnUrls[$packId])){
+				$this->cdnUrls[$packId] = $url;
+			}
+		}
 	}
 
     public function addPack(ResourcePack $pack) : void{
@@ -199,6 +210,45 @@ class ResourcePackManager{
 
 	public function getPackEncryptionKey(string $id) : ?string{
 		return $this->encryptionKeys[strtolower($id)] ?? null;
+	}
+
+	/**
+	 * Applies CDN download URLs keyed by pack UUID (optionally with _version) or archive filename.
+	 *
+	 * @param array<string, mixed> $cdnMap
+	 */
+	public function applyCdnUrls(array $cdnMap) : void{
+		if(empty($cdnMap)){
+			return;
+		}
+		$normalized = [];
+		foreach($cdnMap as $k => $v){
+			if(is_string($k) && is_string($v) && trim($v) !== ""){
+				$normalized[strtolower(trim($k))] = trim($v);
+			}
+		}
+		if(empty($normalized)){
+			return;
+		}
+		foreach($this->resourcePacks as $pack){
+			$idLower = strtolower($pack->getPackId());
+			$idVerLower = $idLower . "_" . strtolower($pack->getPackVersion());
+			$fileLower = strtolower(basename($pack->getPath()));
+			$url = $normalized[$idLower] ?? $normalized[$idVerLower] ?? $normalized[$fileLower] ?? null;
+			if($url !== null){
+				$this->cdnUrls[$pack->getPackId()] = $url;
+				if($pack instanceof ZippedResourcePack){
+					$pack->setCdnUrl($url);
+				}
+			}
+		}
+	}
+
+	/**
+	 * @return array<string, string>
+	 */
+	public function getCdnUrls() : array{
+		return $this->cdnUrls;
 	}
 }
 

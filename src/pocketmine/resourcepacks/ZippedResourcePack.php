@@ -63,6 +63,8 @@ class ZippedResourcePack implements ResourcePack{
 
 	protected $encryptionKey;
 
+	protected string $cdnUrl = "";
+
 	public function __construct(string $zipPath){
 		$this->path = $zipPath;
 
@@ -158,6 +160,14 @@ class ZippedResourcePack implements ResourcePack{
 
 	public function setEncryptionKey(string $key){
 		$this->encryptionKey = $key;
+	}
+
+	public function getCdnUrl() : string{
+		return $this->cdnUrl;
+	}
+
+	public function setCdnUrl(string $url) : void{
+		$this->cdnUrl = $url;
 	}
 }
 

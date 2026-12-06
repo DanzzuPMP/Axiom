@@ -9,7 +9,8 @@
   var ws = null;
   var wsHb = null;
   var filterQuery = "";
-  var activeFilter = "all";
+  var currentPage = 0;
+  var PAGE_SIZE = 5;
 
   function escHtml(str) {
     return String(str == null ? "" : str)
@@ -43,7 +44,7 @@
       '  <div class="section-meta">',
       '    <div class="section-num">06</div>',
       '    <h2>Active Servers</h2>',
-      '    <p class="section-note">Opt-in public Axiom servers streaming live status, IP/ports, and icons.</p>',
+      '    <p class="section-note">Public servers running Axiom right now. Updates live as servers come online.</p>',
       '  </div>',
       '  <div class="section-body">',
       '    <div class="servers-summary" id="servers-summary">',
@@ -51,19 +52,23 @@
       '      <span class="muted-copy" id="srv-live-counts">Checking active Axiom instances...</span>',
       '    </div>',
       '    <div class="servers-toolbar">',
-      '      <input id="servers-search" class="servers-search" type="search" placeholder="Filter by server name, IP, or version..." autocomplete="off">',
-      '      <div class="servers-filters">',
-      '        <button type="button" class="srv-chip active" data-filter="all">All</button>',
-      '        <button type="button" class="srv-chip" data-filter="players">With Players</button>',
-      '        <button type="button" class="srv-chip" data-filter="refresh">Refresh</button>',
-      '      </div>',
+      '      <input id="servers-search" class="servers-search" type="search" placeholder="Search by server name, IP, or version..." autocomplete="off">',
       '    </div>',
       '    <div id="servers-grid" class="servers-grid">',
-      '      <div class="swiss-details">Loading public servers...</div>',
+      '      <div class="swiss-details">Loading servers...</div>',
+      '    </div>',
+      '    <div class="servers-pager" id="servers-pager" hidden>',
+      '      <button type="button" class="srv-arrow" id="srv-prev" aria-label="Previous servers">',
+      '        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>',
+      '      </button>',
+      '      <span class="srv-page-info" id="srv-page-info">1 / 1</span>',
+      '      <button type="button" class="srv-arrow" id="srv-next" aria-label="Next servers">',
+      '        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>',
+      '      </button>',
       '    </div>',
       '    <div class="callout" style="margin-top:20px">',
-      '      <strong>List Your Server Here (Optional)</strong>',
-      '      <p>Server listing is strictly opt-in. Enable <code>server-list.enabled: true</code> in <code>axiom.yml</code>, optionally customize <code>name</code>/<code>address</code>/<code>description</code>, and choose <code>server-list.ip-mode: "single"</code> (1 unified IP:port) or <code>"both"</code> (separate Bedrock &amp; Java ports).</p>',
+      '      <strong>Want your server here?</strong>',
+      '      <p>Public listing is off by default. Whenever you want to join the list, set <code>server-list.enabled: true</code> in <code>axiom.yml</code>, add your server name and IP or domain, and pick <code>ip-mode: "single"</code> for one shared port or <code>"both"</code> to display Bedrock and Java ports separately.</p>',
       '    </div>',
       '  </div>',
       '</div>'
@@ -101,15 +106,16 @@
 
   function renderGrid(errorHint) {
     var grid = document.getElementById("servers-grid");
+    var pager = document.getElementById("servers-pager");
+    var pageInfo = document.getElementById("srv-page-info");
+    var prevBtn = document.getElementById("srv-prev");
+    var nextBtn = document.getElementById("srv-next");
     if (!grid) return;
 
     renderSummary();
 
     var q = filterQuery.trim().toLowerCase();
     var filtered = serversCache.filter(function (srv) {
-      if (activeFilter === "players" && Number(srv.online_players || 0) <= 0) {
-        return false;
-      }
       if (!q) return true;
       var hay = [
         srv.name || "",
@@ -121,21 +127,36 @@
     });
 
     if (filtered.length === 0) {
+      if (pager) pager.hidden = true;
       var msg = errorHint
         ? escHtml(errorHint)
         : (serversCache.length === 0
-            ? "No public opt-in servers are active right now. Enable server-list.enabled: true in axiom.yml to publish yours."
+            ? "No servers are listed yet. Turn on server-list.enabled: true in axiom.yml to show yours here."
             : "No servers matched \"" + escHtml(filterQuery) + "\".");
       grid.innerHTML = '<div class="swiss-details">' + msg + "</div>";
       return;
     }
 
-    grid.innerHTML = filtered.map(function (srv) {
+    var totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    if (currentPage >= totalPages) currentPage = totalPages - 1;
+    if (currentPage < 0) currentPage = 0;
+
+    var startIdx = currentPage * PAGE_SIZE;
+    var pageItems = filtered.slice(startIdx, startIdx + PAGE_SIZE);
+
+    if (pager) {
+      pager.hidden = totalPages <= 1;
+      if (pageInfo) pageInfo.textContent = (currentPage + 1) + " / " + totalPages;
+      if (prevBtn) prevBtn.disabled = currentPage <= 0;
+      if (nextBtn) nextBtn.disabled = currentPage >= totalPages - 1;
+    }
+
+    grid.innerHTML = pageItems.map(function (srv) {
       var name = escHtml(srv.name || "Axiom Server");
       var addr = escHtml(srv.address || "");
       var bPort = Number(srv.bedrock_port || 19132);
       var jPort = Number(srv.java_port || 0);
-      var ver = escHtml(srv.axiom_version || "AV1.2.8-1");
+      var ver = escHtml(srv.axiom_version || "AV1.2.9");
       var online = Number(srv.online_players || 0);
       var maxP = Math.max(1, Number(srv.max_players || 20));
       var desc = srv.description
@@ -288,26 +309,24 @@
     if (search) {
       search.addEventListener("input", function () {
         filterQuery = search.value || "";
+        currentPage = 0;
         renderGrid("");
       });
     }
-    var toolbar = document.querySelector("#servers .servers-filters");
-    if (toolbar) {
-      toolbar.querySelectorAll(".srv-chip").forEach(function (btn) {
-        btn.addEventListener("click", function () {
-          var mode = btn.getAttribute("data-filter");
-          if (mode === "refresh") {
-            fetchServers();
-            return;
-          }
-          activeFilter = mode || "all";
-          toolbar.querySelectorAll(".srv-chip").forEach(function (b) {
-            if (b.getAttribute("data-filter") !== "refresh") {
-              b.classList.toggle("active", b === btn);
-            }
-          });
+    var prevBtn = document.getElementById("srv-prev");
+    if (prevBtn) {
+      prevBtn.addEventListener("click", function () {
+        if (currentPage > 0) {
+          currentPage--;
           renderGrid("");
-        });
+        }
+      });
+    }
+    var nextBtn = document.getElementById("srv-next");
+    if (nextBtn) {
+      nextBtn.addEventListener("click", function () {
+        currentPage++;
+        renderGrid("");
       });
     }
   }
@@ -332,7 +351,37 @@
       .catch(function () {});
   }
 
+  function mountCrossplayShowcase() {
+    var overview = document.getElementById("overview");
+    if (!overview || overview.querySelector(".hero-showcase")) return;
+    var hero = overview.querySelector(".hero");
+    if (!hero) return;
+
+    var copy = document.createElement("div");
+    copy.className = "hero-copy";
+    while (hero.firstChild) {
+      copy.appendChild(hero.firstChild);
+    }
+
+    var figure = document.createElement("figure");
+    figure.className = "hero-visual hero-showcase";
+    figure.innerHTML = [
+      '<div class="hero-visual-frame">',
+      '  <img src="assets/multiversion.png" alt="Axiom cross-play POV: MCPE 0.15.10 and Bedrock 26.66 players together in the same world" loading="eager">',
+      '</div>',
+      '<figcaption class="hero-visual-cap">',
+      '  <span class="spec-tag">Cross-Play POV</span>',
+      '  <span>MCPE 0.15.10 &amp; Bedrock 26.66 sharing one world in real time</span>',
+      '</figcaption>'
+    ].join("\n");
+
+    hero.classList.add("hero-split");
+    hero.appendChild(copy);
+    hero.appendChild(figure);
+  }
+
   function mountServersSection() {
+    mountCrossplayShowcase();
     var root = document.getElementById("_ax");
     if (!root || document.getElementById("servers")) {
       return;

@@ -48,16 +48,25 @@ use function trim;
 use function var_export;
 use const DIRECTORY_SEPARATOR;
 use const T_COMMENT;
+use const T_AS;
+use const T_CONST;
 use const T_CURLY_OPEN;
 use const T_DIR;
 use const T_DOC_COMMENT;
 use const T_DOLLAR_OPEN_CURLY_BRACES;
+use const T_DOUBLE_COLON;
 use const T_ENCAPSED_AND_WHITESPACE;
 use const T_FILE;
+use const T_FOREACH;
+use const T_FUNCTION;
+use const T_NAME_FULLY_QUALIFIED;
+use const T_NEW;
+use const T_NS_SEPARATOR;
 use const T_NULLSAFE_OBJECT_OPERATOR;
 use const T_OBJECT_OPERATOR;
 use const T_START_HEREDOC;
 use const T_STRING;
+use const T_USE;
 use const T_VARIABLE;
 use const T_WHITESPACE;
 use ReflectionClass;
@@ -128,6 +137,29 @@ class ThreadSafeClassLoader extends ThreadSafe{
 		"pocketmine\\Permission" => "pocketmine\\permission\\Permission",
 		"pocketmine\\level\\generator\\biome\\Biome" => "pocketmine\\level\\biome\\Biome",
 		"pocketmine\\network\\protocol\\Info" => "pocketmine\\network\\mcpe\\protocol\\ProtocolInfo",
+		"pocketmine\\utils\\CallbackTask" => "pocketmine\\scheduler\\CallbackTask",
+		"pocketmine\\nbt\\tag\\Enum" => "pocketmine\\nbt\\tag\\ListTag",
+		"pocketmine\\network\\protocol\\TextPacket" => "pocketmine\\network\\mcpe\\protocol\\TextPacket",
+		"pocketmine\\network\\protocol\\AnimatePacket" => "pocketmine\\network\\mcpe\\protocol\\AnimatePacket",
+		"pocketmine\\network\\protocol\\RespawnPacket" => "pocketmine\\network\\mcpe\\protocol\\RespawnPacket",
+		"pocketmine\\network\\protocol\\MobEquipmentPacket" => "pocketmine\\network\\mcpe\\protocol\\MobEquipmentPacket",
+		"pocketmine\\network\\protocol\\MobArmorEquipmentPacket" => "pocketmine\\network\\mcpe\\protocol\\MobArmorEquipmentPacket",
+		"pocketmine\\network\\protocol\\ContainerOpenPacket" => "pocketmine\\network\\mcpe\\protocol\\ContainerOpenPacket",
+		"pocketmine\\network\\protocol\\ContainerClosePacket" => "pocketmine\\network\\mcpe\\protocol\\ContainerClosePacket",
+		"pocketmine\\network\\protocol\\ContainerSetContentPacket" => "pocketmine\\network\\mcpe\\protocol\\InventoryContentPacket",
+		"pocketmine\\network\\protocol\\ContainerSetSlotPacket" => "pocketmine\\network\\mcpe\\protocol\\InventorySlotPacket",
+		"pocketmine\\network\\protocol\\TakeItemEntityPacket" => "pocketmine\\network\\mcpe\\protocol\\TakeItemActorPacket",
+		"pocketmine\\network\\protocol\\TileEntityDataPacket" => "pocketmine\\network\\mcpe\\protocol\\BlockActorDataPacket",
+		"pocketmine\\network\\protocol\\TransferPacket" => "pocketmine\\network\\mcpe\\protocol\\TransferPacket",
+		"pocketmine\\network\\protocol\\SetTitlePacket" => "pocketmine\\network\\mcpe\\protocol\\SetTitlePacket",
+		"pocketmine\\network\\protocol\\PlaySoundPacket" => "pocketmine\\network\\mcpe\\protocol\\PlaySoundPacket",
+		"pocketmine\\network\\protocol\\LevelEventPacket" => "pocketmine\\network\\mcpe\\protocol\\LevelEventPacket",
+		"pocketmine\\network\\protocol\\LevelSoundEventPacket" => "pocketmine\\network\\mcpe\\protocol\\LevelSoundEventPacket",
+		"pocketmine\\network\\protocol\\SpawnExperienceOrbPacket" => "pocketmine\\network\\mcpe\\protocol\\SpawnExperienceOrbPacket",
+		"pocketmine\\network\\protocol\\BossEventPacket" => "pocketmine\\network\\mcpe\\protocol\\BossEventPacket",
+		"pocketmine\\network\\protocol\\ChunkRadiusUpdatedPacket" => "pocketmine\\network\\mcpe\\protocol\\ChunkRadiusUpdatedPacket",
+		"pocketmine\\network\\protocol\\ModalFormRequestPacket" => "pocketmine\\network\\mcpe\\protocol\\ModalFormRequestPacket",
+		"pocketmine\\network\\protocol\\ModalFormResponsePacket" => "pocketmine\\network\\mcpe\\protocol\\ModalFormResponsePacket",
 	];
 
 	public function loadClass(string $name) : bool{
@@ -184,6 +216,7 @@ class ThreadSafeClassLoader extends ThreadSafe{
 			substr($name, 0, 11) === "pocketmine\\" ||
 			substr($name, 0, 7) === "raklib\\" ||
 			substr($name, 0, 5) === "pmmp\\" ||
+			substr($name, 0, 6) === "Axiom\\" ||
 			!function_exists("token_get_all")
 		){
 			return $path;
@@ -194,7 +227,8 @@ class ThreadSafeClassLoader extends ThreadSafe{
 		}
 		$needBraceFix = strpos($code, "{") !== false && preg_match('/(?:\$[a-zA-Z0-9_\x80-\xff]+|\]|->\s*[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*)\s*\{/', $code) === 1;
 		$needAsyncTaskFix = preg_match('/\bextends\s+[\\\\A-Za-z0-9_]*AsyncTask\b/', $code) === 1 && strpos($code, "compatThreadSafe(") === false;
-		if(!$needBraceFix && !$needAsyncTaskFix){
+		$needPhp7FuncFix = preg_match('/\b(?:foreach|arsort|asort|sort|rsort|ksort|krsort|each|create_function|max|min|count|strlen|strtolower|strtoupper|substr|strpos|stripos|strrpos|trim|ltrim|rtrim|explode|implode|str_replace|str_ireplace|preg_match|preg_replace|array_keys|array_values|array_key_exists|in_array)\s*\(/i', $code) === 1;
+		if(!$needBraceFix && !$needAsyncTaskFix && !$needPhp7FuncFix){
 			return $path;
 		}
 		$rewritten = $code;
@@ -213,6 +247,13 @@ class ThreadSafeClassLoader extends ThreadSafe{
 				$changed = true;
 			}
 		}
+		if($needPhp7FuncFix){
+			$funcRes = self::rewriteLegacyPhp7Calls($rewritten, $path);
+			if($funcRes !== null){
+				$rewritten = $funcRes;
+				$changed = true;
+			}
+		}
 		if(!$changed){
 			return $path;
 		}
@@ -220,7 +261,7 @@ class ThreadSafeClassLoader extends ThreadSafe{
 		if(!is_dir($cacheDir)){
 			@mkdir($cacheDir, 0777, true);
 		}
-		$cacheFile = $cacheDir . DIRECTORY_SEPARATOR . sha1($path . "\0" . $code) . ".php";
+		$cacheFile = $cacheDir . DIRECTORY_SEPARATOR . sha1("v3\0" . $path . "\0" . $code) . ".php";
 		if(!is_file($cacheFile)){
 			$tmpFile = $cacheFile . "." . getmypid() . "." . mt_rand() . ".tmp";
 			if(@file_put_contents($tmpFile, $rewritten) !== false){
@@ -228,6 +269,131 @@ class ThreadSafeClassLoader extends ThreadSafe{
 			}
 		}
 		return is_file($cacheFile) ? $cacheFile : $path;
+	}
+
+	/**
+	 * Rewrites unqualified/root calls to PHP 7->8 sensitive built-in functions in legacy plugin files
+	 * so null/non-array arguments or removed PHP 7 functions like each()/create_function() behave safely.
+	 */
+	private static function rewriteLegacyPhp7Calls(string $code, string $origPath) : ?string{
+		$tokens = @token_get_all($code);
+		if(!is_array($tokens)){
+			return null;
+		}
+		$count = count($tokens);
+		$changed = false;
+		$out = [];
+		$prevSig = null;
+		$prevPrevSig = null;
+
+		$nextSig = static function(int $idx) use ($tokens, $count) : ?int{
+			for($j = $idx + 1; $j < $count; $j++){
+				$t = $tokens[$j];
+				if(!is_array($t) || ($t[0] !== T_WHITESPACE && $t[0] !== T_COMMENT && $t[0] !== T_DOC_COMMENT)){
+					return $j;
+				}
+			}
+			return null;
+		};
+
+		for($i = 0; $i < $count; $i++){
+			$tok = $tokens[$i];
+			$text = is_array($tok) ? $tok[1] : $tok;
+			$id = is_array($tok) ? $tok[0] : null;
+
+			if($id === T_DIR){
+				$out[] = var_export(dirname($origPath), true);
+			}elseif($id === T_FILE){
+				$out[] = var_export($origPath, true);
+			}elseif($id === T_FOREACH){
+				$iOpen = $nextSig($i);
+				if($iOpen !== null && $tokens[$iOpen] === "("){
+					$depth = 0;
+					$asIdx = null;
+					for($k = $iOpen + 1; $k < $count; $k++){
+						$tk = $tokens[$k];
+						if($tk === "(") $depth++;
+						elseif($tk === ")"){
+							if($depth === 0) break;
+							$depth--;
+						}elseif($depth === 0 && is_array($tk) && $tk[0] === T_AS){
+							$asIdx = $k;
+							break;
+						}
+					}
+					if($asIdx !== null){
+						$afterAs = $nextSig($asIdx);
+						$isByRef = ($afterAs !== null && $tokens[$afterAs] === "&");
+						if(!$isByRef){
+							$out[] = $text;
+							for($k = $i + 1; $k <= $iOpen; $k++){
+								$tk = $tokens[$k];
+								$out[] = is_array($tk) ? $tk[1] : $tk;
+							}
+							$out[] = "\\Axiom\\Compat\\LegacyPhpCompat::iterable(";
+							for($k = $iOpen + 1; $k < $asIdx; $k++){
+								$tk = $tokens[$k];
+								if(is_array($tk) && $tk[0] === T_DIR){
+									$out[] = var_export(dirname($origPath), true);
+								}elseif(is_array($tk) && $tk[0] === T_FILE){
+									$out[] = var_export($origPath, true);
+								}else{
+									$out[] = is_array($tk) ? $tk[1] : $tk;
+								}
+							}
+							$out[] = ") ";
+							$out[] = is_array($tokens[$asIdx]) ? $tokens[$asIdx][1] : $tokens[$asIdx];
+							$i = $asIdx;
+							$changed = true;
+							if(!is_array($tokens[$asIdx]) || ($tokens[$asIdx][0] !== T_WHITESPACE && $tokens[$asIdx][0] !== T_COMMENT && $tokens[$asIdx][0] !== T_DOC_COMMENT)){
+								$prevPrevSig = $prevSig;
+								$prevSig = $asIdx;
+							}
+							continue;
+						}
+					}
+				}
+				$out[] = $text;
+			}elseif($id === T_STRING || $id === T_NAME_FULLY_QUALIFIED){
+				$lowerFn = \strtolower(ltrim($text, "\\"));
+				if(isset(\Axiom\Compat\LegacyPhpCompat::WRAPPED_FUNCTIONS[$lowerFn])){
+					$next = $nextSig($i);
+					$prevTok = $prevSig !== null ? $tokens[$prevSig] : null;
+					$prevId = is_array($prevTok) ? $prevTok[0] : null;
+					$prevPrevTok = $prevPrevSig !== null ? $tokens[$prevPrevSig] : null;
+					$prevPrevId = is_array($prevPrevTok) ? $prevPrevTok[0] : null;
+
+					$blocked =
+						$prevId === T_OBJECT_OPERATOR ||
+						$prevId === T_NULLSAFE_OBJECT_OPERATOR ||
+						$prevId === T_DOUBLE_COLON ||
+						$prevId === T_FUNCTION ||
+						$prevId === T_NEW ||
+						$prevId === T_CONST ||
+						$prevId === T_USE ||
+						($prevTok === "&" && $prevPrevId === T_FUNCTION) ||
+						($id === T_STRING && $prevId === T_NS_SEPARATOR && $prevPrevId !== null);
+
+					if(!$blocked && $next !== null && $tokens[$next] === "("){
+						$out[] = "\\Axiom\\Compat\\LegacyPhpCompat::" . $lowerFn;
+						$changed = true;
+					}else{
+						$out[] = $text;
+					}
+				}else{
+					$out[] = $text;
+				}
+			}else{
+				$out[] = $text;
+			}
+
+			if(!is_array($tok) || ($tok[0] !== T_WHITESPACE && $tok[0] !== T_COMMENT && $tok[0] !== T_DOC_COMMENT)){
+				$prevPrevSig = $prevSig;
+				$prevSig = $i;
+			}
+		}
+
+		return $changed ? implode("", $out) : null;
 	}
 
 	/**

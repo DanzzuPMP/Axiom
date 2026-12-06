@@ -132,6 +132,8 @@ resource-packs:
  auto-discover: true
  # Chunk size in bytes when transferring resource packs (512 KB default)
  chunk-size: 524288
+ # Optional external CDN URLs keyed by pack UUID (or filename.zip / .mcpack)
+ cdn-urls: []
 
 anti-ddos:
  # Control mode: "both" (axiom.yml + /anti command), "config" (axiom.yml only), or "command" (/anti command only)
@@ -239,3 +241,20 @@ structures:
   enabled: false
   region: 36
   chance: 50
+
+world-border:
+ # Enforce per-world square boundaries (set enabled: true here and per-world/default below)
+ enabled: false
+ default:
+  enabled: false
+  center-x: 0
+  center-z: 0
+  radius: 5000
+  damage-outside: 0.0
+ worlds:
+  world:
+   enabled: false
+   center-x: 0
+   center-z: 0
+   radius: 5000
+   damage-outside: 0.0

@@ -15,7 +15,11 @@ use pocketmine\network\mcpe\NetworkBinaryStream;
 use pocketmine\network\mcpe\NetworkSession;
 use pocketmine\utils\Binary;
 use UnexpectedValueException;
+use function function_exists;
 use function get_class;
+use function libdeflate_zlib_compress;
+use function max;
+use function min;
 use function strlen;
 use function unpack;
 use function substr;
@@ -55,7 +59,10 @@ class OldBatchPacket extends DataPacket{
 	}
 
 	protected function encodePayload(){
-		$payload = @zlib_encode($this->payload, ZLIB_ENCODING_DEFLATE, $this->compressionLevel);
+		$lvl = max(0, min(9, (int) $this->compressionLevel));
+		$payload = function_exists("libdeflate_zlib_compress")
+			? libdeflate_zlib_compress($this->payload, $lvl)
+			: @zlib_encode($this->payload, ZLIB_ENCODING_DEFLATE, $lvl);
 		if($this->getProtocol() < ProtocolInfo::PROTOCOL_90){
 		    $this->putInt(strlen($payload));
 		    $this->put($payload);

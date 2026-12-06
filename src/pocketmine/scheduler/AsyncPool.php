@@ -63,6 +63,14 @@ class AsyncPool{
         return array_keys($this->workers);
     }
 
+    public function getPendingTaskCount() : int{
+        $total = 0;
+        foreach($this->workers as $entry){
+            $total += $entry->tasks->count();
+        }
+        return $total;
+    }
+
     private function getWorker(int $workerId) : AsyncPoolWorkerEntry{
         if(!isset($this->workers[$workerId])){
             $this->workers[$workerId] = new AsyncPoolWorkerEntry(new AsyncWorker($this->logger, $workerId, $this->workerMemoryLimit));

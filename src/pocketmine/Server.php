@@ -1513,6 +1513,10 @@ class Server{
 				$legacyBedrockDirPacks = new ResourcePackManager($this->getDataPath() . "bedrock_packs" . DIRECTORY_SEPARATOR, $this->logger, $this->resourcePacksAutoDiscover);
 				$this->bedrockResourcePackManager->mergeFrom($legacyBedrockDirPacks);
 			}
+			$cdnUrls = $this->getAdvancedProperty("resource-packs.cdn-urls", []);
+			if(is_array($cdnUrls) && !empty($cdnUrls)){
+				$this->bedrockResourcePackManager->applyCdnUrls($cdnUrls);
+			}
 			$modernPackCount = count($this->bedrockResourcePackManager->getResourceStack());
 			if($modernPackCount > 0){
 				$this->logger->info("Loaded $modernPackCount server resource pack(s) for modern clients (>= protocol " . $this->bedrockResourcePacksProtocol . "; legacy <= 0.15.10 auto-skipped).");
@@ -1635,6 +1639,7 @@ class Server{
 	public function reloadAdvancedConfig() : void{
 		$this->advancedConfig->reload();
 		$this->loadAdvancedConfig();
+		\Axiom\World\WorldBorder::resetCache();
 	}
 
 	public function loadAdvancedConfig() : void{
@@ -1853,6 +1858,9 @@ class Server{
 	}
 
 	public function broadcastPacketsCallback(BatchPacket $pk, array $players, bool $immediate = false){
+		if(!$pk->isEncoded){
+			$pk->encode();
+		}
 		foreach($players as $i){
 			$i->sendDataPacket($pk, false, $immediate);
 		}
@@ -1915,6 +1923,7 @@ class Server{
 		$this->properties->reload();
 		$this->advancedConfig->reload();
 		$this->loadAdvancedConfig();
+		\Axiom\World\WorldBorder::resetCache();
 		$this->maxPlayers = $this->getConfigInt("max-players", 20);
 
 		if($this->getConfigBool("hardcore", false) and $this->getDifficulty() < Level::DIFFICULTY_HARD){
@@ -2453,6 +2462,7 @@ class Server{
 			$this->sendUsage(SendUsageTask::TYPE_STATUS);
 		}
 		\Axiom\Telemetry\TelemetryManager::tick($this, $this->tickCounter);
+		\Axiom\World\PregenManager::tick($this);
 		if(($this->tickCounter % 5) === 0){
 			\Axiom\Security\ShieldManager::getInstance()?->tick($tickTime);
 		}
