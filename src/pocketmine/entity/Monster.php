@@ -52,7 +52,7 @@ abstract class Monster extends Mob{
 	}
 
 	public function canDespawn() : bool{
-		return !$this->isImmobile() and !$this->isLeashed() and $this->getOwningEntityId() === null and !$this->hasCustomName();
+		return !$this->isImmobile() and !$this->isLeashed() and $this->getOwningEntityId() === null and $this->getNameTag() === "";
 	}
 	
 	public function getBlockPathWeight(Vector3 $pos) : float{

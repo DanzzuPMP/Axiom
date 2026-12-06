@@ -2,6 +2,15 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.8-1
+
+Critical hotfix resolving Bedrock `26.66+` resource-pack handshake disconnects and hostile mob AI server crashes.
+
+### Fixed
+
+- **Bedrock `26.66+` (`proto=2225`) `"Block"` Disconnect on Login:** Updated `ResourcePacksInfoPacket` to serialize and decode resource pack entry counts using `UnsignedVarInt` on `PROTOCOL_2225+`, fixing client validation disconnects with or without custom resource packs.
+- **Mob AI Despawn Crash (`mobs.enable-mob-ai: true`):** Fixed `Monster::canDespawn()` calling non-existent `hasCustomName()` (`Error: Call to undefined method ...::hasCustomName()`) by checking `$this->getNameTag() === ""`, preventing server crashes when hostile mobs tick around MCPE `0.15.10`, Bedrock `26.66+`, and Java Edition `1.21.4` players.
+
 ## AV1.2.8
 
 Official vanilla `.nbt` Overworld structures with proper spacing, selectable world generation mode (`axiom` / `vanilla`), Adaptive Combat profiles, cross-edition sound & particle parity, lightweight redstone & Hopper transfer, and critical stability fixes across Java `1.21.4`, Bedrock `26.66+`, and MCPE `0.15.10`.

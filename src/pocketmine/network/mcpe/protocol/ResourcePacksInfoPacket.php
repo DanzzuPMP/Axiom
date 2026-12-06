@@ -69,7 +69,11 @@ class ResourcePacksInfoPacket extends DataPacket{
 			}
 		}
 
-		$resourcePackCount = $this->getLShort();
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+			$resourcePackCount = $this->getUnsignedVarInt();
+		}else{
+			$resourcePackCount = $this->getLShort();
+		}
 		while($resourcePackCount-- > 0){
 			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_766){
 				$this->getUUID();
@@ -152,7 +156,11 @@ class ResourcePacksInfoPacket extends DataPacket{
 		    	}
 			}
 		}
-        $this->putLShort(count($this->resourcePackEntries));
+        if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+            $this->putUnsignedVarInt(count($this->resourcePackEntries));
+        }else{
+            $this->putLShort(count($this->resourcePackEntries));
+        }
 		foreach($this->resourcePackEntries as $entry){
 			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_766){
 				$this->putUUID(UUID::fromString($entry->getPackId()));
