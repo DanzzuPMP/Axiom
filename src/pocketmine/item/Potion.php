@@ -149,11 +149,11 @@ class Potion extends Item implements Consumable{
 				];
 			case self::LONG_POISON:
 				return [
-					new EffectInstance(Effect::getEffect(Effect::POISON), 2400)
+					new EffectInstance(Effect::getEffect(Effect::POISON), 1800)
 				];
 			case self::STRONG_POISON:
 				return [
-					new EffectInstance(Effect::getEffect(Effect::POISON), 440, 1)
+					new EffectInstance(Effect::getEffect(Effect::POISON), 432, 1)
 				];
 			case self::REGENERATION:
 				return [
@@ -161,11 +161,11 @@ class Potion extends Item implements Consumable{
 				];
 			case self::LONG_REGENERATION:
 				return [
-					new EffectInstance(Effect::getEffect(Effect::REGENERATION), 2400)
+					new EffectInstance(Effect::getEffect(Effect::REGENERATION), 1800)
 				];
 			case self::STRONG_REGENERATION:
 				return [
-					new EffectInstance(Effect::getEffect(Effect::REGENERATION), 440, 1)
+					new EffectInstance(Effect::getEffect(Effect::REGENERATION), 450, 1)
 				];
 			case self::STRENGTH:
 				return [

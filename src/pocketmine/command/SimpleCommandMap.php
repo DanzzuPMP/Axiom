@@ -127,10 +127,7 @@ class SimpleCommandMap implements CommandMap{
 			new WeatherCommand("weather"),
 			new WhitelistCommand("whitelist"),
 			new NetworkDebugCommand("netdebug"),
-			new ShieldCommand("anti"),
-			new AxiomCommand("axiom"),
-			new AxiomUpdateCommand("axiomupdate"),
-			new PregenCommand("pregen")
+			new AxiomCommand("axiom")
 		]);
 	}
 

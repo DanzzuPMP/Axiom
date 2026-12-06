@@ -24,9 +24,9 @@ class PregenCommand extends VanillaCommand{
 		parent::__construct(
 			$name,
 			"Pre-generate chunks asynchronously around a world's spawn",
-			"/pregen <world> <radiusChunks> [batchSize] | /pregen <status|stop>"
+			"/$name <world> <radiusChunks> [batchSize] | /$name <status|stop>"
 		);
-		$this->setPermission("pocketmine.command.pregen");
+		$this->setPermission("pocketmine.command.op");
 	}
 
 	public function execute(CommandSender $sender, string $commandLabel, array $args){
@@ -35,7 +35,8 @@ class PregenCommand extends VanillaCommand{
 		}
 
 		if(count($args) === 0){
-			throw new InvalidCommandSyntaxException();
+			$sender->sendMessage(TextFormat::RED . "Usage: " . $this->getUsage());
+			return true;
 		}
 
 		$sub = strtolower($args[0]);
@@ -52,7 +53,7 @@ class PregenCommand extends VanillaCommand{
 		if($sub === "status"){
 			$job = PregenManager::getStatus();
 			if($job === null){
-				$sender->sendMessage(TextFormat::GRAY . "[Pregen] Idle. Usage: /pregen <world> <radiusChunks> [batchSize]");
+				$sender->sendMessage(TextFormat::GRAY . "[Pregen] Idle. Usage: /$commandLabel <world> <radiusChunks> [batchSize]");
 			}else{
 				$pct = (int) floor(($job["done"] / max(1, $job["total"])) * 100);
 				$sender->sendMessage(TextFormat::AQUA . "[Pregen] '{$job['levelName']}': {$job['done']}/{$job['total']} chunks ({$pct}%), batch={$job['batchSize']}");
@@ -61,12 +62,13 @@ class PregenCommand extends VanillaCommand{
 		}
 
 		if(PregenManager::isRunning()){
-			$sender->sendMessage(TextFormat::RED . "[Pregen] Another pre-generation task is already running. Use /pregen status or /pregen stop.");
+			$sender->sendMessage(TextFormat::RED . "[Pregen] Another pre-generation task is already running. Use /$commandLabel status or /$commandLabel stop.");
 			return true;
 		}
 
 		if(count($args) < 2 || !is_numeric($args[1])){
-			throw new InvalidCommandSyntaxException();
+			$sender->sendMessage(TextFormat::RED . "Usage: " . $this->getUsage());
+			return true;
 		}
 
 		$server = $sender->getServer();

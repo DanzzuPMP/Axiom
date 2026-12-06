@@ -11,6 +11,7 @@ namespace Axiom\Java\Session;
 
 use Axiom\Java\Auth\JavaAuthVerifyTask;
 use Axiom\Java\JavaInterface;
+use Axiom\Java\JavaResourcePackManager;
 use Axiom\Java\JavaServerIcon;
 use Axiom\Java\Network\JavaBinaryStream;
 use Axiom\Java\Network\JavaCipher;
@@ -63,8 +64,12 @@ final class JavaSession{
 	private ?Skin $bedrockSkin = null;
 
 	private string $verifyToken = "";
+	private string $handshakeHost = "";
+	private int $handshakePort = 25565;
 	private bool $awaitingEncryption = false;
 	private bool $awaitingLoginAck = false;
+	private bool $awaitingResourcePack = false;
+	private bool $pendingPackForced = false;
 	private bool $awaitingKnownPacks = false;
 	private bool $awaitingConfigFinish = false;
 	private bool $playStarted = false;
@@ -583,8 +588,10 @@ final class JavaSession{
 			return;
 		}
 		$this->protocolVersion = $stream->readVarInt();
-		$stream->readString(255);
-		$stream->readUShort();
+		$rawHost = $stream->readString(255);
+		$nulPos = strpos($rawHost, "\0");
+		$this->handshakeHost = $nulPos !== false ? substr($rawHost, 0, $nulPos) : $rawHost;
+		$this->handshakePort = $stream->readUShort();
 		$nextState = $stream->readVarInt();
 
 		if($nextState === 1){
@@ -808,6 +815,30 @@ final class JavaSession{
 
 	private function beginConfiguration() : void{
 		$this->sendPacket(JavaProtocol::CONFIG_S2C_CUSTOM_PAYLOAD, JavaRegistry::buildBrandCustomPayload($this->protocolVersion));
+
+		$pack = JavaResourcePackManager::resolveForSession($this->interface->getServer(), $this->handshakeHost, $this->handshakePort);
+		if($pack !== null){
+			$this->awaitingResourcePack = true;
+			$this->pendingPackForced = $pack["forced"];
+			$rp = new JavaBinaryStream();
+			$rp->writeUuidBinary($pack["uuidBin"]);
+			$rp->writeString($pack["url"]);
+			$rp->writeString($pack["sha1"]);
+			$rp->writeBool($pack["forced"]);
+			if($pack["prompt"] !== ""){
+				$rp->writeBool(true);
+				$rp->writeTextComponentNbt($pack["prompt"]);
+			}else{
+				$rp->writeBool(false);
+			}
+			$this->sendPacket(JavaProtocol::configS2cId($this->protocolVersion, "add_resource_pack"), $rp->getBuffer());
+			return;
+		}
+
+		$this->sendKnownPacksPhase();
+	}
+
+	private function sendKnownPacksPhase() : void{
 		$this->awaitingKnownPacks = true;
 		$this->sendPacket(JavaProtocol::configS2cId($this->protocolVersion, "known_packs"), JavaRegistry::buildKnownPacksPayload($this->protocolVersion));
 	}
@@ -816,6 +847,21 @@ final class JavaSession{
 		if($packetId === JavaProtocol::CONFIG_C2S_SETTINGS){
 			$stream->readString(16);
 			$this->viewDistance = min(8, max(2, $stream->readByte()));
+			return;
+		}
+		if($packetId === JavaProtocol::CONFIG_C2S_RESOURCE_PACK && $this->awaitingResourcePack){
+			$stream->readUuidBinary();
+			$status = $stream->readVarInt();
+			// 3 = accepted, 4 = downloaded (client is still applying/reloading)
+			if($status === 3 || $status === 4){
+				return;
+			}
+			$this->awaitingResourcePack = false;
+			if($status === 1 && $this->pendingPackForced){
+				$this->disconnect("You must accept the required server resource pack.");
+				return;
+			}
+			$this->sendKnownPacksPhase();
 			return;
 		}
 		if($packetId === JavaProtocol::CONFIG_C2S_KEEP_ALIVE){
@@ -1148,6 +1194,24 @@ final class JavaSession{
 		if($this->player !== null && !$this->player->isClosed()){
 			InboundTranslator::handle($this, $this->player, $packetId, $stream);
 		}
+	}
+
+	public function transferClient(string $host, int $port) : bool{
+		if($this->closed){
+			return false;
+		}
+		$out = new JavaBinaryStream();
+		$out->writeString($host);
+		$out->writeVarInt($port);
+		if($this->state === Protocol1214::STATE_CONFIGURATION){
+			$this->sendPacket(JavaProtocol::configS2cId($this->protocolVersion, "transfer"), $out->getBuffer());
+			return true;
+		}
+		if($this->state === Protocol1214::STATE_PLAY){
+			$this->sendPlayPacket("transfer", $out->getBuffer());
+			return true;
+		}
+		return false;
 	}
 
 	public function sendPlayPacket(string $name, string $payload) : void{

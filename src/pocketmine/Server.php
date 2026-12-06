@@ -392,7 +392,8 @@ class Server{
 	}
 
 	public function getAllowedViewDistance(int $distance) : int{
-		return max(2, min($distance, $this->memoryManager->getViewDistance($this->getViewDistance())));
+		$allowed = max(2, min($distance, $this->memoryManager->getViewDistance($this->getViewDistance())));
+		return \Axiom\World\TpsGuardManager::getEffectiveViewDistance($allowed);
 	}
 
 	public function getIp() : string{
@@ -1717,6 +1718,8 @@ class Server{
 		$this->resourcePackChunkSize = max(65536, min(1048576, (int) $this->getAdvancedProperty("resource-packs.chunk-size", 524288)));
 
 		\Axiom\Security\ShieldManager::getInstance()?->reloadFromConfig();
+		\Axiom\World\TpsGuardManager::loadConfig($this);
+		\Axiom\Backup\BackupManager::loadConfig($this);
 	}
 
 	public function handleNotifications() : void{
@@ -2483,6 +2486,8 @@ class Server{
 		}
 		\Axiom\Telemetry\TelemetryManager::tick($this, $this->tickCounter);
 		\Axiom\World\PregenManager::tick($this);
+		\Axiom\World\TpsGuardManager::tick($this, $this->tickCounter);
+		\Axiom\Backup\BackupManager::tick($this, $this->tickCounter);
 		if(($this->tickCounter % 5) === 0){
 			\Axiom\Security\ShieldManager::getInstance()?->tick($tickTime);
 		}

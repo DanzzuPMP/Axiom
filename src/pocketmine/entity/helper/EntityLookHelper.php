@@ -40,7 +40,7 @@ class EntityLookHelper{
 	}
 
 	public function onUpdate() : void{
-		$this->entity->pitch = 0;
+		$headYaw = $this->entity->headYaw ?? $this->entity->yaw;
 		if($this->isLooking){
 			$this->isLooking = false;
 
@@ -49,14 +49,16 @@ class EntityLookHelper{
 			$d2 = $this->posZ - $this->entity->z;
 			$d3 = sqrt($d0 * $d0 + $d2 * $d2);
 			$f = (atan2($d2, $d0) * 180 / M_PI) - 90;
-			$f1 = -(atan2($d1, $d3) * 180 / M_PI);
+			$f1 = $d3 > 0.0001 ? -(atan2($d1, $d3) * 180 / M_PI) : 0.0;
+			$f1 = max(-60.0, min(60.0, $f1));
 
-			$this->entity->pitch = self::updateRotation($this->entity->pitch, $f1, $this->deltaLookPitch);
-			$this->entity->headYaw = self::updateRotation($this->entity->headYaw ?? 0.0, $f, $this->deltaLookYaw);
+			$this->entity->pitch = max(-60.0, min(60.0, self::updateRotation($this->entity->pitch, $f1, max(1.0, (float) $this->deltaLookPitch))));
+			$this->entity->headYaw = self::updateRotation($headYaw, $f, max(1.0, (float) $this->deltaLookYaw));
 		}else{
-			$this->entity->headYaw = self::updateRotation($this->entity->headYaw ?? 0.0, $this->entity->yawOffset, 10);
+			$this->entity->pitch = self::updateRotation($this->entity->pitch, 0.0, 10.0);
+			$this->entity->headYaw = self::updateRotation($headYaw, $this->entity->yawOffset, 10.0);
 		}
-		$f2 = self::wrapAngleTo180(($this->entity->headYaw ?? 0.0) - $this->entity->yawOffset);
+		$f2 = self::wrapAngleTo180(($this->entity->headYaw ?? $this->entity->yaw) - $this->entity->yawOffset);
 		if($this->entity->getNavigator()->isBusy()){
 			if($f2 < -75){
 				$this->entity->headYaw = $this->entity->yawOffset - 75;
@@ -79,12 +81,12 @@ class EntityLookHelper{
 	}
 
 	public static function wrapAngleTo180(float $angle) : float{
-		$angle = (float)((int)$angle) % 360;
-		if($angle > 180){
-			$angle -= 360;
+		$angle = fmod($angle, 360.0);
+		if($angle >= 180.0){
+			$angle -= 360.0;
 		}
-		if($angle < -180){
-			$angle += 360;
+		if($angle < -180.0){
+			$angle += 360.0;
 		}
 
 		return $angle;

@@ -39,7 +39,7 @@ class MeleeAttackBehavior extends Behavior{
 		$this->lastPlayerPos = $target->asVector3();
 
 		$this->path = $this->mob->getNavigator()->findPath($target);
-		return $this->path->havePath();
+		return $this->path->havePath() || ($this->mob->distanceSquared($target) <= 256.0 && $this->mob->canSeeEntity($target));
 	}
 
 	public function onStart() : void{
@@ -86,6 +86,10 @@ class MeleeAttackBehavior extends Behavior{
 			if(!$this->mob->getNavigator()->tryMoveTo($target, $this->speedMultiplier)){
 				$this->delay += 15;
 			}
+		}
+
+		if(!$this->mob->getNavigator()->isBusy() && $distanceToPlayer <= 256.0 && $this->mob->canSeeEntity($target)){
+			$this->mob->getMoveHelper()->moveTo($target->x, $target->y, $target->z, $this->speedMultiplier);
 		}
 
 		$this->mob->getLookHelper()->setLookPositionWithEntity($target, 30, 30);

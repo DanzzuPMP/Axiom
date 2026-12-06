@@ -35,7 +35,7 @@ class CreeperSwellBehavior extends Behavior{
 	}
 
 	public function onEnd() : void{
-		$this->mob->setTargetEntity(null);
+		$this->mob->setIgnited(false);
 	}
 }
 

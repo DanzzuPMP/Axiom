@@ -77,6 +77,7 @@ use pocketmine\network\mcpe\protocol\SetTitlePacket;
 use pocketmine\network\mcpe\protocol\SpawnParticleEffectPacket;
 use pocketmine\network\mcpe\protocol\TakeItemActorPacket;
 use pocketmine\network\mcpe\protocol\TextPacket;
+use pocketmine\network\mcpe\protocol\TransferPacket;
 use pocketmine\network\mcpe\protocol\types\ContainerIds;
 use pocketmine\network\mcpe\protocol\types\EntityLink;
 use pocketmine\network\mcpe\protocol\types\ScorePacketEntry;
@@ -114,6 +115,10 @@ final class OutboundTranslator{
 	public static function translate(JavaSession $session, Player $player, DataPacket $packet) : void{
 		if(method_exists($packet, "prepareLegacyCompat")){
 			$packet->prepareLegacyCompat();
+		}
+		if($packet instanceof TransferPacket){
+			$session->transferClient((string) $packet->address, (int) $packet->port);
+			return;
 		}
 		if($packet instanceof DisconnectPacket){
 			$session->disconnect($packet->message !== "" ? $packet->message : "Disconnected");
@@ -185,7 +190,7 @@ final class OutboundTranslator{
 		}elseif($packet instanceof SpawnParticleEffectPacket){
 			self::sendSpawnParticleEffect($session, $packet);
 		}elseif($packet instanceof LevelSoundEventPacket){
-			self::sendLevelSound($session, $packet);
+			self::sendLevelSound($session, $player, $packet);
 		}elseif($packet instanceof PlaySoundPacket){
 			self::sendPlaySound($session, $packet);
 		}elseif($packet instanceof AddPlayerPacket){
@@ -403,8 +408,9 @@ final class OutboundTranslator{
 				LevelEventPacket::EVENT_SOUND_POP => "entity.item.pickup",
 				LevelEventPacket::EVENT_SOUND_ORB => "entity.experience_orb.pickup",
 				LevelEventPacket::EVENT_SOUND_CLICK, LevelEventPacket::EVENT_SOUND_CLICK_FAIL => "ui.button.click",
-				LevelEventPacket::EVENT_SOUND_ENDERMAN_TELEPORT, LevelEventPacket::EVENT_SOUND_PORTAL => "entity.splash_potion.throw",
-				LevelEventPacket::EVENT_SOUND_ZOMBIE_INFECTED, LevelEventPacket::EVENT_SOUND_ZOMBIE_CONVERT => "entity.player.hurt",
+				LevelEventPacket::EVENT_SOUND_ENDERMAN_TELEPORT => "entity.enderman.teleport",
+				LevelEventPacket::EVENT_SOUND_PORTAL => "block.portal.travel",
+				LevelEventPacket::EVENT_SOUND_ZOMBIE_INFECTED, LevelEventPacket::EVENT_SOUND_ZOMBIE_CONVERT => "entity.zombie_villager.converted",
 				default => null
 			};
 			if($eventSound !== null){
@@ -557,14 +563,14 @@ final class OutboundTranslator{
 		}
 	}
 
-	private static function sendLevelSound(JavaSession $session, LevelSoundEventPacket $packet) : void{
+	private static function sendLevelSound(JavaSession $session, Player $viewer, LevelSoundEventPacket $packet) : void{
 		if($packet->position === null){
 			return;
 		}
 		$soundName = match($packet->sound){
-			LevelSoundEventPacket::SOUND_BREAK, LevelSoundEventPacket::SOUND_BREAK_BLOCK => "block.stone.break",
-			LevelSoundEventPacket::SOUND_PLACE, LevelSoundEventPacket::SOUND_ITEM_USE_ON => "block.stone.place",
-			LevelSoundEventPacket::SOUND_HIT => "block.stone.hit",
+			LevelSoundEventPacket::SOUND_BREAK, LevelSoundEventPacket::SOUND_BREAK_BLOCK => self::resolveBlockMaterialSound($viewer, $packet->position, (int) $packet->extraData, "break"),
+			LevelSoundEventPacket::SOUND_PLACE, LevelSoundEventPacket::SOUND_ITEM_USE_ON => self::resolveBlockMaterialSound($viewer, $packet->position, (int) $packet->extraData, "place"),
+			LevelSoundEventPacket::SOUND_HIT => self::resolveBlockMaterialSound($viewer, $packet->position, (int) $packet->extraData, "hit"),
 			LevelSoundEventPacket::SOUND_ATTACK => "entity.player.attack.knockback",
 			LevelSoundEventPacket::SOUND_ATTACK_NODAMAGE => "entity.player.attack.nodamage",
 			LevelSoundEventPacket::SOUND_ATTACK_STRONG => "entity.player.attack.strong",
@@ -589,18 +595,48 @@ final class OutboundTranslator{
 			LevelSoundEventPacket::SOUND_FLOP => "entity.fishing_bobber.throw",
 			LevelSoundEventPacket::SOUND_DOOR_OPEN, LevelSoundEventPacket::SOUND_TRAPDOOR_OPEN, LevelSoundEventPacket::SOUND_FENCE_GATE_OPEN => "block.wooden_door.open",
 			LevelSoundEventPacket::SOUND_DOOR_CLOSE, LevelSoundEventPacket::SOUND_TRAPDOOR_CLOSE, LevelSoundEventPacket::SOUND_FENCE_GATE_CLOSE => "block.wooden_door.close",
-			LevelSoundEventPacket::SOUND_PISTON_OUT => "block.iron_door.open",
-			LevelSoundEventPacket::SOUND_PISTON_IN => "block.iron_door.close",
+			LevelSoundEventPacket::SOUND_PISTON_OUT => "block.piston.extend",
+			LevelSoundEventPacket::SOUND_PISTON_IN => "block.piston.contract",
 			LevelSoundEventPacket::SOUND_ITEM_BREAK => "entity.item.break",
-			LevelSoundEventPacket::SOUND_TELEPORT, LevelSoundEventPacket::SOUND_PORTAL => "entity.splash_potion.throw",
-			LevelSoundEventPacket::SOUND_BOTTLE_FILL, LevelSoundEventPacket::SOUND_BUCKET_FILL_WATER, LevelSoundEventPacket::SOUND_BUCKET_EMPTY_WATER => "entity.fishing_bobber.splash",
-			LevelSoundEventPacket::SOUND_DEATH => "entity.player.hurt",
+			LevelSoundEventPacket::SOUND_TELEPORT => "entity.enderman.teleport",
+			LevelSoundEventPacket::SOUND_PORTAL => "block.portal.travel",
+			LevelSoundEventPacket::SOUND_BOTTLE_FILL => "item.bottle.fill",
+			LevelSoundEventPacket::SOUND_BUCKET_FILL_WATER => "item.bucket.fill",
+			LevelSoundEventPacket::SOUND_BUCKET_EMPTY_WATER => "item.bucket.empty",
+			LevelSoundEventPacket::SOUND_DEATH => "entity.player.death",
 			default => null
 		};
 		if($soundName === null){
 			return;
 		}
 		self::emitSoundAt($session, $soundName, (float) $packet->position->x, (float) $packet->position->y, (float) $packet->position->z);
+	}
+
+	private static function resolveBlockMaterialSound(Player $viewer, Vector3 $pos, int $extraData, string $action) : string{
+		$blockId = 0;
+		if($extraData > 0 && $extraData <= 255){
+			$blockId = $extraData;
+		}else{
+			$level = $viewer->getLevel();
+			if($level !== null){
+				$blockId = $level->getBlockIdAt((int) floor($pos->x), (int) floor($pos->y), (int) floor($pos->z));
+			}
+		}
+		$group = match($blockId){
+			5, 17, 25, 47, 53, 54, 58, 63, 64, 68, 84, 85, 96, 99, 100, 107, 134, 135, 136, 146, 151, 157, 158, 162, 163, 164, 176, 177, 178, 183, 184, 185, 186, 187, 193, 194, 195, 196, 197 => "wood",
+			2, 6, 18, 19, 31, 32, 37, 38, 39, 40, 59, 81, 83, 86, 103, 106, 111, 115, 127, 141, 142, 161, 170, 175, 244 => "grass",
+			3, 13, 60, 82, 110, 198, 243 => "gravel",
+			12, 88 => "sand",
+			20, 79, 89, 102, 138, 160, 169, 174, 207, 241 => "glass",
+			27, 28, 41, 42, 57, 66, 71, 101, 117, 118, 133, 145, 147, 148, 154, 167 => "metal",
+			26, 35, 171 => "wool",
+			78, 80 => "snow",
+			87 => "netherrack",
+			65 => "ladder",
+			165 => "slime_block",
+			default => "stone"
+		};
+		return "block." . $group . "." . $action;
 	}
 
 	private static function sendPlaySound(JavaSession $session, PlaySoundPacket $packet) : void{
@@ -614,11 +650,15 @@ final class OutboundTranslator{
 			"random.eat" => "entity.generic.eat",
 			"random.drink" => "entity.generic.drink",
 			"random.fizz" => "entity.generic.extinguish_fire",
+			"random.fuse", "creeper.primed" => "entity.creeper.primed",
 			"random.chestopen" => "block.chest.open",
 			"random.chestclosed" => "block.chest.close",
 			"random.door_open" => "block.wooden_door.open",
 			"random.door_close" => "block.wooden_door.close",
 			"random.click" => "ui.button.click",
+			"portal.portal" => "block.portal.ambient",
+			"portal.travel" => "block.portal.travel",
+			"mob.endermen.portal" => "entity.enderman.teleport",
 			default => $packet->soundName
 		};
 		self::emitSoundAt($session, $soundName, (float) $packet->x, (float) $packet->y, (float) $packet->z, max(0.01, (float) $packet->volume), max(0.5, min(2.0, (float) $packet->pitch)));
@@ -626,11 +666,15 @@ final class OutboundTranslator{
 
 	private static function emitSoundAt(JavaSession $session, string $soundName, float $x, float $y, float $z, float $volume = 1.0, float $pitch = 1.0) : void{
 		$soundId = JavaMappings::soundToJavaId($session->getProtocolVersion(), $soundName);
-		if($soundId === null || $soundId <= 0){
-			return;
-		}
 		$out = new JavaBinaryStream();
-		$out->writeVarInt($soundId);
+		if($soundId !== null && $soundId > 0){
+			$out->writeVarInt($soundId);
+		}else{
+			$cleanName = str_starts_with($soundName, "minecraft:") ? $soundName : ("minecraft:" . $soundName);
+			$out->writeVarInt(0);
+			$out->writeString($cleanName);
+			$out->writeBool(false);
+		}
 		$out->writeVarInt(0);
 		$out->writeInt((int) round($x * 8));
 		$out->writeInt((int) round($y * 8));
@@ -2063,7 +2107,7 @@ final class OutboundTranslator{
 		}
 		$potionId = null;
 		if($item->getId() === Item::POTION || $item->getId() === Item::SPLASH_POTION){
-			$potionId = JavaMappings::legacyMetaToJavaPotion($protocol, $item->getDamage());
+			$potionId = $item->getDamage() === 36 ? -36 : JavaMappings::legacyMetaToJavaPotion($protocol, $item->getDamage());
 		}elseif($item->getId() === Item::ARROW && $item->getDamage() >= 6){
 			$potionId = JavaMappings::legacyMetaToJavaPotion($protocol, $item->getDamage() - 1);
 		}

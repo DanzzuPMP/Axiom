@@ -133,6 +133,15 @@ resource-packs:
  chunk-size: 524288
  # Внешние CDN URL для ресурс-паков (UUID или имя файла -> URL)
  cdn-urls: []
+ # Пользовательские ресурс-паки для Java Edition (внешний URL или локальный .zip в java_packs/)
+ java:
+  enabled: true
+  file: ""
+  url: ""
+  sha1: ""
+  uuid: ""
+  forced: false
+  prompt: ""
 
 anti-ddos:
  # Режим управления: "both" (axiom.yml + команда /anti), "config" (только axiom.yml), "command" (только /anti)
@@ -253,3 +262,21 @@ world-border:
    center-z: 0
    radius: 5000
    damage-outside: 0.0
+
+tps-guard:
+ # Адаптивная защита TPS (#12): снижает нагрузку тиков чанков, ИИ мобов и дальности прорисовки при падении TPS
+ enabled: true
+ threshold-tps: 17.5
+ recover-tps: 19.5
+ sustain-seconds: 10
+ min-view-distance: 4
+ throttle-chunk-tick-ratio: 0.5
+ mob-ai-multiplier: 2
+
+backups:
+ # Автоматическое резервное копирование миров и ротация в backups/ (#13 или /axiom backup now)
+ enabled: false
+ interval-minutes: 60
+ max-keep: 5
+ worlds: []
+ exclude-logs: true

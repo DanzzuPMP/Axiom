@@ -38,7 +38,9 @@ class TransferServerCommand extends VanillaCommand{
 			return false;
 		}
 
-		$sender->transfer($args[0], (int) ($args[1] ?? 19132));
+		$bPort = (int) ($args[1] ?? 19132);
+		$jPort = (int) ($args[2] ?? ($args[1] ?? 25565));
+		$sender->transferCrossEdition($args[0], $bPort, $jPort);
 
 		return true;
 	}

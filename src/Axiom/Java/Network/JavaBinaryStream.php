@@ -386,7 +386,7 @@ final class JavaBinaryStream{
 		if($customName !== null && $customName !== ""){
 			$added[] = [$customNameComp, $customName];
 		}
-		if($potionId !== null && $potionId >= 0){
+		if($potionId !== null && ($potionId >= 0 || $potionId === -36)){
 			$added[] = [$potionComp, $potionId];
 		}
 
@@ -399,11 +399,29 @@ final class JavaBinaryStream{
 			}elseif($compType === $customNameComp){
 				$this->writeTextComponentNbt((string) $compVal);
 			}elseif($compType === $potionComp){
-				$this->writeBool(true);
-				$this->writeVarInt((int) $compVal);
-				$this->writeBool(false);
-				$this->writeVarInt(0);
-				$this->writeBool(false);
+				$val = (int) $compVal;
+				if($val === -36){
+					// Custom potion_contents for Bedrock Potion::WITHER (Decay: Wither II 40s)
+					$this->writeBool(false); // optional potion
+					$this->writeBool(true);  // custom_color
+					$this->writeInt(0x352a27);
+					$this->writeVarInt(1);   // custom_effects count
+					$this->writeVarInt(19);  // minecraft:wither
+					$this->writeVarInt(1);   // amplifier (II)
+					$this->writeVarInt(800); // duration (40s)
+					$this->writeBool(false); // ambient
+					$this->writeBool(true);  // show_particles
+					$this->writeBool(true);  // show_icon
+					$this->writeBool(false); // hidden_effect
+					$this->writeBool(true);  // custom_name
+					$this->writeString("Potion of Decay");
+				}else{
+					$this->writeBool(true);
+					$this->writeVarInt($val);
+					$this->writeBool(false);
+					$this->writeVarInt(0);
+					$this->writeBool(false);
+				}
 			}
 		}
 	}

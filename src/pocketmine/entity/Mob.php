@@ -108,6 +108,8 @@ abstract class Mob extends Living{
 		$this->setImmobile(boolval($this->namedtag->getByte("Immobile", $this->namedtag->getByte("NoAI", $defaultImmobile))));
 
 		$this->stepHeight = 0.6;
+		$this->headYaw = $this->yaw;
+		$this->yawOffset = $this->yaw;
 	}
 
 	public function saveNBT() : void{

@@ -2,6 +2,34 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.0
+
+Major cross-edition release completing the 15-feature Axiom optimization roadmap (`#12–#15`), consolidating all Axiom administration under `/axiom`, adding Java Edition custom resource pack delivery, and resolving critical `0.15.10`, `26.66`, mob AI, and Java sound/potion bugs.
+
+### Added & Changed
+
+- **Unified `/axiom` Command Suite (`AxiomCommand`, `SimpleCommandMap`):**
+  - Consolidated `/pregen`, `/anti`, and `/axiomupdate` into subcommands under `/axiom` (`help`, `info`, `status`, `lag`, `anti`, `pregen`, `backup`, `transfer`, `update`, `reload`, `credits`) while preserving standard server commands (`/status`, `/version`, `/credits`, `/transferserver`).
+- **Adaptive TPS Guard (`TpsGuardManager`, `tps-guard.*`):**
+  - Automatically throttles chunk ticking ratio, mob AI intervals, and effective view-distance cap during sustained TPS drops (`< 17.5` TPS) and restores normal rates when TPS recovers (`>= 19.5`).
+- **Scheduled Auto-Backup & Rotation (`BackupManager`, `BackupTask`, `backups.*`):**
+  - Added background `ZipArchive` world backups into `backups/` with configurable schedule intervals, world filters, and oldest-archive pruning, plus `/axiom backup now|list`.
+- **Enhanced `/axiom lag` Profiler:** Displays live TPS, tick ms, TPS Guard status, memory breakdown, per-world chunk/entity/tile/tick metrics, and RakNet / NetherNet / Java interface counts.
+- **Cross-Edition Transfer (`Player::transferCrossEdition()`, `/axiom transfer`, `/transferserver`):** Routes Bedrock (`TransferPacket`) and Java Edition (`1.21.4` & `26.1–26.3` `transfer` packet) players between backend Axiom servers with edition-aware ports.
+- **Java Edition Custom Resource Pack Delivery (`JavaResourcePackManager`, `resource-packs.java.*`, `JoinHandler`, `JavaSession`):**
+  - Supports external HTTPS pack URLs (`url` + optional `sha1`) or auto-served local `.zip` archives (`java_packs/` or `resource_packs/java/`) served directly over `/axiom-java-pack.zip` via `add_resource_pack` during Java Configuration state.
+
+### Fixed
+
+- **Floating Text & Legacy NPC Visibility (`Player::sendDataPacket()`):** Enforced `DATA_FLAG_INVISIBLE` across `AddPlayerPacket` and subsequent `SetActorDataPacket` updates for `NPCText` / `NPCLines` entities so `0.15.10` no longer renders player skins under floating text.
+- **MCPE `0.15.10` Ender Dimension Teleport & Rejoin Crash (`Player::switchLevel()`, `Player::setSpawn()`, `sendNextChunk()`):**
+  - Mapped `SetSpawnPositionPacket::$dimension` through `getClientFriendlyDimension()`, skipped redundant `ChangeDimensionPacket(0)` when switching between `0`-mapped dimensions (`Overworld <-> Ender`), and boosted post-switch chunk bursts to eliminate infinite "Building terrain" stalls and rejoin force-closes.
+- **Cross-Edition No-Damage Hit & Critical Particle Suppression (`Player::isSlapperEntity()`, `attackEntity()`, `handleAnimate()`):** Extended protection to `NPC_v1` (`npc\entitys\*`) entities and suppressed `0.15.10` client-predicted `ACTION_CRITICAL_HIT` / `ACTION_MAGICAL_CRITICAL_HIT` broadcasts whenever an attack on Slapper, NPC, or Creative `26.66`/`Java` players is cancelled.
+- **Mob Head Rotation & Creeper AI (`Mob`, `EntityLookHelper`, `EntityBodyHelper`, `CreeperSwellBehavior`, `MeleeAttackBehavior`, `EntityNavigator`):**
+  - Initialized `headYaw` and `yawOffset` from spawn `yaw`, aligned body `yaw` with `yawOffset`, fixed `EntityLookHelper` pitch reset/clamping and float `wrapAngleTo180()`, stopped `CreeperSwellBehavior::onEnd()` from clearing `targetEntity`, and added direct line-of-sight movement fallback when pathfinding briefly returns empty.
+- **Java Potion Effects, Block Sounds & Modern Item Filtering (`mappings_*.json`, `JavaMappings`, `Mappings1214`, `JavaBinaryStream`, `Potion`, `OutboundTranslator`, `InboundTranslator`):**
+  - Corrected Mojang numeric IDs for all 26 status effects (`mappings_*.json`) and 36 vanilla potions (`LEGACY_TO_JAVA_POTION*`), added custom `Potion::WITHER` (`Potion of Decay`) encoding, aligned `LONG_POISON` / `LONG_REGENERATION` / `STRONG_*` durations, resolved material-specific Java break/place/hit + piston + portal + enderman sounds with inline `SoundEvent` fallback, and strictly cleared/resynced disallowed post-0.15 items across Java held/creative/cursor slots.
+
 ## AV1.2.9-2
 
 Hotfix resolving server crashes when spawning or updating legacy PHP 7 / PMMP2 NPC entities (`NPC_v1` `NPCHuman`, `NPCText`, `NPCLines`).

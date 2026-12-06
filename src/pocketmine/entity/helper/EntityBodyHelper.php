@@ -41,7 +41,9 @@ class EntityBodyHelper{
 				}
 			}
 
-			$this->entity->yawOffset = $this->computeAngleWithBound($this->entity->headYaw ?? 0.0, $this->entity->yawOffset, $f);
+			$headYaw = $this->entity->headYaw ?? $this->entity->yaw;
+			$this->entity->yawOffset = $this->computeAngleWithBound($headYaw, $this->entity->yawOffset, $f);
+			$this->entity->yaw = $this->entity->yawOffset;
 		}
 	}
 

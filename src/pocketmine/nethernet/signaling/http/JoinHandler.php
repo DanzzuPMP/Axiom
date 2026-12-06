@@ -29,11 +29,13 @@ final class JoinHandler{
 
 	private const PATH = "/v1/join";
 	private const OFFER_PATH_PREFIX = self::PATH . "/";
+	private const JAVA_PACK_PATH = "/axiom-java-pack.zip";
 	private const MAX_NETWORK_ID = "18446744073709551615";
 
 	public const CONTENT_TYPE_SDP = "application/sdp";
 	public const CONTENT_TYPE_JSON = "application/json";
 	private const CONTENT_TYPE_TEXT = "text/plain; charset=utf-8";
+	private const CONTENT_TYPE_ZIP = "application/zip";
 
 	public function __construct(
 		private readonly Negotiator $negotiator,
@@ -49,6 +51,13 @@ final class JoinHandler{
 		}
 
 		$path = $request->getPath();
+
+		if($path === self::JAVA_PACK_PATH){
+			if($request->method !== HttpRequest::METHOD_GET && $request->method !== HttpRequest::METHOD_HEAD){
+				throw new HttpException(HttpStatus::METHOD_NOT_ALLOWED, "Method not allowed: endpoint only accepts GET or HEAD requests");
+			}
+			return "__java_pack__";
+		}
 
 		if($path === self::PATH || $path === self::OFFER_PATH_PREFIX){
 			if($request->method !== HttpRequest::METHOD_GET && $request->method !== HttpRequest::METHOD_HEAD){
@@ -103,6 +112,14 @@ final class JoinHandler{
 			$this->logger->debug(($peerAddress?->toString() ?? "unknown") . ": dropped a request from $clientAddress, which is blocked");
 
 			return null;
+		}
+
+		if($networkId === "__java_pack__"){
+			$bytes = \Axiom\Java\JavaResourcePackManager::getLocalPackBytes();
+			if($bytes === null){
+				throw new HttpException(HttpStatus::NOT_FOUND, "No local Java resource pack configured");
+			}
+			return new HttpResponse(HttpStatus::OK, $bytes, self::CONTENT_TYPE_ZIP);
 		}
 
 		if($networkId === null){

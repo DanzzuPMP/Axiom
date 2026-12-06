@@ -124,6 +124,7 @@ use pocketmine\network\mcpe\PacketRateLimiter;
 use pocketmine\network\mcpe\PlayerNetworkSessionAdapter;
 use pocketmine\network\mcpe\protocol\ActorEventPacket;
 use pocketmine\network\mcpe\protocol\AddActorPacket;
+use pocketmine\network\mcpe\protocol\AddPlayerPacket;
 use pocketmine\network\mcpe\protocol\AdventureSettingsPacket;
 use pocketmine\network\mcpe\protocol\AnimatePacket;
 use pocketmine\network\mcpe\protocol\AnvilDamagePacket;
@@ -179,6 +180,7 @@ use pocketmine\network\mcpe\protocol\ResourcePacksInfoPacket;
 use pocketmine\network\mcpe\protocol\ResourcePackStackPacket;
 use pocketmine\network\mcpe\protocol\RespawnPacket;
 use pocketmine\network\mcpe\protocol\ServerToClientHandshakePacket;
+use pocketmine\network\mcpe\protocol\SetActorDataPacket;
 use pocketmine\network\mcpe\protocol\SetActorMotionPacket;
 use pocketmine\network\mcpe\protocol\SetActorLinkPacket;
 use pocketmine\network\mcpe\protocol\SetPlayerGameTypePacket;
@@ -427,6 +429,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	protected $hiddenPlayers = [];
 	protected int $lastSlapperClickTick = -10;
+	protected int $lastCancelledAttackTick = -10;
+	protected int $levelSwitchBurstTicks = 0;
 	/** @var float[] */
 	private array $combatClickWindow = [];
 	protected int $endGatewayCooldownTick = 0;
@@ -1032,13 +1036,17 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			$this->usedChunks = [];
 			$this->loadQueue = [];
 			$this->javaPendingChunks = [];
+			$this->levelSwitchBurstTicks = 12;
+			$this->nextChunkOrderRun = 0;
 			$this->level->sendTime($this);
 			$this->level->sendDifficulty($this);
 
-			if($targetLevel->getDimensionId() !== $oldLevel->getDimensionId()){
-				if(!$this->javaClient){
+			$oldFriendlyDim = $oldLevel !== null ? $this->getClientFriendlyDimension($oldLevel->getDimensionId()) : 0;
+			$targetFriendlyDim = $this->getClientFriendlyDimension($targetLevel->getDimensionId());
+			if(!$this->javaClient){
+				if($targetFriendlyDim !== $oldFriendlyDim || ($this->getProtocol() >= ProtocolInfo::PROTOCOL_100 && $oldLevel !== null && $targetLevel->getDimensionId() !== $oldLevel->getDimensionId())){
 					$pk = new ChangeDimensionPacket();
-					$pk->dimension = $this->getClientFriendlyDimension($targetLevel->getDimensionId());
+					$pk->dimension = $targetFriendlyDim;
 					$pk->position = $this->asVector3();
 					$this->dataPacket($pk);
 
@@ -1151,6 +1159,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
         Timings::$playerChunkSendTimer->startTiming();
 
         $limit = !$this->spawned ? max($this->chunksPerTick, 12) : $this->chunksPerTick;
+        if($this->levelSwitchBurstTicks > 0){
+            $limit = max($limit, 16);
+            --$this->levelSwitchBurstTicks;
+        }
         if($this->javaClient){
             $limit = max($limit, 10);
         }
@@ -1423,7 +1435,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$pk->x = $pk->x2 = $this->spawnPosition->getFloorX();
 		$pk->y = $pk->y2 = $this->spawnPosition->getFloorY();
 		$pk->z = $pk->z2 = $this->spawnPosition->getFloorZ();
-		$pk->dimension = $this->spawnPosition->getLevelNonNull()->getDimensionId();
+		$pk->dimension = $this->getClientFriendlyDimension($this->spawnPosition->getLevelNonNull()->getDimensionId());
 		$pk->spawnType = SetSpawnPositionPacket::TYPE_PLAYER_SPAWN;
 		$pk->spawnForced = false;
 		$this->dataPacket($pk);
@@ -3182,7 +3194,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		if($target instanceof self){
 			return false;
 		}
-		if(stripos(get_class($target), "slapper\\") === 0){
+		$class = get_class($target);
+		if(stripos($class, "slapper\\") === 0 || stripos($class, "npc\\entitys\\") === 0 || stripos($class, "npc\\") === 0){
 			return true;
 		}
 		return $target instanceof Human && $target->namedtag->hasTag("Commands");
@@ -3193,6 +3206,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			return true;
 		}
 		$this->lastSlapperClickTick = $this->server->getTick();
+		$this->lastCancelledAttackTick = $this->lastSlapperClickTick;
 		$ev = new EntityDamageByEntityEvent($this, $target, EntityDamageEvent::CAUSE_ENTITY_ATTACK, 0.0, [], 0.0);
 		$target->attack($ev);
 		if($clearClientHurtState && !$target->isClosed() && $target->isAlive()){
@@ -3291,18 +3305,19 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			));
 		}
 
-		$armSwing = new AnimatePacket();
-		$armSwing->action = AnimatePacket::ACTION_SWING_ARM;
-		$armSwing->entityRuntimeId = $this->getId();
-		$this->server->broadcastPacket($this->getViewers(), $armSwing);
-
 		if($ev->isCancelled()){
+			$this->lastCancelledAttackTick = $this->server->getTick();
 			if($heldItem instanceof Durable and $this->isSurvival()){
 				$this->inventory->sendContents($this);
 			}
 			$this->level->broadcastLevelSoundEvent($target, LevelSoundEventPacket::SOUND_ATTACK_NODAMAGE);
 			return true;
 		}
+
+		$armSwing = new AnimatePacket();
+		$armSwing->action = AnimatePacket::ACTION_SWING_ARM;
+		$armSwing->entityRuntimeId = $this->getId();
+		$this->server->broadcastPacket($this->getViewers(), $armSwing);
 
 		$soundPos = $target->add(0, $target->height / 2, 0);
 
@@ -4743,7 +4758,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			return false;
 		}
 
-		if($packet->action === AnimatePacket::ACTION_CRITICAL_HIT && !$this->javaClient && $this->getProtocol() < ProtocolInfo::PROTOCOL_90 && ($this->server->getTick() - $this->lastSlapperClickTick) <= 3){
+		if(($packet->action === AnimatePacket::ACTION_CRITICAL_HIT || $packet->action === AnimatePacket::ACTION_MAGICAL_CRITICAL_HIT) && !$this->javaClient && $this->getProtocol() < ProtocolInfo::PROTOCOL_90 && (($this->server->getTick() - $this->lastSlapperClickTick) <= 5 || ($this->server->getTick() - $this->lastCancelledAttackTick) <= 5)){
 			return true;
 		}
 
@@ -5232,6 +5247,18 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			if(method_exists($packet, "prepareLegacyCompat")){
 				$packet->prepareLegacyCompat();
 			}
+			if($packet instanceof AddPlayerPacket || $packet instanceof SetActorDataPacket){
+				$ent = $this->level?->getEntity((int) $packet->entityRuntimeId);
+				if($ent !== null){
+					$entClass = get_class($ent);
+					if(stripos($entClass, "npc\\entitys\\NPCText") === 0 || stripos($entClass, "npc\\entitys\\NPCLines") === 0){
+						$packet->metadata[self::DATA_FLAGS] = [
+							self::DATA_TYPE_LONG,
+							((int) ($packet->metadata[self::DATA_FLAGS][1] ?? 0)) | (1 << self::DATA_FLAG_INVISIBLE)
+						];
+					}
+				}
+			}
 			if($packet instanceof SetActorLinkPacket && $packet->link !== null && $packet->link->toEntityUniqueId === 0 && $packet->link->type !== EntityLink::TYPE_REMOVE && ($this->isJavaClient() || $this->protocol >= ProtocolInfo::PROTOCOL_90)){
 				$packet->link = new EntityLink(
 					$packet->link->fromEntityUniqueId,
@@ -5313,6 +5340,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	public function transfer(string $address, int $port = 19132, string $message = "transfer") : bool{
+		if(!$this->javaClient && $this->getProtocol() < ProtocolInfo::PROTOCOL_100){
+			$this->sendMessage(TextFormat::RED . "Server transfer is not supported by your Minecraft PE version.");
+			return false;
+		}
 		$ev = new PlayerTransferEvent($this, $address, $port, $message);
 		$ev->call();
 		if(!$ev->isCancelled()){
@@ -5326,6 +5357,15 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 
 		return false;
+	}
+
+	/**
+	 * Transfers a player to another cross-edition target using native Bedrock TransferPacket
+	 * or Java Edition clientbound/transfer (1.20.5+ / 1.21.4 - 26.3).
+	 */
+	public function transferCrossEdition(string $host, int $bedrockPort = 19132, int $javaPort = 25565, string $message = "transfer") : bool{
+		$port = $this->javaClient ? $javaPort : $bedrockPort;
+		return $this->transfer($host, $port, $message);
 	}
 
 	public function kick(string $reason = "", bool $isAdmin = true, $quitMessage = null) : bool{

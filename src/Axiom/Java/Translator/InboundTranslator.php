@@ -223,7 +223,14 @@ final class InboundTranslator{
 				$slot = $stream->readShort();
 				if($slot >= 0 && $slot <= 8){
 					$player->setUsingItem(false);
-					$player->getInventory()->setHeldItemIndex($slot, false);
+					$inv = $player->getInventory();
+					$held = $inv->getItem($slot);
+					if(!$held->isNull() && !ItemFactory::isAllowedItemIn015($held)){
+						$inv->setItem($slot, ItemFactory::get(Item::AIR, 0, 0), false);
+						$inv->sendSlot($slot, $player);
+						self::sendDisallowedCreativeNotice($session);
+					}
+					$inv->setHeldItemIndex($slot, false);
 				}
 				break;
 
@@ -513,6 +520,7 @@ final class InboundTranslator{
 			$out->writeJavaSlotForProtocol($protocol, 0, 0);
 			$session->sendPlayPacket("container_set_slot", $out->getBuffer());
 			self::clearJavaCursor($session);
+			$player->getInventory()->sendContents($player);
 			self::sendDisallowedCreativeNotice($session);
 		}
 	}
@@ -543,7 +551,10 @@ final class InboundTranslator{
 		if($carried["count"] > 0){
 			$carriedItem = JavaMappings::javaIdToItem($protocol, $carried["itemId"], 1, $carried["damage"], $carried["potionId"] ?? -1);
 			if($carriedItem->isNull()){
+				self::clearJavaCursor($session);
+				self::resyncWindow($session, $player, $windowId);
 				self::sendDisallowedCreativeNotice($session);
+				return;
 			}
 		}
 

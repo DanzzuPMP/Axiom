@@ -470,7 +470,7 @@ class EntityNavigator{
 	}
 
 	public function findPath(Vector3 $pos, ?float $followRange = null) : Path{
-		return new Path($this->navigate(new PathPoint(floor($this->mob->x), floor($this->mob->z)), new PathPoint(floor($pos->x), floor($pos->z)), $followRange * 2));
+		return new Path($this->navigate(new PathPoint(floor($this->mob->x), floor($this->mob->z)), new PathPoint(floor($pos->x), floor($pos->z)), $followRange !== null ? $followRange * 2 : null));
 	}
 
 	public function onNavigateUpdate() : bool{

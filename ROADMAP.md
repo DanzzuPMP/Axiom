@@ -109,28 +109,28 @@ Dokumen ini menyimpan **15 fitur terencana** untuk pengembangan bertahap **Axiom
   - Antrekan `PopulationTask` secara bertahap per tick saat antrean `AsyncPool` longgar + auto-save periodik tiap N chunk agar RAM tetap aman.
 - **Verifikasi:** Jalankan `/pregen world 4` pada server uji dan cek memory usage + chunk saved count.
 
-### 12. Adaptive TPS Guard (Auto-Throttle Pintar)
+### 12. Adaptive TPS Guard (Auto-Throttle Pintar) [DONE - AV1.3.0]
 - **Tujuan:** Mencegah TPS anjlok atau crash saat lonjakan player/entity tiba-tiba.
 - **Detail Teknis:**
-  - Monitor rata-rata TPS di `Server::tick()`: jika TPS `< threshold` (misal `17.5`) selama 10 detik, otomatis kurangi sementara `chunk-ticking.per-tick`, tingkatkan radius merge item drop, dan pangkas cap view-distance efektif; pulihkan otomatis saat TPS `>= 19.5`.
+  - `TpsGuardManager` memonitor rata-rata TPS di `Server::tick()`: jika TPS `< threshold-tps` (`17.5`) selama `sustain-seconds` (`10s`), otomatis kurangi rasio `chunk-ticking`, perlebar `mob-ai-tick-interval`, dan pangkas cap view-distance efektif; pulihkan otomatis saat TPS `>= recover-tps` (`19.5`).
 - **Verifikasi:** Unit/integration test transisi state throttle & restore tanpa mengganggu player online.
 
-### 13. Scheduled Auto-Backup World & Rotation (`backups/`)
+### 13. Scheduled Auto-Backup World & Rotation (`backups/`) [DONE - AV1.3.0]
 - **Tujuan:** Lindungi data world dari kerusakan mendadak atau kesalahan admin.
 - **Detail Teknis:**
-  - Konfigurasi `backups.{enabled, interval-minutes, max-keep, worlds, exclude-logs}`.
-  - Saat backup berjalan: `save-all` sinkron singkat -> kompres folder world di background thread (`AsyncTask` + `ZipArchive`) -> hapus backup tertua melebihi `max-keep`, plus command manual `/backup now`.
-- **Verifikasi:** Jalankan backup task ke `/tmp` dan cek jumlah arsip terotasi maksimal sesuai `max-keep`.
+  - Konfigurasi `backups.{enabled, interval-minutes, max-keep, worlds, exclude-logs}` via `BackupManager` + `BackupTask`.
+  - Saat backup berjalan: `save-all` sinkron singkat -> kompres folder world ke `backups/backup-*.zip` di background `AsyncTask` -> hapus arsip tertua melebihi `max-keep`, plus command manual `/axiom backup now|list`.
+- **Verifikasi:** Jalankan `/axiom backup now` dan cek jumlah arsip terotasi maksimal sesuai `max-keep`.
 
-### 14. Enhanced `/lag` Profiler (World & Interface Breakdown)
+### 14. Enhanced `/axiom lag` Profiler (World & Interface Breakdown) [DONE - AV1.3.0]
 - **Tujuan:** Bantu server owner langsung tahu penyebab lag dalam 1 detik.
 - **Detail Teknis:**
-  - Command `/lag` (dan ringkasan di `/status`): tampilkan TPS & tick ms, memory main/workers, per-world (chunk loaded, entity count, tile count, tick ms), dan per-interface stats (RakNet, NetherNet, Java active sessions & packet throughput).
-- **Verifikasi:** Jalankan command `/lag` pada server uji dan validasi semua metrik terbaca bersih.
+  - Subcommand `/axiom lag`: tampilkan TPS & tick ms, status TPS Guard, memory main/thread/peak, per-world (chunk loaded, entity count, tile count, tick ms), dan per-interface breakdown (RakNet, NetherNet, Java active sessions).
+- **Verifikasi:** Jalankan command `/axiom lag` pada server uji dan validasi semua metrik terbaca bersih.
 
-### 15. Multi-Server Cross-Edition `/transfer` Routing
+### 15. Multi-Server Cross-Edition `/axiom transfer` Routing [DONE - AV1.3.0]
 - **Tujuan:** Memungkinkan pemisahan Lobby ↔ Survival ↔ Minigame antar server Axiom tanpa proxy eksternal.
 - **Detail Teknis:**
-  - Command `/transfer <player> <host> [port]` dan API `Player::transferCrossEdition(string $host, int $bedrockPort, int $javaPort)`.
-  - Bedrock mengirim `TransferPacket`, Java (`>= 1.20.5` / `1.21.4–26.3`) mengirim packet `clientbound/transfer` (`configuration`/`play` state sesuai `JavaProtocol`).
+  - Command `/axiom transfer <player> <host> [bedrockPort] [javaPort]` (serta `/transferserver`) dan API `Player::transferCrossEdition(string $host, int $bedrockPort, int $javaPort)`.
+  - Bedrock `>= 1.0` mengirim `TransferPacket`, Java (`1.21.4` & `26.1–26.3`) mengirim packet `clientbound/transfer` (`configuration`/`play` state sesuai `JavaProtocol`).
 - **Verifikasi:** Validasi encoding `TransferPacket` Bedrock dan Java `transfer` packet ID across supported Java protocols.

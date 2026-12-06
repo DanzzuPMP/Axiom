@@ -971,12 +971,13 @@ class Level implements ChunkManager, Metadatable{
 	}
 
 	private function tickChunks(){
-		if($this->chunksPerTick <= 0 or count($this->loaders) === 0){
+		$effectivePerTick = \Axiom\World\TpsGuardManager::getEffectiveChunksPerTick($this->chunksPerTick);
+		if($effectivePerTick <= 0 or count($this->loaders) === 0){
 			$this->chunkTickList = [];
 			return;
 		}
 
-		$chunksPerLoader = min(200, max(1, (int) ((($this->chunksPerTick - count($this->loaders)) / count($this->loaders)) + 0.5)));
+		$chunksPerLoader = min(200, max(1, (int) ((($effectivePerTick - count($this->loaders)) / count($this->loaders)) + 0.5)));
 		$randRange = 3 + $chunksPerLoader / 30;
 		$randRange = (int) ($randRange > $this->chunkTickRadius ? $this->chunkTickRadius : $randRange);
 

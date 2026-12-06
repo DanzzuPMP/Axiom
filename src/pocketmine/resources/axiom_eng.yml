@@ -134,6 +134,15 @@ resource-packs:
  chunk-size: 524288
  # Optional external CDN URLs keyed by pack UUID (or filename.zip / .mcpack)
  cdn-urls: []
+ # Custom resource packs for Minecraft: Java Edition (external HTTPS URL OR local .zip in java_packs/)
+ java:
+  enabled: true
+  file: ""
+  url: ""
+  sha1: ""
+  uuid: ""
+  forced: false
+  prompt: ""
 
 anti-ddos:
  # Control mode: "both" (axiom.yml + /anti command), "config" (axiom.yml only), or "command" (/anti command only)
@@ -258,3 +267,21 @@ world-border:
    center-z: 0
    radius: 5000
    damage-outside: 0.0
+
+tps-guard:
+ # Adaptive TPS Guard (#12): throttles chunk ticking, mob AI interval, and view distance when TPS stays low
+ enabled: true
+ threshold-tps: 17.5
+ recover-tps: 19.5
+ sustain-seconds: 10
+ min-view-distance: 4
+ throttle-chunk-tick-ratio: 0.5
+ mob-ai-multiplier: 2
+
+backups:
+ # Scheduled world backups & retention rotation into backups/ (#13, or use /axiom backup now)
+ enabled: false
+ interval-minutes: 60
+ max-keep: 5
+ worlds: []
+ exclude-logs: true
