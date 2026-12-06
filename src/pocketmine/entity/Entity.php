@@ -1585,11 +1585,24 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 	}
 
 	public function isInsideOfPortal() : bool{
-		$blocks = $this->getBlocksAround();
+		if($this->closed || $this->level === null || $this->boundingBox === null){
+			return false;
+		}
+		$inset = 0.001;
+		$minX = (int) floor($this->boundingBox->minX + $inset);
+		$minY = (int) floor($this->boundingBox->minY + $inset);
+		$minZ = (int) floor($this->boundingBox->minZ + $inset);
+		$maxX = (int) floor($this->boundingBox->maxX - $inset);
+		$maxY = (int) floor($this->boundingBox->maxY - $inset);
+		$maxZ = (int) floor($this->boundingBox->maxZ - $inset);
 
-		foreach($blocks as $block){
-			if($block instanceof Portal){
-				return true;
+		for($z = $minZ; $z <= $maxZ; ++$z){
+			for($x = $minX; $x <= $maxX; ++$x){
+				for($y = $minY; $y <= $maxY; ++$y){
+					if($this->level->getBlockIdAt($x, $y, $z) === Block::PORTAL){
+						return true;
+					}
+				}
 			}
 		}
 

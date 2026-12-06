@@ -94,7 +94,8 @@ class Portal extends Transparent{
 
 	public function place(Item $item, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector, Player $player = null) : bool{
 		if($player instanceof Player){
-			$this->meta = $player->getDirection() & 0x01;
+			// Bedrock: meta 1 = X-axis (facing N/S), meta 2 = Z-axis (facing E/W)
+			$this->meta = (($player->getDirection() & 0x01) === 1) ? 2 : 1;
 		}
 		$this->getLevelNonNull()->setBlock($blockReplace, $this, true, true);
 

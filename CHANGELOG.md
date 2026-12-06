@@ -2,6 +2,26 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.9-1
+
+Stability and world-generation update fixing Java Edition protocol disconnects, `NPC_v1` command handling, End/Nether world spawns, Nether Portal ignition & teleportation, Java particle translation, and Village street layout density.
+
+### Fixed & Improved
+
+- **Java Edition Disconnect & Particle Translation (`ActorEventPacket`, `OutboundTranslator`, `JavaProtocol`):**
+  - Defined missing `ActorEventPacket::TOTEM_SPEW` alias for `CONSUME_TOTEM` (`65`) so Java `1.21.4` and `26.x` sessions never disconnect on death/respawn or totem events.
+  - Implemented `level_particles` (`0x2a` on `1.21.4`, `0x2f` on `26.1`/`26.2`, `0x30` on `26.3`) and translated `EVENT_ADD_PARTICLE_MASK` (`LevelEventPacket`) plus `SpawnParticleEffectPacket` across Overworld, Nether, and End.
+- **Ender & Nether World Spawns (`Server`, `Level`, `PortalLinker`, `EnderStructurePopulator`):**
+  - Updated `Server::generateLevel()` and `Level::getSafeSpawn()` so End worlds (`ender`) spawn directly on the Main End Island (with Obsidian Pillars & Exit Portal) instead of dropping into the Outer End void at `(256, 0, 256)`, and Nether worlds (`nether`) spawn safely inside the cavern below the Y=128 bedrock ceiling.
+  - Pushed natural Outer End Cities past radius `420` while keeping the End Gateway `(72, y, 0) <-> (1024, y, 0)` showcase island intact.
+- **Nether Portal Ignition, Orientation & Detection (`FlintSteel`, `Portal`, `JavaMappings`, `Entity`, `Player`):**
+  - Updated `FlintSteel::onActivate()` to detect obsidian portal frames whether lit from the base, side pillars, or top bar, assigning proper X/Z axis states across Bedrock and Java (`nether_portal[axis=z]`).
+  - Checked `Entity::isInsideOfPortal()` directly each tick in `Player::onUpdate()` (even when standing still) with anti-ping-pong portal exit cooldowns.
+- **Village Layout & Density (`VillagePopulator`):**
+  - Fixed inverted NBT door facing orientations (`blacksmith`, `butcher shop`, `church`, `library`, and houses) and replaced sparse random radial dots with 4 cardinal avenues, central plaza streetlights, and up to 12 road-facing lots with terrain-adaptive foundations.
+- **`NPC_v1` & PHP 7 Null Lookup Compatibility (`Server`):**
+  - Accepted nullable world/player names cleanly in `Server::getLevelByName()`, `Server::isLevelLoaded()`, `Server::loadLevel()`, `Server::isLevelGenerated()`, `Server::getPlayer()`, and `Server::getPlayerExact()` so missing command arguments return `null` cleanly instead of throwing PHP 8 `TypeError`.
+
 ## AV1.2.9
 
 Per-world boundaries, external resource-pack CDN delivery, async chunk pre-generation (`/pregen`), expanded PHP 7 & legacy `NPC` plugin compatibility, native `libdeflate` network compression, and website `#servers` & cross-play showcase updates.

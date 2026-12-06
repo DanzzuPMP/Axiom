@@ -257,7 +257,7 @@ class EnderStructurePopulator extends Populator{
 
 				$cx = ($rx * $region) + 64 + (($h >> 4) % 128);
 				$cz = ($rz * $region) + 64 + (($h >> 12) % 128);
-				if((($cx * $cx) + ($cz * $cz)) < (240 * 240)){
+				if((($cx * $cx) + ($cz * $cz)) < (420 * 420)){
 					continue;
 				}
 				if(abs($cx - 1052) < 60 && abs($cz - 8) < 60){

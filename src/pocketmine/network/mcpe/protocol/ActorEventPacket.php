@@ -61,6 +61,7 @@ class ActorEventPacket extends DataPacket{
 	public const REMOVE_LEASH = 63; 
 
 	public const CONSUME_TOTEM = 65;
+	public const TOTEM_SPEW = self::CONSUME_TOTEM;
 	public const PLAYER_CHECK_TREASURE_HUNTER_ACHIEVEMENT = 66; 
     public const DEPRECATED_UPDATE_STRUCTURE_FEATURE = 66; 
 	public const ENTITY_SPAWN = 67; 

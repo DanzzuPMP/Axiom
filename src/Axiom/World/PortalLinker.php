@@ -78,17 +78,34 @@ final class PortalLinker{
 		$tz = 18;
 		$cx = $tx >> 4;
 		$cz = $tz >> 4;
-		for($dx = -1; $dx <= 1; ++$dx){
-			for($dz = -1; $dz <= 1; ++$dz){
+		for($dx = -2; $dx <= 2; ++$dx){
+			for($dz = -2; $dz <= 2; ++$dz){
 				$targetLevel->loadChunk($cx + $dx, $cz + $dz, true);
 				$targetLevel->populateChunk($cx + $dx, $cz + $dz);
 			}
 		}
 
-		$spawn = $targetLevel->getSafeSpawn();
-		$sy = max(48, min(96, (int) floor($spawn->y) - 1));
-		$sx = (int) floor($spawn->x);
-		$sz = (int) floor($spawn->z);
+		$sx = $tx;
+		$sz = $tz;
+		$sy = -1;
+		foreach([[18, 18], [24, 0], [0, 24], [-18, -18], [10, 10]] as [$candX, $candZ]){
+			for($y = 92; $y >= 44; --$y){
+				$id = $targetLevel->getBlockIdAt($candX, $y, $candZ);
+				if(
+					($id === Block::END_STONE || $id === Block::OBSIDIAN || $id === Block::END_BRICKS) &&
+					$targetLevel->getBlockIdAt($candX, $y + 1, $candZ) === Block::AIR &&
+					$targetLevel->getBlockIdAt($candX, $y + 2, $candZ) === Block::AIR
+				){
+					$sx = $candX;
+					$sz = $candZ;
+					$sy = $y;
+					break 2;
+				}
+			}
+		}
+		if($sy < 0){
+			$sy = 64;
+		}
 
 		// Ensure a 3x3 obsidian platform & 3-block headroom so player never spawns in void/block
 		for($dx = -1; $dx <= 1; ++$dx){
@@ -211,9 +228,9 @@ final class PortalLinker{
 			$level->setBlockIdAt($ox, $oy + $dy, $oz, Block::OBSIDIAN);
 			$level->setBlockIdAt($ox + 3, $oy + $dy, $oz, Block::OBSIDIAN);
 			$level->setBlockIdAt($ox + 1, $oy + $dy, $oz, Block::PORTAL);
-			$level->setBlockDataAt($ox + 1, $oy + $dy, $oz, 0);
+			$level->setBlockDataAt($ox + 1, $oy + $dy, $oz, 1);
 			$level->setBlockIdAt($ox + 2, $oy + $dy, $oz, Block::PORTAL);
-			$level->setBlockDataAt($ox + 2, $oy + $dy, $oz, 0);
+			$level->setBlockDataAt($ox + 2, $oy + $dy, $oz, 1);
 		}
 	}
 }

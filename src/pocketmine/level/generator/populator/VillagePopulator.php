@@ -264,9 +264,26 @@ class VillagePopulator extends Populator{
 				$palette[$idx] = $mapped;
 
 				if($blockName === "minecraft:wooden_door" and ($props["half"] ?? "lower") === "lower" and isset($props["facing"])){
-					// Facing indicates direction INTO building or outward; doors in vanilla NBT face outside toward entry
-					$doorDir = self::facingStringToIndex($props["facing"]);
+					// Mojang lower-door "facing" points inward; outward doorway is opposite (+2 mod 4)
+					$doorDir = (self::facingStringToIndex($props["facing"]) + 2) & 3;
 				}
+			}
+
+			$frontOverrides = [
+				"blacksmith" => 3,
+				"butcher shop" => 1,
+				"church" => 0,
+				"library" => 3,
+				"tier 1 house" => 1,
+				"tier 2 house" => 1,
+				"tier 3 house" => 2,
+				"tier 4 house" => 1,
+				"tier 5 house" => 3,
+				"tier 1 farm" => 2,
+				"tier 2 farm" => 2,
+			];
+			if(isset($frontOverrides[$name])){
+				$doorDir = $frontOverrides[$name];
 			}
 
 			$blocks = [];
@@ -552,15 +569,17 @@ class VillagePopulator extends Populator{
 
 		$dxChunks = $chunkX - $centerChunkX;
 		$dzChunks = $chunkZ - $centerChunkZ;
-		if(abs($dxChunks) > 2 or abs($dzChunks) > 2){
+		if(abs($dxChunks) > 3 or abs($dzChunks) > 3){
 			return;
 		}
 
 		$wellWorldX = ($centerChunkX << 4) + 5;
 		$wellWorldZ = ($centerChunkZ << 4) + 5;
+		$plazaX = $wellWorldX + 3;
+		$plazaZ = $wellWorldZ + 3;
 
 		if($centerBiome === -1){
-			$centerBiome = $this->sampleBiome($wellWorldX + 3, $wellWorldZ + 3, $centerChunkX, $centerChunkZ, $gen);
+			$centerBiome = $this->sampleBiome($plazaX, $plazaZ, $centerChunkX, $centerChunkZ, $gen);
 			if(
 				$centerBiome !== Biome::PLAINS and
 				$centerBiome !== Biome::DESERT and
@@ -578,7 +597,7 @@ class VillagePopulator extends Populator{
 
 		if($wellGroundY < 0){
 			$wellStats = $this->measureFootprint($wellWorldX, $wellWorldZ, 6, 6, $gen);
-			if($wellStats === null or $wellStats[2] > 2){
+			if($wellStats === null or $wellStats[2] > 3){
 				return;
 			}
 			$wellGroundY = $wellStats[0];
@@ -589,83 +608,239 @@ class VillagePopulator extends Populator{
 		$chunkMinZ = $chunkZ << 4;
 		$chunkMaxZ = $chunkMinZ + 15;
 
+		// 1. Place central well & surrounding 9x9 plaza apron
 		if($this->overlapsChunk($wellWorldX, $wellWorldZ, 6, 6, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ)){
 			$this->placeStructureClipped(
 				"well", $wellWorldX, $wellGroundY, $wellWorldZ, 0,
 				$isDesert, $isSnowy, $woodVariant, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ
 			);
-			$this->placePlazaApron($wellWorldX + 3, $wellWorldZ + 3, $wellGroundY, $isDesert, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ);
+			$this->placePlazaApron($plazaX, $plazaZ, $wellGroundY, $isDesert, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ);
 		}
 
-		// Deterministic spacious radial layout of 5-6 plots around the well plaza (distances 15..29 blocks)
+		// 2. Plan 4 cardinal main streets radiating from the Well plaza with streetlights & road-facing lots
 		$vr = new Random($h ^ 0x55AA33CC);
-		$pool = [
-			"tier 1 house", "tier 2 house", "tier 3 house", "tier 4 house", "tier 5 house",
-			"blacksmith", "butcher shop", "church", "library", "tier 1 farm", "tier 2 farm"
+		$roadLengths = [
+			0 => 32 + $vr->nextBoundedInt(7), // North (-Z)
+			1 => 32 + $vr->nextBoundedInt(7), // East (+X)
+			2 => 32 + $vr->nextBoundedInt(7), // South (+Z)
+			3 => 32 + $vr->nextBoundedInt(7), // West (-X)
 		];
 
-		$plotCount = 5 + $vr->nextBoundedInt(2);
-		$baseAngle = ($vr->nextFloat()) * 6.283185;
-		$placedCenters = [];
+		// Carve straight 3-block-wide village streets first so houses sit cleanly beside them
+		$dirVecs = [
+			0 => [0, -1],
+			1 => [1, 0],
+			2 => [0, 1],
+			3 => [-1, 0],
+		];
+		foreach($dirVecs as $dir => [$vx, $vz]){
+			$len = $roadLengths[$dir];
+			$ex = $plazaX + $vx * $len;
+			$ez = $plazaZ + $vz * $len;
+			$this->carveStreet($plazaX + $vx * 4, $plazaZ + $vz * 4, $ex, $ez, $isDesert, $h + $dir, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ);
+		}
 
-		for($i = 0; $i < $plotCount; ++$i){
-			$angle = $baseAngle + ($i * (6.283185 / $plotCount)) + ($vr->nextFloat() - 0.5) * 0.45;
-			$dist = 15.5 + $vr->nextFloat() * 12.5;
+		// Curated balanced roster of 12 buildings (civic buildings + farms + houses)
+		$civic = ["blacksmith", "church", "library", "butcher shop"];
+		$houses = ["tier 1 house", "tier 2 house", "tier 3 house", "tier 4 house", "tier 5 house"];
+		$farms = ["tier 1 farm", "tier 2 farm"];
 
-			$structName = $i === 0 ? "tier 1 house" : $pool[$vr->nextBoundedInt(count($pool))];
+		$roster = [
+			$civic[0],
+			$houses[$vr->nextBoundedInt(count($houses))],
+			$farms[$vr->nextBoundedInt(count($farms))],
+			$civic[1 + $vr->nextBoundedInt(3)],
+			$houses[$vr->nextBoundedInt(count($houses))],
+			$houses[$vr->nextBoundedInt(count($houses))],
+			$civic[1 + $vr->nextBoundedInt(3)],
+			$farms[$vr->nextBoundedInt(count($farms))],
+			$houses[$vr->nextBoundedInt(count($houses))],
+			$civic[1 + $vr->nextBoundedInt(3)],
+			$houses[$vr->nextBoundedInt(count($houses))],
+			$houses[$vr->nextBoundedInt(count($houses))],
+		];
+
+		// 12 deterministic roadside lots: 3 slots along each of the 4 cardinal streets (alternating left/right sides)
+		// Each lot: [axisDir, alongDist, sideSign (-1 left, +1 right), doorDesiredFacing]
+		$lots = [];
+		for($slot = 0; $slot < 3; ++$slot){
+			$along = 12 + ($slot * 10);
+			for($dir = 0; $dir < 4; ++$dir){
+				$side = (($slot + $dir) & 1) === 0 ? 1 : -1;
+				// If lot sits at +perp side of street, doorway must face -perp (back onto street)
+				$desiredFacing = match($dir){
+					0, 2 => ($side > 0 ? 3 : 1), // N/S street -> perpendicular is E(+X)/W(-X)
+					default => ($side > 0 ? 0 : 2), // E/W street -> perpendicular is N(-Z)/S(+Z)
+				};
+				$lots[] = [$dir, $along, $side, $desiredFacing];
+			}
+		}
+
+		$placedBoxes = [[$wellWorldX - 2, $wellWorldZ - 2, $wellWorldX + 7, $wellWorldZ + 7]];
+		$placedCount = 0;
+
+		foreach($lots as $idx => [$dir, $along, $side, $desiredFacing]){
+			if($along > $roadLengths[$dir] - 2){
+				continue;
+			}
+			$structName = $roster[$idx % count($roster)];
 			if(!isset(self::$structures[$structName])){
 				continue;
 			}
 			$spec = self::$structures[$structName];
 			$origW = $spec["size"][0];
 			$origD = $spec["size"][2];
-
-			$targetCx = (int) round($wellWorldX + 3 + cos($angle) * $dist);
-			$targetCz = (int) round($wellWorldZ + 3 + sin($angle) * $dist);
-
-			// Orient front doorway to face toward the well center
-			$toWellX = ($wellWorldX + 3) - $targetCx;
-			$toWellZ = ($wellWorldZ + 3) - $targetCz;
-			$desiredFacing = self::vectorToCardinal($toWellX, $toWellZ);
 			$rot = ($desiredFacing - $spec["doorDir"] + 4) & 3;
-
 			[$rotW, $rotD] = ($rot & 1) === 1 ? [$origD, $origW] : [$origW, $origD];
-			$ox = $targetCx - (int) ($rotW / 2);
-			$oz = $targetCz - (int) ($rotD / 2);
 
-			// Prevent any overlap with well or earlier buildings
-			$tooClose = false;
-			foreach($placedCenters as [$pcx, $pcz, $pr]){
-				if(abs($targetCx - $pcx) < ($pr + max($rotW, $rotD) * 0.5 + 4) and abs($targetCz - $pcz) < ($pr + max($rotW, $rotD) * 0.5 + 4)){
-					$tooClose = true;
-					break;
+			[$vx, $vz] = $dirVecs[$dir];
+			// Perpendicular offset away from 3-wide road centerline (half road width = 2 + half building depth)
+			if($dir === 0 || $dir === 2){
+				$px = $side; $pz = 0;
+				$halfPerp = (int) ceil($rotW / 2.0);
+			}else{
+				$px = 0; $pz = $side;
+				$halfPerp = (int) ceil($rotD / 2.0);
+			}
+
+			$chosen = null;
+			foreach([0, 3, -3, 6] as $shiftAlong){
+				$aDist = $along + $shiftAlong;
+				if($aDist < 10 || $aDist > $roadLengths[$dir] + 2){
+					continue;
 				}
+				$cx = $plazaX + $vx * $aDist + $px * (2 + $halfPerp);
+				$cz = $plazaZ + $vz * $aDist + $pz * (2 + $halfPerp);
+				$ox = $cx - (int) ($rotW / 2);
+				$oz = $cz - (int) ($rotD / 2);
+				$maxX = $ox + $rotW - 1;
+				$maxZ = $oz + $rotD - 1;
+
+				// Keep 2-block breathing room between plots and never block the 3-block street corridor
+				$overlap = false;
+				foreach($placedBoxes as [$bx1, $bz1, $bx2, $bz2]){
+					if($ox <= $bx2 + 2 && $maxX >= $bx1 - 2 && $oz <= $bz2 + 2 && $maxZ >= $bz1 - 2){
+						$overlap = true;
+						break;
+					}
+				}
+				if($overlap){
+					continue;
+				}
+
+				$stats = $this->measureFootprint($ox, $oz, $rotW, $rotD, $gen);
+				if($stats === null || $stats[2] > 4){
+					continue;
+				}
+				if($gen !== null && $this->hasFootprintBiomeMismatch($ox, $oz, $rotW, $rotD, $isDesert, $gen)){
+					continue;
+				}
+
+				// Anchor close to median corner height so buildings neither float high nor sink deep
+				$groundY = (int) round(($stats[0] + $stats[1]) * 0.5);
+				$chosen = [$ox, $oz, $groundY, $maxX, $maxZ];
+				break;
 			}
-			if($tooClose){
+
+			if($chosen === null){
 				continue;
 			}
 
-			$stats = $this->measureFootprint($ox, $oz, $rotW, $rotD, $gen);
-			if($stats === null or $stats[2] > 2){
-				continue;
-			}
-			if($gen !== null && $this->hasFootprintBiomeMismatch($ox, $oz, $rotW, $rotD, $isDesert, $gen)){
-				continue;
-			}
-			$groundY = $stats[0];
-
-			$placedCenters[] = [$targetCx, $targetCz, max($rotW, $rotD) * 0.5];
-
-			// Render organic meandering path connecting this building back toward the well plaza
-			$frontX = $targetCx + (int) round(cos(atan2((float) $toWellZ, (float) $toWellX)) * (min($rotW, $rotD) * 0.5 + 1));
-			$frontZ = $targetCz + (int) round(sin(atan2((float) $toWellZ, (float) $toWellX)) * (min($rotW, $rotD) * 0.5 + 1));
-			$this->carveOrganicPath($wellWorldX + 3, $wellWorldZ + 3, $frontX, $frontZ, $isDesert, $h + $i, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ);
+			[$ox, $oz, $groundY, $maxX, $maxZ] = $chosen;
+			$placedBoxes[] = [$ox, $oz, $maxX, $maxZ];
+			++$placedCount;
 
 			if($this->overlapsChunk($ox, $oz, $rotW, $rotD, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ)){
 				$this->placeStructureClipped(
 					$structName, $ox, $groundY, $oz, $rot,
 					$isDesert, $isSnowy, $woodVariant, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ
 				);
+			}
+		}
+
+		// 3. Place classic village streetlights at plaza corners and along roadsides
+		if(isset(self::$structures["streetlight"])){
+			$lampSpots = [
+				[$plazaX - 6, $plazaZ - 6],
+				[$plazaX + 4, $plazaZ - 6],
+				[$plazaX - 6, $plazaZ + 4],
+				[$plazaX + 4, $plazaZ + 4],
+				[$plazaX + 2, $plazaZ - 21],
+				[$plazaX - 4, $plazaZ + 19],
+				[$plazaX + 19, $plazaZ + 2],
+				[$plazaX - 21, $plazaZ - 4],
+			];
+			foreach($lampSpots as [$lx, $lz]){
+				$overlap = false;
+				foreach($placedBoxes as [$bx1, $bz1, $bx2, $bz2]){
+					if($lx <= $bx2 + 1 && ($lx + 2) >= $bx1 - 1 && $lz <= $bz2 + 1 && ($lz + 2) >= $bz1 - 1){
+						$overlap = true;
+						break;
+					}
+				}
+				if($overlap){
+					continue;
+				}
+				$lStats = $this->measureFootprint($lx, $lz, 3, 3, $gen);
+				if($lStats === null || $lStats[2] > 3){
+					continue;
+				}
+				$placedBoxes[] = [$lx, $lz, $lx + 2, $lz + 2];
+				if($this->overlapsChunk($lx, $lz, 3, 3, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ)){
+					$this->placeStructureClipped(
+						"streetlight", $lx, $lStats[1], $lz, 0,
+						$isDesert, $isSnowy, $woodVariant, $chunkMinX, $chunkMaxX, $chunkMinZ, $chunkMaxZ
+					);
+				}
+			}
+		}
+	}
+
+	private function carveStreet(
+		int $x0, int $z0, int $x1, int $z1, bool $isDesert, int $seed,
+		int $cMinX, int $cMaxX, int $cMinZ, int $cMaxZ
+	) : void{
+		$dx = $x1 - $x0;
+		$dz = $z1 - $z0;
+		$steps = max(abs($dx), abs($dz));
+		if($steps <= 0){
+			return;
+		}
+		$sx = $dx / $steps;
+		$sz = $dz / $steps;
+		for($i = 0; $i <= $steps; ++$i){
+			$cx = (int) round($x0 + $sx * $i);
+			$cz = (int) round($z0 + $sz * $i);
+			for($ox = -1; $ox <= 1; ++$ox){
+				$wx = $cx + $ox;
+				if($wx < $cMinX || $wx > $cMaxX){
+					continue;
+				}
+				for($oz = -1; $oz <= 1; ++$oz){
+					$wz = $cz + $oz;
+					if($wz < $cMinZ || $wz > $cMaxZ){
+						continue;
+					}
+					$gy = $this->getNaturalTerrainY($wx, $wz);
+					if($gy < 63 || $gy > 88){
+						continue;
+					}
+					$cur = $this->level->getBlockIdAt($wx, $gy, $wz);
+					if($cur !== Block::GRASS && $cur !== Block::DIRT && $cur !== Block::SAND && $cur !== Block::PODZOL){
+						continue;
+					}
+					if(BlockFactory::$solid[$this->level->getBlockIdAt($wx, $gy + 1, $wz)]){
+						continue;
+					}
+					$pathBlock = ($isDesert || $cur === Block::SAND)
+						? Block::SANDSTONE
+						: (((abs(($wx + $seed) * 7 + $wz * 11) % 9) === 0) ? Block::COBBLESTONE : Block::GRAVEL);
+					$this->setBlock($wx, $gy, $wz, $pathBlock, 0);
+					$above = $this->level->getBlockIdAt($wx, $gy + 1, $wz);
+					if($above === Block::TALL_GRASS || $above === Block::DANDELION || $above === Block::RED_FLOWER || $above === Block::DOUBLE_PLANT || $above === Block::SNOW_LAYER){
+						$this->setBlock($wx, $gy + 1, $wz, Block::AIR, 0);
+					}
+				}
 			}
 		}
 	}
@@ -810,7 +985,8 @@ class VillagePopulator extends Populator{
 						$existing === Block::TALL_GRASS or $existing === Block::DANDELION or $existing === Block::RED_FLOWER or
 						$existing === Block::DOUBLE_PLANT or $existing === Block::SNOW_LAYER or $existing === Block::CACTUS or
 						$existing === Block::DEAD_BUSH or $existing === Block::SUGARCANE_BLOCK or $existing === Block::VINE or
-						$existing === Block::BROWN_MUSHROOM or $existing === Block::RED_MUSHROOM
+						$existing === Block::BROWN_MUSHROOM or $existing === Block::RED_MUSHROOM or
+						$existing === Block::GRASS or $existing === Block::DIRT or $existing === Block::SAND
 					){
 						$this->setBlock($wx, $wy, $wz, Block::AIR, 0);
 					}
@@ -884,10 +1060,10 @@ class VillagePopulator extends Populator{
 				$this->setBlock($wx, $wy + 1, $wz, $cropId, $stage);
 			}
 
-			// Subtle natural foundation bedding up to 3 blocks on micro-dips
+			// Solid natural foundation bedding up to 5 blocks down when sitting on gentle slopes
 			if($ly === 0 and $id !== Block::AIR and $id !== Block::WATER and $id !== Block::STILL_WATER){
 				$fillId = $isDesert ? Block::SANDSTONE : ($id === Block::LOG || $id === Block::COBBLESTONE ? Block::COBBLESTONE : Block::DIRT);
-				for($dy = 1; $dy <= 3; ++$dy){
+				for($dy = 1; $dy <= 5; ++$dy){
 					$by = $wy - $dy;
 					if($by <= 5) break;
 					$below = $this->level->getBlockIdAt($wx, $by, $wz);

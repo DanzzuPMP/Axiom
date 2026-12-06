@@ -119,6 +119,10 @@ final class JavaMappings{
 		if(isset($blocks[$key])){
 			return (int) $blocks[$key];
 		}
+		if($id === 90 && ($meta === 2 || $meta === 3) && isset($blocks["90:0"])){
+			// nether_portal[axis=z] immediately follows nether_portal[axis=x] in Java block states
+			return ((int) $blocks["90:0"]) + 1;
+		}
 		$fallback = $id . ":0";
 		return isset($blocks[$fallback]) ? (int) $blocks[$fallback] : 0;
 	}

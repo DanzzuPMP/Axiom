@@ -20,6 +20,7 @@ use pocketmine\entity\Attribute;
 use pocketmine\entity\Entity;
 use pocketmine\entity\Human;
 use pocketmine\entity\Living;
+use pocketmine\level\particle\Particle;
 use pocketmine\entity\projectile\Arrow;
 use pocketmine\event\entity\EntityDamageByChildEntityEvent;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
@@ -73,6 +74,7 @@ use pocketmine\network\mcpe\protocol\SetScorePacket;
 use pocketmine\network\mcpe\protocol\SetSpawnPositionPacket;
 use pocketmine\network\mcpe\protocol\SetTimePacket;
 use pocketmine\network\mcpe\protocol\SetTitlePacket;
+use pocketmine\network\mcpe\protocol\SpawnParticleEffectPacket;
 use pocketmine\network\mcpe\protocol\TakeItemActorPacket;
 use pocketmine\network\mcpe\protocol\TextPacket;
 use pocketmine\network\mcpe\protocol\types\ContainerIds;
@@ -180,6 +182,8 @@ final class OutboundTranslator{
 			}
 		}elseif($packet instanceof LevelEventPacket){
 			self::sendLevelEvent($session, $packet);
+		}elseif($packet instanceof SpawnParticleEffectPacket){
+			self::sendSpawnParticleEffect($session, $packet);
 		}elseif($packet instanceof LevelSoundEventPacket){
 			self::sendLevelSound($session, $packet);
 		}elseif($packet instanceof PlaySoundPacket){
@@ -345,6 +349,10 @@ final class OutboundTranslator{
 	}
 
 	private static function sendLevelEvent(JavaSession $session, LevelEventPacket $packet) : void{
+		if(($packet->evid & LevelEventPacket::EVENT_ADD_PARTICLE_MASK) !== 0 && $packet->position !== null){
+			self::sendBedrockParticleId($session, $packet->evid & 0x3fff, $packet->position, (int) $packet->data);
+			return;
+		}
 		if($packet->evid === LevelEventPacket::EVENT_PARTICLE_DESTROY && $packet->position !== null){
 			$bx = $packet->position->getFloorX();
 			$by = $packet->position->getFloorY();
@@ -417,6 +425,135 @@ final class OutboundTranslator{
 				$lvl->writeBool(false);
 				$session->sendPlayPacket("level_event", $lvl->getBuffer());
 			}
+		}
+	}
+
+	private static function emitJavaParticle(JavaSession $session, string $name, Vector3 $pos, float $ox = 0.0, float $oy = 0.0, float $oz = 0.0, float $speed = 0.0, int $count = 1, ?int $dustArgb = null) : void{
+		$protocol = $session->getProtocolVersion();
+		$is26 = $protocol >= JavaProtocol::PROTOCOL_26_1;
+		$typeId = match($name){
+			"angry_villager" => 0,
+			"bubble" => 3,
+			"crit" => $is26 ? 6 : 5,
+			"dripping_lava" => $is26 ? 9 : 8,
+			"dripping_water" => $is26 ? 12 : 11,
+			"dust" => $is26 ? 14 : 13,
+			"effect" => $is26 ? 16 : 15,
+			"enchant" => $is26 ? 19 : 18,
+			"end_rod" => $is26 ? 20 : 19,
+			"explosion" => $is26 ? 23 : 22,
+			"flame" => $is26 ? 32 : 31,
+			"happy_villager" => $is26 ? 43 : 41,
+			"heart" => $is26 ? 45 : 43,
+			"large_smoke" => $is26 ? 55 : 51,
+			"lava" => $is26 ? 56 : 52,
+			"mycelium" => $is26 ? 57 : 53,
+			"note" => $is26 ? 58 : 54,
+			"poof" => $is26 ? 59 : 55,
+			"portal" => $is26 ? 60 : 56,
+			"rain" => $is26 ? 61 : 57,
+			"smoke" => $is26 ? 62 : 58,
+			"squid_ink" => $is26 ? 66 : 62,
+			"totem_of_undying" => $is26 ? 68 : 64,
+			"underwater" => $is26 ? 69 : 65,
+			"splash" => $is26 ? 70 : 66,
+			"witch" => $is26 ? 71 : 67,
+			default => null
+		};
+		if($typeId === null){
+			return;
+		}
+		$out = new JavaBinaryStream();
+		$out->writeBool(false); // longDistance
+		$out->writeBool(false); // alwaysShow
+		$out->writeDouble((float) $pos->x);
+		$out->writeDouble((float) $pos->y);
+		$out->writeDouble((float) $pos->z);
+		$out->writeFloat($ox);
+		$out->writeFloat($oy);
+		$out->writeFloat($oz);
+		$out->writeFloat($speed);
+		$out->writeInt($count);
+		$out->writeVarInt($typeId);
+		if($name === "dust"){
+			$out->writeInt($dustArgb ?? (int) 0xFFFF0000);
+			$out->writeFloat(1.0);
+		}
+		$session->sendPlayPacket("level_particles", $out->getBuffer());
+	}
+
+	private static function sendBedrockParticleId(JavaSession $session, int $particleId, Vector3 $pos, int $data) : void{
+		// Dust/Colored spell particles encode ARGB color in data
+		$dustParticles = [Particle::TYPE_REDSTONE, Particle::TYPE_RISING_RED_DUST, Particle::TYPE_FALLING_DUST, Particle::TYPE_FALLING_RED_DUST];
+		foreach($dustParticles as $dp){
+			if($particleId === $dp){
+				$argb = $data !== 0 ? $data : (int) 0xFFFF0000;
+				self::emitJavaParticle($session, "dust", $pos, 0.0, 0.0, 0.0, 0.0, 1, $argb);
+				return;
+			}
+		}
+		$name = match($particleId){
+			Particle::TYPE_BUBBLE, Particle::TYPE_BUBBLE_MANUAL, Particle::TYPE_BUBBLE_COLUMN_UP, Particle::TYPE_BUBBLE_COLUMN_DOWN => "bubble",
+			Particle::TYPE_CRITICAL => "crit",
+			Particle::TYPE_SMOKE => "smoke",
+			Particle::TYPE_EXPLODE, Particle::TYPE_SNOWBALL_POOF => "poof",
+			Particle::TYPE_EVAPORATION, Particle::TYPE_WHITE_SMOKE, Particle::TYPE_CAMPFIRE_SMOKE, Particle::TYPE_TALL_CAMPFIRE_SMOKE => "poof",
+			Particle::TYPE_FLAME, Particle::TYPE_CANDLE_FLAME, Particle::TYPE_MOB_FLAME => "flame",
+			Particle::TYPE_LAVA => "lava",
+			Particle::TYPE_LARGE_SMOKE => "large_smoke",
+			Particle::TYPE_HUGE_EXPLODE, Particle::TYPE_HUGE_EXPLODE_SEED, Particle::TYPE_WIND_EXPLOSION => "explosion",
+			Particle::TYPE_HEART => "heart",
+			Particle::TYPE_SUSPENDED_TOWN => "mycelium",
+			Particle::TYPE_PORTAL, Particle::TYPE_PORTAL_REVERSE => "portal",
+			Particle::TYPE_SPLASH, Particle::TYPE_WATER_SPLASH, Particle::TYPE_WATER_SPLASH_MANUAL, Particle::TYPE_WATER_WAKE => "splash",
+			Particle::TYPE_DRIP_WATER, Particle::TYPE_STALACTITE_DRIP_WATER => "dripping_water",
+			Particle::TYPE_DRIP_LAVA, Particle::TYPE_STALACTITE_DRIP_LAVA => "dripping_lava",
+			Particle::TYPE_MOB_SPELL, Particle::TYPE_MOB_SPELL_AMBIENT, Particle::TYPE_MOB_SPELL_INSTANTANEOUS => "effect",
+			Particle::TYPE_INK => "squid_ink",
+			Particle::TYPE_RAIN_SPLASH => "rain",
+			Particle::TYPE_VILLAGER_ANGRY => "angry_villager",
+			Particle::TYPE_VILLAGER_HAPPY => "happy_villager",
+			Particle::TYPE_ENCHANTMENT_TABLE => "enchant",
+			Particle::TYPE_NOTE => "note",
+			Particle::TYPE_WITCH_SPELL => "witch",
+			Particle::TYPE_END_ROD => "end_rod",
+			Particle::TYPE_TOTEM => "totem_of_undying",
+			default => null
+		};
+		if($name !== null){
+			self::emitJavaParticle($session, $name, $pos, 0.02, 0.02, 0.02, 0.01, 2);
+		}
+	}
+
+	private static function sendSpawnParticleEffect(JavaSession $session, SpawnParticleEffectPacket $packet) : void{
+		if($packet->position === null){
+			return;
+		}
+		$pName = strtolower((string) $packet->particleName);
+		$mapped = match(true){
+			str_contains($pName, "portal") => "portal",
+			str_contains($pName, "flame") => "flame",
+			str_contains($pName, "large_smoke") => "large_smoke",
+			str_contains($pName, "smoke") => "smoke",
+			str_contains($pName, "heart") => "heart",
+			str_contains($pName, "crit") => "crit",
+			str_contains($pName, "happy_villager") || str_contains($pName, "villager_happy") => "happy_villager",
+			str_contains($pName, "angry_villager") || str_contains($pName, "villager_angry") => "angry_villager",
+			str_contains($pName, "enchant") => "enchant",
+			str_contains($pName, "end_rod") || str_contains($pName, "endrod") => "end_rod",
+			str_contains($pName, "explod") || str_contains($pName, "explosion") => "explosion",
+			str_contains($pName, "lava_drip") => "dripping_lava",
+			str_contains($pName, "water_drip") => "dripping_water",
+			str_contains($pName, "lava") => "lava",
+			str_contains($pName, "bubble") => "bubble",
+			str_contains($pName, "splash") => "splash",
+			str_contains($pName, "totem") => "totem_of_undying",
+			str_contains($pName, "witch") => "witch",
+			str_contains($pName, "dust") || str_contains($pName, "redstone") => "dust",
+			default => null
+		};
+		if($mapped !== null){
+			self::emitJavaParticle($session, $mapped, $packet->position, 0.05, 0.05, 0.05, 0.01, 3);
 		}
 	}
 
@@ -1086,7 +1223,7 @@ final class OutboundTranslator{
 			$status->writeInt($packet->entityRuntimeId);
 			$status->writeByte(10);
 			$session->sendPlayPacket("entity_event", $status->getBuffer());
-		}elseif($packet->event === ActorEventPacket::TOTEM_SPEW){
+		}elseif($packet->event === ActorEventPacket::CONSUME_TOTEM){
 			$status = new JavaBinaryStream();
 			$status->writeInt($packet->entityRuntimeId);
 			$status->writeByte(35);

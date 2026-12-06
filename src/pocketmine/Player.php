@@ -454,6 +454,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	
 	public $fromPos = null;
 	private $portalTime = 0;
+	private $portalCooldownTick = 0;
 	private $shouldResPos;
 
 	protected $lineHeight = null;
@@ -1950,11 +1951,14 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 			if($this->server->netherEnabled){
 				if($this->isInsideOfPortal()){
-					if($this->portalTime === 0){
+					if($this->server->getTick() < $this->portalCooldownTick){
+						$this->portalTime = 0;
+					}elseif($this->portalTime === 0){
 						$this->portalTime = $this->server->getTick();
 					}
 				}else{
 					$this->portalTime = 0;
+					$this->portalCooldownTick = 0;
 				}
 			}
 
@@ -2077,24 +2081,36 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 		if($this->spawned){
 			if($this->server->netherEnabled){
-				if(($this->isCreative() or $this->isSurvival() and $this->server->getTick() - $this->portalTime >= 80) and $this->portalTime > 0){
-					$netherLevel = null;
-					if($this->server->isLevelLoaded($this->server->netherName) or $this->server->loadLevel($this->server->netherName)){
-						$netherLevel = $this->server->getLevelByName($this->server->netherName);
+				$inPortalNow = $this->isInsideOfPortal();
+				if(!$inPortalNow){
+					$this->portalTime = 0;
+					$this->portalCooldownTick = 0;
+				}elseif($this->server->getTick() < $this->portalCooldownTick){
+					$this->portalTime = 0;
+				}else{
+					if($this->portalTime === 0){
+						$this->portalTime = $this->server->getTick();
 					}
-
-					if($netherLevel instanceof Level){
-						if($this->getLevelNonNull() !== $netherLevel){
-							$this->fromPos = $this->getPosition();
-							$dest = \Axiom\World\PortalLinker::resolveNetherPortalDestination($this->fromPos, $netherLevel, true);
-							$this->teleport($this->shouldResPos = $dest);
-						}else{
-							$overworld = $this->fromPos instanceof Position ? $this->fromPos->getLevelNonNull() : $this->server->getDefaultLevel();
-							$dest = \Axiom\World\PortalLinker::resolveNetherPortalDestination($this->getPosition(), $overworld, false);
-							$this->teleport($this->shouldResPos = $dest);
-							$this->fromPos = null;
+					if($this->isCreative() || ($this->server->getTick() - $this->portalTime >= 80)){
+						$netherLevel = null;
+						if($this->server->isLevelLoaded($this->server->netherName) || $this->server->loadLevel($this->server->netherName)){
+							$netherLevel = $this->server->getLevelByName($this->server->netherName);
 						}
-						$this->portalTime = 0;
+
+						if($netherLevel instanceof Level){
+							if($this->getLevelNonNull() !== $netherLevel){
+								$this->fromPos = $this->getPosition();
+								$dest = \Axiom\World\PortalLinker::resolveNetherPortalDestination($this->fromPos, $netherLevel, true);
+								$this->teleport($this->shouldResPos = $dest);
+							}else{
+								$overworld = $this->fromPos instanceof Position ? $this->fromPos->getLevelNonNull() : $this->server->getDefaultLevel();
+								$dest = \Axiom\World\PortalLinker::resolveNetherPortalDestination($this->getPosition(), $overworld, false);
+								$this->teleport($this->shouldResPos = $dest);
+								$this->fromPos = null;
+							}
+							$this->portalTime = 0;
+							$this->portalCooldownTick = $this->server->getTick() + 100;
+						}
 					}
 				}
 			}

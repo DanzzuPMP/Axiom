@@ -775,7 +775,10 @@ class Server{
 		}
 	}
 
-	public function getPlayer(string $name){
+	public function getPlayer(?string $name){
+		if($name === null || $name === ""){
+			return null;
+		}
 		$found = null;
 		$name = strtolower($name);
 		$delta = PHP_INT_MAX;
@@ -795,7 +798,10 @@ class Server{
 		return $found;
 	}
 
-	public function getPlayerExact(string $name){
+	public function getPlayerExact(?string $name){
+		if($name === null || $name === ""){
+			return null;
+		}
 		$name = strtolower($name);
 		foreach($this->getOnlinePlayers() as $player){
 			if($player->getLowerCaseName() === $name){
@@ -843,7 +849,10 @@ class Server{
 		}
 	}
 
-	public function isLevelLoaded(string $name) : bool{
+	public function isLevelLoaded(?string $name) : bool{
+		if($name === null || $name === ""){
+			return false;
+		}
 		return $this->getLevelByName($name) instanceof Level;
 	}
 
@@ -851,7 +860,10 @@ class Server{
 		return $this->levels[$levelId] ?? null;
 	}
 
-	public function getLevelByName(string $name) : ?Level{
+	public function getLevelByName(?string $name) : ?Level{
+		if($name === null || $name === ""){
+			return null;
+		}
 		foreach($this->getLevels() as $level){
 			if($level->getFolderName() === $name){
 				return $level;
@@ -873,9 +885,9 @@ class Server{
 		unset($this->levels[$level->getId()]);
 	}
 
-	public function loadLevel(string $name) : bool{
-		if(trim($name) === ""){
-			throw new LevelException("Invalid empty world name");
+	public function loadLevel(?string $name) : bool{
+		if($name === null || trim($name) === ""){
+			return false;
 		}
 		if($this->isLevelLoaded($name)){
 			return true;
@@ -945,7 +957,7 @@ class Server{
 		$level = new Level($this, $name, new $providerClass($path));
 		$this->levels[$level->getId()] = $level;
 
-		// Ensure newly generated Overworld spawn matches the generator's safe continental spawn instead of legacy (256, 70, 256)
+		// Ensure newly generated Overworld/End/Nether spawns use generator safe landmarks instead of legacy (256, 70, 256)
 		if(is_a($generator, \pocketmine\level\generator\normal\Normal::class, true)){
 			$genOpts = $options;
 			if(!isset($genOpts["axiomStructures"])){
@@ -957,6 +969,10 @@ class Server{
 			$genInstance = new $generator($genOpts);
 			$genInstance->init(new \pocketmine\level\SimpleChunkManager($seed), new \pocketmine\utils\Random($seed));
 			$level->setSpawnLocation($genInstance->getSpawn());
+		}elseif(is_a($generator, \pocketmine\level\generator\ender\Ender::class, true)){
+			$level->setSpawnLocation(new \pocketmine\math\Vector3(18.5, 65.0, 18.5));
+		}elseif(is_a($generator, \pocketmine\level\generator\hell\Nether::class, true)){
+			$level->setSpawnLocation(new \pocketmine\math\Vector3(127.5, 64.0, 127.5));
 		}
 
 		(new LevelInitEvent($level))->call();
@@ -988,11 +1004,15 @@ class Server{
             $level->populateChunk($chunkX, $chunkZ, true);
         }
 
+		if(is_a($generator, \pocketmine\level\generator\ender\Ender::class, true) || is_a($generator, \pocketmine\level\generator\hell\Nether::class, true)){
+			$level->setSpawnLocation($level->getSafeSpawn());
+		}
+
 		return true;
 	}
 
-	public function isLevelGenerated(string $name) : bool{
-		if(trim($name) === ""){
+	public function isLevelGenerated(?string $name) : bool{
+		if($name === null || trim($name) === ""){
 			return false;
 		}
 		$path = $this->getDataPath() . "worlds/" . $name . "/";

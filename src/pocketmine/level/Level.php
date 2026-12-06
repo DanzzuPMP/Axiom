@@ -2437,6 +2437,15 @@ class Level implements ChunkManager, Metadatable{
 		$chunk = $this->getChunkAtPosition($v, false);
 		$x = (int) $v->x;
 		$z = (int) $v->z;
+		$isEndWorld = $this->dimensionId === DimensionIds::THE_END || is_a($this->generator, \pocketmine\level\generator\ender\Ender::class, true);
+		$isNetherWorld = $this->dimensionId === DimensionIds::NETHER || is_a($this->generator, \pocketmine\level\generator\hell\Nether::class, true);
+
+		if($isWorldSpawn && $isEndWorld && ((($x * $x) + ($z * $z)) > (96 * 96) || $v->y <= 2)){
+			$safe = \Axiom\World\PortalLinker::resolveEndDestination($this, true);
+			$this->setSpawnLocation($safe);
+			return $safe;
+		}
+
 		if($chunk !== null and $chunk->isGenerated()){
 			$y = (int) min($max - 2, $v->y);
 			$wasAir = ($chunk->getBlockId($x & 0x0f, $y - 1, $z & 0x0f) === 0);
@@ -2457,6 +2466,16 @@ class Level implements ChunkManager, Metadatable{
 						// Relocate accidental ocean/liquid default world spawn onto continental dry land
 						$groundId = $this->getBlockIdAt($x, max(0, $y - 1), $z);
 						$feetId = $this->getBlockIdAt($x, $y, $z);
+						if($isWorldSpawn && $isEndWorld && ($y <= 2 || $groundId === Block::AIR || (($x * $x) + ($z * $z)) > (96 * 96))){
+							$safe = \Axiom\World\PortalLinker::resolveEndDestination($this, true);
+							$this->setSpawnLocation($safe);
+							return $safe;
+						}
+						if($isWorldSpawn && $isNetherWorld && ($y >= 118 || $y <= 5 || $groundId === Block::STILL_LAVA || $groundId === Block::FLOWING_LAVA || $groundId === Block::BEDROCK || $groundId === Block::AIR)){
+							$safe = $this->findSafeNetherCavernSpawn();
+							$this->setSpawnLocation($safe);
+							return $safe;
+						}
 						if($isWorldSpawn and $this->dimensionId === DimensionIds::OVERWORLD and is_a($this->generator, \pocketmine\level\generator\normal\Normal::class, true) and ($groundId === Block::WATER or $groundId === Block::STILL_WATER or $feetId === Block::WATER or $feetId === Block::STILL_WATER)){
 							$genOpts = $this->provider->getGeneratorOptions();
 							$genOpts["axiomStructures"] = $this->server->getStructureGenerationConfig();
@@ -2477,9 +2496,63 @@ class Level implements ChunkManager, Metadatable{
 			}
 
 			$v->y = $y;
+		}elseif($isWorldSpawn && $isEndWorld){
+			$safe = \Axiom\World\PortalLinker::resolveEndDestination($this, true);
+			$this->setSpawnLocation($safe);
+			return $safe;
+		}elseif($isWorldSpawn && $isNetherWorld){
+			$safe = $this->findSafeNetherCavernSpawn();
+			$this->setSpawnLocation($safe);
+			return $safe;
 		}
 
 		return new Position($spawn->x, $v->y, $spawn->z, $this);
+	}
+
+	private function findSafeNetherCavernSpawn() : Position{
+		$tx = 127;
+		$tz = 127;
+		$cx = $tx >> 4;
+		$cz = $tz >> 4;
+		for($dx = -1; $dx <= 1; ++$dx){
+			for($dz = -1; $dz <= 1; ++$dz){
+				$this->loadChunk($cx + $dx, $cz + $dz, true);
+				$this->populateChunk($cx + $dx, $cz + $dz);
+			}
+		}
+		for($r = 0; $r <= 16; $r += 2){
+			for($ox = -$r; $ox <= $r; $ox += 2){
+				for($oz = -$r; $oz <= $r; $oz += 2){
+					$wx = $tx + $ox;
+					$wz = $tz + $oz;
+					for($y = 92; $y >= 34; --$y){
+						$ground = $this->getBlockIdAt($wx, $y, $wz);
+						if(
+							$ground !== Block::AIR &&
+							$ground !== Block::STILL_LAVA &&
+							$ground !== Block::FLOWING_LAVA &&
+							$ground !== Block::BEDROCK &&
+							$ground !== Block::FIRE &&
+							$this->getBlockIdAt($wx, $y + 1, $wz) === Block::AIR &&
+							$this->getBlockIdAt($wx, $y + 2, $wz) === Block::AIR
+						){
+							return new Position($wx + 0.5, (float) ($y + 1), $wz + 0.5, $this);
+						}
+					}
+				}
+			}
+		}
+		for($dx = -1; $dx <= 1; ++$dx){
+			for($dz = -1; $dz <= 1; ++$dz){
+				$this->setBlockIdAt($tx + $dx, 63, $tz + $dz, Block::NETHERRACK);
+				$this->setBlockDataAt($tx + $dx, 63, $tz + $dz, 0);
+				for($h = 1; $h <= 3; ++$h){
+					$this->setBlockIdAt($tx + $dx, 63 + $h, $tz + $dz, Block::AIR);
+					$this->setBlockDataAt($tx + $dx, 63 + $h, $tz + $dz, 0);
+				}
+			}
+		}
+		return new Position($tx + 0.5, 64.0, $tz + 0.5, $this);
 	}
 
 	public function getTime() : int{
