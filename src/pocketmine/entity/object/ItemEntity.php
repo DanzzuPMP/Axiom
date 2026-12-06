@@ -37,7 +37,7 @@ class ItemEntity extends Entity{
 
 	public $canCollide = false;
 
-	protected $age = 0;
+	public $age = 0;
 
 	protected function initEntity() : void{
 		parent::initEntity();

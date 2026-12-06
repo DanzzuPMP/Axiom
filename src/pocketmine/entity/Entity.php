@@ -2362,19 +2362,39 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		if($name === "fireTicks"){
 			return $this->fireTicks;
 		}
+		if($name === "motionX"){
+			return $this->motion !== null ? $this->motion->x : 0.0;
+		}
+		if($name === "motionY"){
+			return $this->motion !== null ? $this->motion->y : 0.0;
+		}
+		if($name === "motionZ"){
+			return $this->motion !== null ? $this->motion->z : 0.0;
+		}
 		throw new ErrorException("Undefined property: " . get_class($this) . "::\$" . $name);
 	}
 
 	public function __set($name, $value){
 		if($name === "fireTicks"){
 			$this->setFireTicks($value);
+		}elseif($name === "motionX" || $name === "motionY" || $name === "motionZ"){
+			if($this->motion === null){
+				$this->motion = new Vector3(0.0, 0.0, 0.0);
+			}
+			if($name === "motionX"){
+				$this->motion->x = (float) $value;
+			}elseif($name === "motionY"){
+				$this->motion->y = (float) $value;
+			}else{
+				$this->motion->z = (float) $value;
+			}
 		}else{
 			throw new ErrorException("Undefined property: " . get_class($this) . "::\$" . $name);
 		}
 	}
 
 	public function __isset($name){
-		return $name === "fireTicks";
+		return $name === "fireTicks" || $name === "motionX" || $name === "motionY" || $name === "motionZ";
 	}
 }
 

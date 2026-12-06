@@ -2,6 +2,17 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.2.9-2
+
+Hotfix resolving server crashes when spawning or updating legacy PHP 7 / PMMP2 NPC entities (`NPC_v1` `NPCHuman`, `NPCText`, `NPCLines`).
+
+### Fixed
+
+- **Legacy Entity & Packet Metadata Compatibility (`Entity`, `ItemEntity`, `LegacyPacketHelper`):**
+  - Added `motionX`, `motionY`, and `motionZ` magic property accessors/mutators (`__get`, `__set`, `__isset`) on `Entity` mapping directly to `$entity->motion->x/y/z`, preventing `Undefined property` crashes when legacy plugins spawn NPCs (`NPCHuman::spawnTo()`, `NPCText::spawnTo()`, `NPCLines::spawnTo()`).
+  - Made `ItemEntity::$age` `public` so legacy floating-item plugins updating `$itemEntity->age` do not trigger protected-property errors.
+  - Extended `LegacyPacketHelper::normalizeMetadata()` and `LegacyPacketHelper::applyPositionAndMotion()` to normalize Axiom legacy sentinel metadata IDs (`DATA_NO_AI`, `DATA_SHOW_NAMETAG`, `DATA_SILENT`, `DATA_LEAD`) cleanly across Bedrock and Java sessions and avoid `AddItemEntityPacket::$yaw`/`$pitch` access errors.
+
 ## AV1.2.9-1
 
 Stability and world-generation update fixing Java Edition protocol disconnects, `NPC_v1` command handling, End/Nether world spawns, Nether Portal ignition & teleportation, Java particle translation, and Village street layout density.

@@ -1,21 +1,21 @@
 {
-    "tag_name": "AV1.2.9-1",
-    "version": "1.2.9-1",
-    "sha256": "12b0fe596abde64565921dde945b00bdaa4c5b949628aea3e1f31cb3d2bd055e",
-    "size_bytes": 33688540,
-    "pack_sha256": "c352eac8351e786f0d1199d9dcad6b7b5b2184eb4c46c0e370888f7a1dcd1b79",
-    "pack_size_bytes": 31747527,
-    "html_url": "https://github.com/DanzzuPMP/Axiom/releases/tag/AV1.2.9-1",
+    "tag_name": "AV1.2.9-2",
+    "version": "1.2.9-2",
+    "sha256": "39a07a8579203bc3861a9324e1f2a8b555ae0e708349f2d701b5e5fed40bf6e6",
+    "size_bytes": 33689537,
+    "pack_sha256": "88b4d9ab0637e7ed03277ae40abb5b1e751dbc5479cea3556a6d1bf06340138e",
+    "pack_size_bytes": 31067439,
+    "html_url": "https://github.com/DanzzuPMP/Axiom/releases/tag/AV1.2.9-2",
     "assets": [
         {
             "name": "Axiom.zip",
-            "size": 31747527,
-            "browser_download_url": "https://github.com/DanzzuPMP/Axiom/releases/download/AV1.2.9-1/Axiom.zip"
+            "size": 31067439,
+            "browser_download_url": "https://github.com/DanzzuPMP/Axiom/releases/download/AV1.2.9-2/Axiom.zip"
         },
         {
             "name": "PocketMine-MP.phar",
-            "size": 33688540,
-            "browser_download_url": "https://github.com/DanzzuPMP/Axiom/releases/download/AV1.2.9-1/PocketMine-MP.phar"
+            "size": 33689537,
+            "browser_download_url": "https://github.com/DanzzuPMP/Axiom/releases/download/AV1.2.9-2/PocketMine-MP.phar"
         }
     ]
 }

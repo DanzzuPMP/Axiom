@@ -21,6 +21,8 @@ use function array_fill;
 use function count;
 use function is_array;
 
+use function property_exists;
+
 /**
  * Shared adapter helpers translating legacy 0.15.10 / PMMP2 packet fields and metadata
  * keys into modern Axiom MCPE protocol payloads.
@@ -34,8 +36,12 @@ final class LegacyPacketHelper{
 		if($packet->motion === null){
 			$packet->motion = new Vector3((float) $packet->speedX, (float) $packet->speedY, (float) $packet->speedZ);
 		}
-		$packet->yaw = (float) $packet->yaw;
-		$packet->pitch = (float) $packet->pitch;
+		if(property_exists($packet, "yaw")){
+			$packet->yaw = (float) ($packet->yaw ?? 0.0);
+		}
+		if(property_exists($packet, "pitch")){
+			$packet->pitch = (float) ($packet->pitch ?? 0.0);
+		}
 	}
 
 	/**
@@ -63,18 +69,25 @@ final class LegacyPacketHelper{
 				$out[EntityMetadataProperties::DATA_NAMETAG] = [Entity::DATA_TYPE_STRING, (string) $value];
 				continue;
 			}
-			if($key === 3 && $type === Entity::DATA_TYPE_BYTE){
-				$out[EntityMetadataProperties::DATA_ALWAYS_SHOW_NAMETAG] = [Entity::DATA_TYPE_BYTE, (int) $value];
-				if($value){
-					$flags |= (1 << EntityMetadataFlags::DATA_FLAG_ALWAYS_SHOW_NAMETAG);
+			if($key === 3 || $key === EntityMetadataProperties::DATA_SHOW_NAMETAG){
+				$show = ((int) $value) !== 0;
+				$out[EntityMetadataProperties::DATA_ALWAYS_SHOW_NAMETAG] = [Entity::DATA_TYPE_BYTE, $show ? 1 : 0];
+				if($show){
+					$flags |= (1 << EntityMetadataFlags::DATA_FLAG_ALWAYS_SHOW_NAMETAG) | (1 << EntityMetadataFlags::DATA_FLAG_CAN_SHOW_NAMETAG);
 					$hasFlags = true;
 				}
 				continue;
 			}
-			if($key === 15 && $type === Entity::DATA_TYPE_BYTE){
-				$out[EntityMetadataProperties::DATA_NO_AI] = [Entity::DATA_TYPE_BYTE, (int) $value];
-				if($value){
+			if($key === 15 || $key === EntityMetadataProperties::DATA_NO_AI){
+				if(((int) $value) !== 0){
 					$flags |= (1 << EntityMetadataFlags::DATA_FLAG_IMMOBILE);
+					$hasFlags = true;
+				}
+				continue;
+			}
+			if($key === EntityMetadataProperties::DATA_SILENT){
+				if(((int) $value) !== 0){
+					$flags |= (1 << EntityMetadataFlags::DATA_FLAG_SILENT);
 					$hasFlags = true;
 				}
 				continue;
@@ -83,8 +96,7 @@ final class LegacyPacketHelper{
 				$out[EntityMetadataProperties::DATA_LEAD_HOLDER_EID] = [Entity::DATA_TYPE_LONG, (int) $value];
 				continue;
 			}
-			if($key === 24 && $type === Entity::DATA_TYPE_BYTE){
-				$out[EntityMetadataProperties::DATA_LEAD] = [Entity::DATA_TYPE_BYTE, (int) $value];
+			if($key === 24 || $key === EntityMetadataProperties::DATA_LEAD){
 				continue;
 			}
 			$out[$key] = [$type, $value];
