@@ -2,6 +2,24 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.0-2
+
+Critical gameplay & stability hotfix resolving log-reported issues from live `AV1.3.0-1` cross-edition testing.
+
+### Fixed & Improved
+
+- **NPC Garbage-Entity Crash & Floating Text Visibility (`Entity`, `Living`, `Player`, `InboundTranslator`, `OutboundTranslator`):**
+  - Guarded `Entity::scheduleUpdate()`, `Living::attack()`, `Player::attackEntity()`, `Player::handleInteract()`, and Java `InboundTranslator` entity handlers against closed/despawned entities so clicking or interacting with `NPC_v1` (`NPCText`, `NPCHuman`) or `Slapper` never throws `Cannot schedule update on garbage entity` or kicks Java clients.
+  - Enforced `DATA_FLAG_CAN_SHOW_NAMETAG`, `DATA_FLAG_ALWAYS_SHOW_NAMETAG`, and `DATA_ALWAYS_SHOW_NAMETAG = 1` on `NPCText`/`NPCLines` packets so floating text stays visible from all angles/distances on `0.15.10`, `26.66`, and Java Marker ArmorStands.
+- **Overworld Return Nether Portal Underground Spawn (`PortalLinker::findSafePortalFloor()`):**
+  - Scanned sky-exposed surface terrain (`Y = 192` down to `62`, skipping foliage/liquids) when returning from Nether to Overworld so newly created return portals spawn safely on open ground instead of inside underground caves.
+- **MCPE `0.15.10` Force-Close in `ender` Dimension (`ChunkConverter`):**
+  - Added protocol `< 90` legacy block downgrades in `ChunkConverter::downgradeLegacyBlock()` for post-0.15 blocks up to ID `255` (including `Block::DRAGON_EGG` `122 -> Obsidian`, `Block::END_PORTAL` `119 -> Portal`, `Block::STAINED_GLASS_PANE` `160 -> Glass Pane`, `GlazedTerracotta`, etc.) so `0.15.10` no longer segfaults when rendering End Island chunks.
+- **Java Edition Drag-Crafting (`InboundTranslator`, `JavaSession`):**
+  - Implemented `container_click` drag-craft (`mode === 5` left/right/middle drag start/add/end) BEFORE `-999` drop handling and added double-click stack gather (`mode === 6`) so dragging planks across the `2x2` or `3x3` grid to craft Crafting Tables works natively on Java `1.21.4` & `26.x`.
+- **Cross-Edition Hit Cadence (`Server`, `Entity`):**
+  - Tuned default `balanced-crossplay` hit invulnerability cooldown from `10` to `8` ticks (`400ms`) for snappier responsiveness between `0.15.10` and `26.66`/`Java`.
+
 ## AV1.3.0-1
 
 Quality-of-life & configuration cleanup update simplifying Java resource pack installation and removing duplicate Java keys from `pocketmine.yml`.

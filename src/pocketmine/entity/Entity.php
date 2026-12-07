@@ -827,7 +827,9 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 	public function kill(){
 		$this->health = 0;
 		$this->dismountEntity(true);
-		$this->scheduleUpdate();
+		if(!$this->closed){
+			$this->scheduleUpdate();
+		}
 	}
 
 	protected function onDeathUpdate(int $tickDiff) : bool{
@@ -1349,14 +1351,20 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 
 	final public function scheduleUpdate() : void{
 		if($this->closed){
-			throw new InvalidStateException("Cannot schedule update on garbage entity " . get_class($this));
+			$class = get_class($this);
+			if(stripos($class, "npc\\") === 0 || stripos($class, "slapper\\") === 0){
+				return;
+			}
+			throw new InvalidStateException("Cannot schedule update on garbage entity " . $class);
 		}
 		$this->level->updateEntities[$this->id] = $this;
 	}
 
 	public function onNearbyBlockChange() : void{
 		$this->setForceMovementUpdate();
-		$this->scheduleUpdate();
+		if(!$this->closed){
+			$this->scheduleUpdate();
+		}
 	}
 
 	final public function setForceMovementUpdate(bool $value = true) : void{
@@ -1943,7 +1951,9 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 	public function setRotation(float $yaw, float $pitch) : void{
 		$this->yaw = $yaw;
 		$this->pitch = $pitch;
-		$this->scheduleUpdate();
+		if(!$this->closed){
+			$this->scheduleUpdate();
+		}
 	}
 
 	public function setPositionAndRotation(Vector3 $pos, float $yaw, float $pitch) : bool{
@@ -2338,7 +2348,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 			}elseif($profile === "modern"){
 				self::$defaultKnockBackData = new KnockBackData(true, 0.38, 0.40, $server->combatCooldownTicks ?? 12, true, 2.3, 0.82);
 			}else{
-				self::$defaultKnockBackData = new KnockBackData(true, 0.40, 0.39, $server->combatCooldownTicks ?? 10, true, 2.5, 0.85);
+				self::$defaultKnockBackData = new KnockBackData(true, 0.40, 0.39, $server->combatCooldownTicks ?? 8, true, 2.5, 0.85);
 			}
 			return;
 		}

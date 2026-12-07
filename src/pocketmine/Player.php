@@ -3217,7 +3217,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
     public function attackEntity(Entity $target) : bool{
-		if(!$target->isAlive()){
+		if($target->isClosed() || !$target->isAlive()){
 			return true;
 		}
 
@@ -3267,7 +3267,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 
 		$ev = new EntityDamageByEntityEvent($this, $target, EntityDamageEvent::CAUSE_ENTITY_ATTACK, $heldItem->getAttackPoints(), [], $knockBack);
-		$ev->setAttackCooldown($this->server->combatCooldownTicks ?? 10);
+		$ev->setAttackCooldown($this->server->combatCooldownTicks ?? 8);
 
 		$meleeEnchantmentDamage = 0;
 		$meleeEnchantments = [];
@@ -4349,8 +4349,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$this->doCloseInventory(false);
 
 		$target = $this->level->getEntity($packet->target);
-		if($target === null){
-			return false;
+		if($target === null || $target->isClosed()){
+			return $target === null ? false : true;
 		}
 
 		switch($packet->action){
@@ -5252,10 +5252,16 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				if($ent !== null){
 					$entClass = get_class($ent);
 					if(stripos($entClass, "npc\\entitys\\NPCText") === 0 || stripos($entClass, "npc\\entitys\\NPCLines") === 0){
-						$packet->metadata[self::DATA_FLAGS] = [
-							self::DATA_TYPE_LONG,
-							((int) ($packet->metadata[self::DATA_FLAGS][1] ?? 0)) | (1 << self::DATA_FLAG_INVISIBLE)
-						];
+						$flags = ((int) ($packet->metadata[self::DATA_FLAGS][1] ?? 0))
+							| (1 << self::DATA_FLAG_INVISIBLE)
+							| (1 << self::DATA_FLAG_CAN_SHOW_NAMETAG)
+							| (1 << self::DATA_FLAG_ALWAYS_SHOW_NAMETAG);
+						$packet->metadata[self::DATA_FLAGS] = [self::DATA_TYPE_LONG, $flags];
+						$packet->metadata[self::DATA_ALWAYS_SHOW_NAMETAG] = [self::DATA_TYPE_BYTE, 1];
+						$nameTag = $ent->getNameTag();
+						if($nameTag !== "" && (!isset($packet->metadata[self::DATA_NAMETAG]) || $packet->metadata[self::DATA_NAMETAG][1] === "")){
+							$packet->metadata[self::DATA_NAMETAG] = [self::DATA_TYPE_STRING, $nameTag];
+						}
 					}
 				}
 			}
@@ -5959,7 +5965,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	public function handleJavaInteractEntity(Entity $target, Vector3 $clickPos) : bool{
-		if(!$this->javaClient || $this->isSpectator() || !$target->isAlive()){
+		if(!$this->javaClient || $this->isSpectator() || $target->isClosed() || !$target->isAlive()){
 			return true;
 		}
 		$item = $this->inventory->getItemInHand();

@@ -1717,7 +1717,7 @@ class Server{
 			$profile = "balanced-crossplay";
 		}
 		$this->combatProfile = $profile;
-		$defaultCd = $profile === "classic-015" ? 8 : ($profile === "modern" ? 12 : 10);
+		$defaultCd = $profile === "modern" ? 12 : 8;
 		$cdOverride = (int) $this->getAdvancedProperty("entity.combat.attack-cooldown-ticks", -1);
 		$this->combatCooldownTicks = $cdOverride > 0 ? max(1, min(40, $cdOverride)) : $defaultCd;
 		$defaultReach = $profile === "classic-015" ? 5.0 : ($profile === "modern" ? 4.2 : 4.5);

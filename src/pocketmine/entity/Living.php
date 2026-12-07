@@ -554,6 +554,10 @@ abstract class Living extends Entity implements Damageable{
 	}
 
 	public function attack(EntityDamageEvent $source){
+		if($this->closed || !$this->isAlive()){
+			$source->setCancelled();
+			return;
+		}
 		if($this->noDamageTicks > 0){
 			$source->setCancelled();
 		}elseif($this->attackTime > 0){
@@ -597,7 +601,7 @@ abstract class Living extends Entity implements Damageable{
 
 		parent::attack($source);
 
-		if($source->isCancelled()){
+		if($source->isCancelled() || $this->closed){
 			return;
 		}
 
@@ -633,7 +637,9 @@ abstract class Living extends Entity implements Damageable{
 					$deltaX = $this->x - $e->x;
 					$deltaZ = $this->z - $e->z;
 				}
-				$this->knockBack($e, $source->getBaseDamage(), $deltaX, $deltaZ, $source->getKnockBack(), $needVanillaKnockBack);
+				if(!$this->closed){
+					$this->knockBack($e, $source->getBaseDamage(), $deltaX, $deltaZ, $source->getKnockBack(), $needVanillaKnockBack);
+				}
 
 				$attacker = $source->getDamager();
 				if($attacker instanceof Living){

@@ -27,7 +27,9 @@ use pocketmine\network\mcpe\protocol\AnimatePacket;
 use pocketmine\network\mcpe\protocol\PlayerActionPacket;
 use pocketmine\network\mcpe\protocol\types\WindowTypes;
 use pocketmine\Player;
+use function count;
 use function fmod;
+use function intdiv;
 use function max;
 use function min;
 use function substr;
@@ -445,7 +447,7 @@ final class InboundTranslator{
 		$stream->readBool();
 
 		$target = $player->getLevelNonNull()->getEntity($targetId);
-		if($target === null || !$player->isAlive() || !$player->spawned){
+		if($target === null || $target->isClosed() || !$target->isAlive() || !$player->isAlive() || !$player->spawned){
 			return;
 		}
 		if($type === 1){
@@ -458,7 +460,7 @@ final class InboundTranslator{
 	private static function handleAttackEntity(Player $player, JavaBinaryStream $stream) : void{
 		$targetId = $stream->readVarInt();
 		$target = $player->getLevelNonNull()->getEntity($targetId);
-		if($target !== null && $player->isAlive() && $player->spawned){
+		if($target !== null && !$target->isClosed() && $target->isAlive() && $player->isAlive() && $player->spawned){
 			$player->attackEntity($target);
 		}
 	}
@@ -470,7 +472,7 @@ final class InboundTranslator{
 		$stream->readBool();
 
 		$target = $player->getLevelNonNull()->getEntity($targetId);
-		if($target !== null && $hand === 0 && $player->isAlive() && $player->spawned){
+		if($target !== null && !$target->isClosed() && $target->isAlive() && $hand === 0 && $player->isAlive() && $player->spawned){
 			$player->handleJavaInteractEntity($target, new Vector3(0.0, 0.0, 0.0));
 		}
 	}
@@ -560,6 +562,109 @@ final class InboundTranslator{
 
 		$cursorInv = $player->getCursorInventory();
 		$cursor = clone $cursorInv->getItem(0);
+
+		if($mode === 5){
+			$stage = $button & 0x03;
+			$dragType = ($button >> 2) & 0x03;
+			if($stage === 0){
+				$session->startWindowDrag($windowId, $dragType);
+				return;
+			}
+			if($stage === 1){
+				if($slot > 0 || ($windowId > 0 && ($session->getOpenWindowInfo($windowId)["type"] ?? -1) !== WindowTypes::WORKBENCH && $slot === 0)){
+					$session->addWindowDragSlot($windowId, $slot);
+				}
+				return;
+			}
+			if($stage === 2){
+				$drag = $session->finishWindowDrag($windowId);
+				if($drag !== null && !$cursor->isNull() && count($drag["slots"]) > 0){
+					$targets = [];
+					foreach($drag["slots"] as $dragSlot){
+						$resolved = self::resolveAnyWindowSlot($session, $player, $windowId, $dragSlot);
+						if($resolved === null){
+							continue;
+						}
+						[$dInv, $dSlot] = $resolved;
+						$existing = $dInv->getItem($dSlot);
+						if($existing->isNull() || $existing->equals($cursor, true, true)){
+							$targets[] = [$dInv, $dSlot, clone $existing];
+						}
+					}
+					$n = count($targets);
+					if($n > 0){
+						if($drag["type"] === 0 && $cursor->getCount() >= $n){
+							$perSlot = intdiv($cursor->getCount(), $n);
+							foreach($targets as [$dInv, $dSlot, $existing]){
+								$current = $existing->isNull() ? 0 : $existing->getCount();
+								$maxStack = $cursor->getMaxStackSize();
+								$add = min($perSlot, max(0, $maxStack - $current));
+								if($add > 0){
+									$placed = clone $cursor;
+									$placed->setCount($current + $add);
+									$dInv->setItem($dSlot, $placed, false);
+									$cursor->setCount($cursor->getCount() - $add);
+								}
+							}
+						}elseif($drag["type"] === 1){
+							foreach($targets as [$dInv, $dSlot, $existing]){
+								if($cursor->getCount() <= 0){
+									break;
+								}
+								$current = $existing->isNull() ? 0 : $existing->getCount();
+								if($current < $cursor->getMaxStackSize()){
+									$placed = clone $cursor;
+									$placed->setCount($current + 1);
+									$dInv->setItem($dSlot, $placed, false);
+									$cursor->pop();
+								}
+							}
+						}elseif($drag["type"] === 2 && $player->isCreative()){
+							foreach($targets as [$dInv, $dSlot, $existing]){
+								if($existing->isNull()){
+									$placed = clone $cursor;
+									$placed->setCount($cursor->getMaxStackSize());
+									$dInv->setItem($dSlot, $placed, false);
+								}
+							}
+						}
+						$cursorInv->setItem(0, $cursor->getCount() > 0 ? $cursor : ItemFactory::get(Item::AIR, 0, 0), false);
+					}
+				}
+				self::resyncWindow($session, $player, $windowId);
+				return;
+			}
+			self::resyncWindow($session, $player, $windowId);
+			return;
+		}
+
+		if($mode === 6 && !$cursor->isNull()){
+			$space = max(0, $cursor->getMaxStackSize() - $cursor->getCount());
+			if($space > 0){
+				$startSlot = ($windowId === 0 || ($session->getOpenWindowInfo($windowId)["type"] ?? -1) === WindowTypes::WORKBENCH) ? 1 : 0;
+				for($s = $startSlot; $s <= 45 && $space > 0; $s++){
+					$resolved = self::resolveAnyWindowSlot($session, $player, $windowId, $s);
+					if($resolved === null){
+						continue;
+					}
+					[$sInv, $sIdx] = $resolved;
+					$sItem = $sInv->getItem($sIdx);
+					if(!$sItem->isNull() && $sItem->equals($cursor, true, true)){
+						$take = min($space, $sItem->getCount());
+						if($take > 0){
+							$cursor->setCount($cursor->getCount() + $take);
+							$space -= $take;
+							$left = clone $sItem;
+							$left->setCount($sItem->getCount() - $take);
+							$sInv->setItem($sIdx, $left->getCount() > 0 ? $left : ItemFactory::get(Item::AIR, 0, 0), false);
+						}
+					}
+				}
+				$cursorInv->setItem(0, $cursor, false);
+			}
+			self::resyncWindow($session, $player, $windowId);
+			return;
+		}
 
 		if($slot === -999){
 			if(!$cursor->isNull()){

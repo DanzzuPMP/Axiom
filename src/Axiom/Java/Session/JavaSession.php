@@ -28,6 +28,7 @@ use pocketmine\network\NetworkDebugger;
 use pocketmine\Player;
 use pocketmine\utils\UUID;
 use Throwable;
+use function array_keys;
 use function chr;
 use function count;
 use function hash;
@@ -74,6 +75,8 @@ final class JavaSession{
 	private bool $awaitingConfigFinish = false;
 	private bool $playStarted = false;
 	private bool $closed = false;
+	/** @var array{windowId: int, type: int, slots: array<int, true>}|null */
+	private ?array $activeDrag = null;
 
 	private int $viewDistance = 8;
 	private float $createdAt = 0.0;
@@ -249,6 +252,41 @@ final class JavaSession{
 
 	public function forgetOpenWindow(int $windowId) : void{
 		unset($this->openWindows[$windowId]);
+		if($this->activeDrag !== null && $this->activeDrag["windowId"] === $windowId){
+			$this->activeDrag = null;
+		}
+	}
+
+	public function startWindowDrag(int $windowId, int $dragType) : void{
+		$this->activeDrag = [
+			"windowId" => $windowId,
+			"type" => $dragType,
+			"slots" => [],
+		];
+	}
+
+	public function addWindowDragSlot(int $windowId, int $slot) : void{
+		if($this->activeDrag === null || $this->activeDrag["windowId"] !== $windowId){
+			return;
+		}
+		if($slot >= 0){
+			$this->activeDrag["slots"][$slot] = true;
+		}
+	}
+
+	/**
+	 * @return array{type: int, slots: int[]}|null
+	 */
+	public function finishWindowDrag(int $windowId) : ?array{
+		$drag = $this->activeDrag;
+		$this->activeDrag = null;
+		if($drag === null || $drag["windowId"] !== $windowId){
+			return null;
+		}
+		return [
+			"type" => $drag["type"],
+			"slots" => array_keys($drag["slots"]),
+		];
 	}
 
 	public function trackEntity(int $eid, float $x, float $y, float $z, float $yaw, float $pitch, bool $isPlayer, string $uuidBin) : void{

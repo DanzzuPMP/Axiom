@@ -19,6 +19,33 @@ use function chr;
 
 final class ChunkConverter{
 
+	/**
+	 * @return array{0: int, 1: int}
+	 */
+	private static function downgradeLegacyBlock(int $legacyId, int $legacyMeta, int $protocol) : array{
+		if($legacyId > 255){
+			return [248, 0];
+		}
+		if($protocol <= ProtocolInfo::PROTOCOL_70 && ($legacyId === 29 || $legacyId === 33 || $legacyId === 34 || $legacyId === 250 || $legacyId === 251)){
+			return [248, 0];
+		}
+		if($protocol < ProtocolInfo::PROTOCOL_90){
+			// Blocks added in 1.0+ (End Portal, Dragon Egg, Concrete/Glazed Terracotta, Command Blocks, etc.)
+			// do not exist in 0.14 - 0.15.10 Block::mBlocks[] and crash the C++ renderer if sent raw.
+			return match($legacyId){
+				119 => [90, 0],  // END_PORTAL -> PORTAL
+				122 => [49, 0],  // DRAGON_EGG -> OBSIDIAN
+				160 => [102, 0], // STAINED_GLASS_PANE -> GLASS_PANE
+				166 => [20, 0],  // BARRIER -> GLASS
+				137, 188, 189 => [159, 0], // COMMAND_BLOCK variants -> TERRACOTTA
+				219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 231, 232, 233, 234, 235 => [159, max(0, $legacyId - 219) & 0x0f], // Glazed Terracotta -> Terracotta
+				202, 204, 207, 210, 211, 212, 217, 230, 238, 239, 242, 250, 251, 252, 253, 254 => [248, 0],
+				default => [$legacyId, $legacyMeta]
+			};
+		}
+		return [$legacyId, $legacyMeta];
+	}
+
     public static function convertSubChunkFromPaletteXZY(PalettedBlockArray $palettedBlockArray, int $protocol) : array{
 		
 		$blockIdArray = "";
@@ -29,12 +56,7 @@ final class ChunkConverter{
 				    $fullBlock = $palettedBlockArray->get($x, $y, $z);
 					$block = BlockFactory::get($fullBlock >> Block::INTERNAL_METADATA_BITS, $fullBlock & Block::INTERNAL_METADATA_MASK);
 					$block = $block->getBlockProtocol($protocol) ?? $block;
-					[$legacyId, $legacyMeta] = [$block->getId(), $block->getDamage()];
-
-					if($legacyId > 255 || ($protocol <= ProtocolInfo::PROTOCOL_70 && ($legacyId === 29 || $legacyId === 33 || $legacyId === 34 || $legacyId === 250 || $legacyId === 251))){
-						$legacyId = 248; 
-						$legacyMeta = 0;
-					}
+					[$legacyId, $legacyMeta] = self::downgradeLegacyBlock($block->getId(), $block->getDamage(), $protocol);
 
 					$blockIdArray[($x << 8) | ($z << 4) | $y] = chr($legacyId);
 					$indexData = ($x << 7) | ($z << 3) | ($y >> 1);
@@ -66,12 +88,7 @@ final class ChunkConverter{
 				        $fullBlock = $palettedBlockArray->get($x, $y, $z);
 				    	$block = BlockFactory::get($fullBlock >> Block::INTERNAL_METADATA_BITS, $fullBlock & Block::INTERNAL_METADATA_MASK);
 				    	$block = $block->getBlockProtocol($protocol) ?? $block;
-				    	[$legacyId, $legacyMeta] = [$block->getId(), $block->getDamage()];
-
-				    	if($legacyId > 255 || ($protocol <= ProtocolInfo::PROTOCOL_70 && ($legacyId === 29 || $legacyId === 33 || $legacyId === 34 || $legacyId === 250 || $legacyId === 251))){
-					    	$legacyId = 248; 
-					    	$legacyMeta = 0;
-				    	}
+				    	[$legacyId, $legacyMeta] = self::downgradeLegacyBlock($block->getId(), $block->getDamage(), $protocol);
 
                         $ids[$idx] = chr($legacyId);
 

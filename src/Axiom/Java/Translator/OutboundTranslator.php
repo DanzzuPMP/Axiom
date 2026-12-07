@@ -739,8 +739,10 @@ final class OutboundTranslator{
 		$nametag = isset($meta[Entity::DATA_NAMETAG]) ? (string) $meta[Entity::DATA_NAMETAG][1] : "";
 		$alwaysShowTag = isset($meta[Entity::DATA_ALWAYS_SHOW_NAMETAG]) ? ((int) $meta[Entity::DATA_ALWAYS_SHOW_NAMETAG][1] !== 0) : true;
 
+		$isFloatingTextEntity = $entity !== null && (stripos(get_class($entity), "npc\\entitys\\NPCText") === 0 || stripos(get_class($entity), "npc\\entitys\\NPCLines") === 0);
+
 		// Invisible AddPlayer nametag holders (e.g., SlapperEntity, NPCText, NPCLines) map cleanly to Marker ArmorStands on Java.
-		if($packet->username === "" && $isInvisible && !($targetPlayer instanceof Player)){
+		if(($packet->username === "" || $isFloatingTextEntity) && $isInvisible && !($targetPlayer instanceof Player)){
 			$session->trackEntity(
 				$packet->entityRuntimeId,
 				(float) $packet->position->x,

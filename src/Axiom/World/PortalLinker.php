@@ -12,6 +12,7 @@ namespace Axiom\World;
 use pocketmine\block\Block;
 use pocketmine\level\Level;
 use pocketmine\level\Position;
+use function abs;
 use function floor;
 use function max;
 use function min;
@@ -174,8 +175,60 @@ final class PortalLinker{
 	}
 
 	private static function findSafePortalFloor(Level $level, int $tx, int $tz, bool $inNether) : Position{
-		$yMin = $inNether ? 35 : 62;
-		$yMax = $inNether ? 92 : 104;
+		if(!$inNether){
+			// Overworld return portal: always prefer sky-exposed surface ground (never underground caves)
+			$skipTop = [
+				Block::AIR => true,
+				Block::STILL_WATER => true,
+				Block::FLOWING_WATER => true,
+				Block::STILL_LAVA => true,
+				Block::FLOWING_LAVA => true,
+				Block::LEAVES => true,
+				Block::LEAVES2 => true,
+				Block::LOG => true,
+				Block::LOG2 => true,
+				Block::TALL_GRASS => true,
+				Block::DOUBLE_PLANT => true,
+				Block::DANDELION => true,
+				Block::POPPY => true,
+				Block::BROWN_MUSHROOM => true,
+				Block::RED_MUSHROOM => true,
+				Block::SNOW_LAYER => true,
+				Block::SUGARCANE_BLOCK => true,
+				Block::VINE => true,
+				Block::LILY_PAD => true,
+				Block::CACTUS => true,
+				Block::FIRE => true,
+			];
+			for($r = 0; $r <= 18; $r += 2){
+				for($dx = -$r; $dx <= $r; $dx += 2){
+					for($dz = -$r; $dz <= $r; $dz += 2){
+						if($r > 0 && abs($dx) < $r && abs($dz) < $r){
+							continue;
+						}
+						$wx = $tx + $dx;
+						$wz = $tz + $dz;
+						for($y = 192; $y >= 62; --$y){
+							$id = $level->getBlockIdAt($wx, $y, $wz);
+							if($id === Block::AIR || $id === Block::SNOW_LAYER || $id === Block::TALL_GRASS || $id === Block::DOUBLE_PLANT){
+								continue;
+							}
+							if(!isset($skipTop[$id])){
+								return new Position($wx, $y, $wz, $level);
+							}
+							break;
+						}
+					}
+				}
+			}
+			// Fallback over water/forest: stay at highest surface block above sea level
+			$topY = max(64, $level->getHighestBlockAt($tx, $tz));
+			return new Position($tx, $topY, $tz, $level);
+		}
+
+		// Nether portal placement inside safe cavern range
+		$yMin = 35;
+		$yMax = 92;
 
 		for($r = 0; $r <= 14; $r += 2){
 			for($dx = -$r; $dx <= $r; $dx += 2){
@@ -203,8 +256,7 @@ final class PortalLinker{
 			}
 		}
 
-		$fallbackY = $inNether ? 50 : 72;
-		return new Position($tx, $fallbackY, $tz, $level);
+		return new Position($tx, 50, $tz, $level);
 	}
 
 	private static function buildObsidianPortalFrame(Level $level, int $ox, int $oy, int $oz) : void{
