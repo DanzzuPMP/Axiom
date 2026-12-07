@@ -133,7 +133,7 @@ resource-packs:
  chunk-size: 524288
  # Внешние CDN URL для ресурс-паков (UUID или имя файла -> URL)
  cdn-urls: []
- # Пользовательские ресурс-паки для Java Edition (внешний URL или локальный .zip в java_packs/)
+ # Пользовательские ресурс-паки для Java Edition (поместите .zip в resource_packs/java_packs/ или укажите url)
  java:
   enabled: true
   file: ""

@@ -2,6 +2,18 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.0-1
+
+Quality-of-life & configuration cleanup update simplifying Java resource pack installation and removing duplicate Java keys from `pocketmine.yml`.
+
+### Improved & Fixed
+
+- **Plug-and-Play Java Resource Pack Directory (`JavaResourcePackManager`, `Server`):**
+  - Automatically creates `resource_packs/java_packs/` on startup alongside `resource_packs/`.
+  - Drop any Java `.zip` resource pack into `resource_packs/java_packs/` to have Axiom auto-detect, hash, log, and serve it over `/axiom-java-pack.zip` without editing `axiom.yml` (still keeping backward compatibility with `resource_packs/java/` and `java_packs/`).
+- **Removed Duplicate Java Config from `pocketmine.yml` (`pocketmine.yml`, `Server`, `TelemetryManager`):**
+  - Removed duplicate `enable-java`, `java-port`, `java-online-mode`, `java-compression-threshold`, and `java-username-prefix` entries from `pocketmine.yml` so these settings live cleanly in `server.properties` (existing `pocketmine.yml` files automatically prune those duplicate keys on boot).
+
 ## AV1.3.0
 
 Major cross-edition release completing the 15-feature Axiom optimization roadmap (`#12–#15`), consolidating all Axiom administration under `/axiom`, adding Java Edition custom resource pack delivery, and resolving critical `0.15.10`, `26.66`, mob AI, and Java sound/potion bugs.

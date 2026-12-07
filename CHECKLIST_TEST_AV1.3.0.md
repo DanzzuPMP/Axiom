@@ -22,7 +22,7 @@ resource-packs:
  enabled: true
  java:
   enabled: true
-  file: ""    # Atau letakkan .zip pack Java di folder java_packs/ / resource_packs/java/
+  file: ""    # Atau langsung taruh file .zip pack Java ke folder resource_packs/java_packs/ (otomatis terdeteksi!)
   url: ""     # Opsional: isi URL HTTPS langsung jika hosting eksternal
   sha1: ""
   forced: false
@@ -36,7 +36,7 @@ resource-packs:
 Berbeda dari Bedrock (`.mcpack` / `manifest.json`), Java Edition memakai `.zip` dengan **`pack.mcmeta`** dan folder **`assets/minecraft/`**:
 
 ```text
-java_packs/Axiom_Java_Pack.zip
+resource_packs/java_packs/Axiom_Java_Pack.zip
 ├── pack.mcmeta
 ├── pack.png                      (opsional, PNG 64x64 / 128x128)
 └── assets/
@@ -62,7 +62,7 @@ Contoh **`pack.mcmeta`** (`1.21.4` = `pack_format: 46`; tambahkan `supported_for
 }
 ```
 
-> **Catatan Jaringan:** Jika memakai file lokal `java_packs/*.zip`, Axiom menyajikan paket melalui `http://<host>:<server-port>/axiom-java-pack.zip`. Pastikan **`server-port` terbuka untuk TCP** (bukan hanya UDP) jika dites dari jaringan luar.
+> **Catatan Jaringan:** Jika memakai file lokal `resource_packs/java_packs/*.zip`, Axiom menyajikan paket melalui `http://<host>:<server-port>/axiom-java-pack.zip`. Pastikan **`server-port` terbuka untuk TCP** (bukan hanya UDP) jika dites dari jaringan luar.
 
 ---
 

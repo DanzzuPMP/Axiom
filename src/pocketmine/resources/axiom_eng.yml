@@ -134,7 +134,7 @@ resource-packs:
  chunk-size: 524288
  # Optional external CDN URLs keyed by pack UUID (or filename.zip / .mcpack)
  cdn-urls: []
- # Custom resource packs for Minecraft: Java Edition (external HTTPS URL OR local .zip in java_packs/)
+ # Custom resource packs for Minecraft: Java Edition (drop .zip into resource_packs/java_packs/ or set external url)
  java:
   enabled: true
   file: ""

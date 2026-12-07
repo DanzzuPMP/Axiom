@@ -20,15 +20,19 @@ use function is_array;
 use function is_dir;
 use function is_file;
 use function md5;
+use function mkdir;
+use function natsort;
 use function preg_match;
+use function reset;
+use function round;
 use function sha1;
-use function sort;
 use function strlen;
 use function trim;
+use const DIRECTORY_SEPARATOR;
 
 /**
- * Manages Java Edition custom resource packs (external HTTPS URL or auto-served local .zip
- * exposed through Axiom's built-in TCP HTTP route /axiom-java-pack.zip).
+ * Manages Java Edition custom resource packs (external HTTPS URL or auto-loaded .zip
+ * inside resource_packs/java_packs/ exposed via /axiom-java-pack.zip).
  */
 final class JavaResourcePackManager{
 
@@ -38,6 +42,21 @@ final class JavaResourcePackManager{
 	private static string $cachedSourcePath = "";
 	private static int $cachedMtime = 0;
 
+	public static function init(Server $server) : void{
+		$dir = $server->getDataPath() . "resource_packs" . DIRECTORY_SEPARATOR . "java_packs";
+		if(!is_dir($dir)){
+			@mkdir($dir, 0777, true);
+		}
+		if(!(bool) $server->getAdvancedProperty("resource-packs.java.enabled", true)){
+			return;
+		}
+		self::ensureLoaded($server);
+		if(self::$cachedBytes !== null && self::$cachedSourcePath !== ""){
+			$sizeKb = round(strlen(self::$cachedBytes) / 1024, 1);
+			$server->getLogger()->info("Loaded Java resource pack: " . basename(self::$cachedSourcePath) . " ({$sizeKb} KB) -> /axiom-java-pack.zip");
+		}
+	}
+
 	private static function findLocalPackPath(Server $server) : ?string{
 		$configuredFile = trim((string) $server->getAdvancedProperty("resource-packs.java.file", ""));
 		if($configuredFile !== ""){
@@ -46,20 +65,27 @@ final class JavaResourcePackManager{
 				: ($server->getDataPath() . $configuredFile);
 			return is_file($candidate) ? $candidate : null;
 		}
-		$dir = $server->getDataPath() . "java_packs";
-		if(!is_dir($dir)){
-			$alt = $server->getDataPath() . "resource_packs/java";
-			$dir = is_dir($alt) ? $alt : $dir;
+
+		$dataPath = $server->getDataPath();
+		$candidates = [
+			$dataPath . "resource_packs" . DIRECTORY_SEPARATOR . "java_packs",
+			$dataPath . "resource_packs" . DIRECTORY_SEPARATOR . "java",
+			$dataPath . "java_packs",
+		];
+		foreach($candidates as $dir){
+			if(!is_dir($dir)){
+				continue;
+			}
+			$zips = glob($dir . DIRECTORY_SEPARATOR . "*.zip");
+			if(is_array($zips) && count($zips) > 0){
+				natsort($zips);
+				$first = reset($zips);
+				if(is_string($first) && is_file($first)){
+					return $first;
+				}
+			}
 		}
-		if(!is_dir($dir)){
-			return null;
-		}
-		$zips = glob($dir . "/*.zip");
-		if(!is_array($zips) || count($zips) === 0){
-			return null;
-		}
-		sort($zips);
-		return $zips[0];
+		return null;
 	}
 
 	private static function ensureLoaded(Server $server) : void{

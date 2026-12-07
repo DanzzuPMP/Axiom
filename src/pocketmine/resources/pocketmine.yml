@@ -191,10 +191,3 @@ plugins:
   #False will place plugin data under plugin_data under --data.
   #This option exists for backwards compatibility with existing installations.
   legacy-data-dir: false
-
-#Built-in Java Edition listener settings (also accepts server.properties overrides)
-enable-java: true
-java-port: 25565
-java-online-mode: false
-java-compression-threshold: 256
-java-username-prefix: "."

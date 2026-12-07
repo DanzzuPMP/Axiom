@@ -1317,6 +1317,20 @@ class Server{
 			}
 			$this->properties = new Config($this->dataPath . "server.properties", Config::PROPERTIES, $defaultServerProperties);
 
+			if($pocketmineExisted){
+				$pmCleaned = false;
+				foreach(["enable-java", "java-port", "java-online-mode", "java-compression-threshold", "java-username-prefix"] as $dupKey){
+					if($this->config->exists($dupKey)){
+						$this->config->remove($dupKey);
+						unset($this->propertyCache[$dupKey]);
+						$pmCleaned = true;
+					}
+				}
+				if($pmCleaned){
+					$this->config->save();
+				}
+			}
+
 			define('pocketmine\DEBUG', (int) $this->getProperty("debug.level", 1));
 
 			$this->forceLanguage = (bool) $this->getProperty("settings.force-language", false);
@@ -1542,6 +1556,8 @@ class Server{
 			if($modernPackCount > 0){
 				$this->logger->info("Loaded $modernPackCount server resource pack(s) for modern clients (>= protocol " . $this->bedrockResourcePacksProtocol . "; legacy <= 0.15.10 auto-skipped).");
 			}
+
+			\Axiom\Java\JavaResourcePackManager::init($this);
 
 			if($this->autoKillThreadEnabled){
 				$this->logger->debug("Loading AutoKillThread...");
