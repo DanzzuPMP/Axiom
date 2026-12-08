@@ -454,7 +454,7 @@ class Server{
 			"ruined-portal" => ["enabled" => true, "region" => 26, "chance" => 75],
 			"fossil" => ["enabled" => true, "region" => 22, "chance" => 65],
 			"dungeon" => ["enabled" => true, "region" => 12, "chance" => 80],
-			"lighthouse" => ["enabled" => true, "region" => 40, "chance" => 65],
+			"lighthouse" => ["enabled" => true, "region" => 34, "chance" => 60],
 			"regional-outposts" => ["enabled" => false, "region" => 36, "chance" => 50],
 		];
 

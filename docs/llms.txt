@@ -10,7 +10,7 @@ Axiom runs **classic MCPE (0.14.0–0.15.10)**, **modern Minecraft: Bedrock Edit
 
 - **Website & Docs:** https://axiommc.bond
 - **Full AI Reference:** https://axiommc.bond/llms-full.txt
-- **Latest Version:** `AV1.3.0-4` (`PocketMine-MP.phar` / pre-bundled `Axiom.zip`)
+- **Latest Version:** `AV1.3.0-5` (`PocketMine-MP.phar` / pre-bundled `Axiom.zip`)
 - **Source & Releases:** https://github.com/DanzzuPMP/Axiom
 - **License:** LGPL-3.0
 

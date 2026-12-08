@@ -1,4 +1,4 @@
-# Axiom Cross-Edition Minecraft Server — Complete Technical Reference (`AV1.3.0-4`)
+# Axiom Cross-Edition Minecraft Server — Complete Technical Reference (`AV1.3.0-5`)
 
 ## Identity & Disambiguation
 
@@ -24,7 +24,7 @@
 
 ---
 
-## Recent Feature Set (`AV1.3.0` – `AV1.3.0-4`)
+## Recent Feature Set (`AV1.3.0` – `AV1.3.0-5`)
 
 ### 1. Consolidated `/axiom` Administration Command
 - `/axiom info` — Engine version, supported editions & protocols
@@ -39,7 +39,7 @@
 
 ### 2. World Generation (`Normal`, `Nether`, `Ender`)
 - **Overworld (`worldgen.mode` in `axiom.yml`):**
-  - `"axiom"` (default): TerraForged-inspired continental/coastal highlands, sweeping bays, rivers, Mojang `.nbt` Overworld structures (`village`, `pillager-outpost`, `ruined-portal`, `woodland-mansion`, `igloo`, `shipwreck`, `ocean-ruin`, `fossil`), plus custom **Coastal Lighthouse (`axiom/structures/lighthouse.nbt`)** spawned rarely (`region: 40, chance: 65`) along true ocean coastlines facing inland toward a **Sand + Gravel** footpath.
+  - `"axiom"` (default): TerraForged-inspired continental/coastal highlands, sweeping bays, rivers, Mojang `.nbt` Overworld structures (`village`, `pillager-outpost`, `ruined-portal`, `woodland-mansion`, `igloo`, `shipwreck`, `ocean-ruin`, `fossil`), plus custom **Coastal Lighthouse (`axiom/structures/lighthouse.nbt`)** spawned rarely (`region: 34, chance: 60`) along true ocean coastlines facing inland toward a **Sand + Gravel** footpath.
   - `"vanilla"`: Classic rolling terrain (`lighthouse` excluded).
 - **Nether (`Nether` + `NetherStructurePopulator`):**
   - Vanilla 3D cavern noise (`sea_level = 32` lava sea), Wastes / Soul Sand Valley / Wart Forest regions, Mojang `.nbt` **Bastion Remnants**, **Nether Fossils**, **Ruined Portals**, and **Nether Fortresses** (with fixed `PortalLinker` palette scan so Overworld return portals reliably link back to the original portal).

@@ -46,7 +46,7 @@ trait OverworldStructuresExtension{
 		"jungle-temple"    => [5, 30, 80, 0xA1B2C3, 10],
 		"igloo"            => [6, 28, 80, 0x44D8E9, 8],
 		"witch-hut"        => [7, 26, 80, 0x33C6D7, 8],
-		"lighthouse"       => [8, 40, 65, 0x714740, 12],
+		"lighthouse"       => [8, 34, 60, 0x714740, 5],
 		"ruined-portal"    => [9, 26, 75, 0x0D1E2F, 8],
 		"shipwreck"        => [10, 22, 75, 0xE1F2A3, 6],
 	];
@@ -810,7 +810,7 @@ trait OverworldStructuresExtension{
 		if($gen === null || $gen->getWorldgenMode() !== "axiom"){
 			return;
 		}
-		[$enabled, $region, $chance] = $this->resolveStructureRule("lighthouse", 40, 65);
+		[$enabled, $region, $chance] = $this->resolveStructureRule("lighthouse", 34, 60);
 		if(!$enabled){
 			return;
 		}
@@ -828,7 +828,7 @@ trait OverworldStructuresExtension{
 			$winner = self::$anchorCache[$cacheKey];
 		}else{
 			$winner = false;
-			$margin = min(4, max(2, (int) ($region / 5)));
+			$margin = 7;
 			$span = max(1, $region - $margin * 2);
 			$dirs = [
 				0 => [0, -1], // North (-Z)
@@ -837,10 +837,19 @@ trait OverworldStructuresExtension{
 				3 => [-1, 0], // West  (-X)
 			];
 
-			for($p = 0; $p < 32; ++$p){
-				$ph = $p === 0 ? $h : self::regionHash($rx + $p * 19, $rz - $p * 37, $seed, $salt ^ ($p * 0x9E3779));
-				$ccx = $rx * $region + $margin + (abs($ph) % $span);
-				$ccz = $rz * $region + $margin + (abs($ph >> 8) % $span);
+			// Scan systematic 3-chunk grid points inside region so coastlines are reliably found without clustering
+			$cands = [];
+			for($gx = $margin; $gx < $region - $margin; $gx += 3){
+				for($gz = $margin; $gz < $region - $margin; $gz += 3){
+					$cands[] = [$rx * $region + $gx, $rz * $region + $gz];
+				}
+			}
+			$totalCands = count($cands);
+			$startIdx = $totalCands > 0 ? (abs($h) % $totalCands) : 0;
+
+			for($i = 0; $i < $totalCands; ++$i){
+				[$ccx, $ccz] = $cands[($startIdx + $i * 7) % $totalCands];
+				$ph = self::regionHash($ccx, $ccz, $seed, $salt);
 				$px0 = ($ccx << 4) + 8;
 				$pz0 = ($ccz << 4) + 8;
 				[$py0, $pb0] = $this->sampleSurface($level, $px0, $pz0, $gen);
@@ -849,7 +858,7 @@ trait OverworldStructuresExtension{
 				$cxMid = $px0;
 				$czMid = $pz0;
 
-				// Step from probe toward nearby sea waterline (if probe is near coast)
+				// Step from grid point toward nearby sea waterline (if near coast)
 				$dOrder = ($ph >> 4) & 3;
 				for($di = 0; $di < 4 && $chosenLandDir < 0; ++$di){
 					$dIdx = ($dOrder + $di) & 3;
@@ -857,11 +866,10 @@ trait OverworldStructuresExtension{
 					$seaDirIdx = ($dIdx + 2) & 3;
 					[$sdx, $sdz] = $dirs[$seaDirIdx];
 
-					// Must be moving from coastal land toward sea or vice versa within ~96 blocks
 					$waterX = null;
 					$waterZ = null;
-					if($py0 >= 63 && $py0 <= 78 && $pb0 !== Biome::OCEAN && $pb0 !== Biome::RIVER){
-						for($step = 24; $step <= 96; $step += 24){
+					if($py0 >= 63 && $py0 <= 80 && $pb0 !== Biome::OCEAN && $pb0 !== Biome::RIVER){
+						for($step = 24; $step <= 112; $step += 24){
 							[$wy, ] = $this->sampleSurface($level, $px0 + $sdx * $step, $pz0 + $sdz * $step, $gen);
 							if($wy <= 61){
 								$waterX = $px0 + $sdx * $step;
@@ -870,9 +878,9 @@ trait OverworldStructuresExtension{
 							}
 						}
 					}elseif($py0 <= 61){
-						for($step = 24; $step <= 96; $step += 24){
+						for($step = 24; $step <= 112; $step += 24){
 							[$ly, $lb] = $this->sampleSurface($level, $px0 + $ldx * $step, $pz0 + $ldz * $step, $gen);
-							if($ly >= 63 && $ly <= 76 && $lb !== Biome::OCEAN && $lb !== Biome::RIVER){
+							if($ly >= 63 && $ly <= 78 && $lb !== Biome::OCEAN && $lb !== Biome::RIVER){
 								$waterX = $px0;
 								$waterZ = $pz0;
 								break;
@@ -883,47 +891,67 @@ trait OverworldStructuresExtension{
 						continue;
 					}
 
-					// Walk inland from water toward land in 8-block steps to find exact shore edge
-					$edgeX = $waterX;
-					$edgeZ = $waterZ;
-					for($w = 0; $w <= 12; ++$w){
+					// Walk inland from water in 8-block steps to pinpoint coastal shoreline
+					for($w = 0; $w <= 14; ++$w){
 						$tx = $waterX + $ldx * ($w * 8);
 						$tz = $waterZ + $ldz * ($w * 8);
 						[$ty, $tb] = $this->sampleSurface($level, $tx, $tz, $gen);
-						if($ty >= 63 && $ty <= 70 && $tb !== Biome::OCEAN && $tb !== Biome::RIVER && $tb !== Biome::SWAMP){
-							// Step 12 blocks inland so lighthouse plinth rests cleanly on beach edge
-							$candX = $tx + $ldx * 12;
-							$candZ = $tz + $ldz * 12;
+						if($ty >= 63 && $ty <= 72 && $tb !== Biome::OCEAN && $tb !== Biome::RIVER && $tb !== Biome::SWAMP){
+							$candX = $tx + $ldx * 11;
+							$candZ = $tz + $ldz * 11;
 							[$cy, $cBiome] = $this->sampleSurface($level, $candX, $candZ, $gen);
-							if($cy < 63 || $cy > 70 || $cBiome === Biome::OCEAN || $cBiome === Biome::RIVER || $cBiome === Biome::SWAMP){
+							if($cy < 63 || $cy > 72 || $cBiome === Biome::OCEAN || $cBiome === Biome::RIVER || $cBiome === Biome::SWAMP){
 								break;
 							}
-							// Confirm real sea/ocean in seaDir (at 24 & 72 blocks) and dry land in landDir (at 18 & 28 blocks)
-							[$s1Y, ] = $this->sampleSurface($level, $candX + $sdx * 24, $candZ + $sdz * 24, $gen);
-							[$sDeepY, $sDeepB] = $this->sampleSurface($level, $candX + $sdx * 72, $candZ + $sdz * 72, $gen);
-							if($s1Y > 62 || ($sDeepB !== Biome::OCEAN && $sDeepY > 57)){
+							// Confirm real sea/ocean in seaDir (water<=62 at 22 blocks, deeper water<=60 or OCEAN at 56 blocks)
+							[$s1Y, ] = $this->sampleSurface($level, $candX + $sdx * 22, $candZ + $sdz * 22, $gen);
+							[$sDeepY, $sDeepB] = $this->sampleSurface($level, $candX + $sdx * 56, $candZ + $sdz * 56, $gen);
+							if($s1Y > 62 || ($sDeepB !== Biome::OCEAN && $sDeepY > 60)){
 								break;
 							}
+							// Confirm dry inland shore in landDir (at 18 & 28 blocks)
 							[$l1Y, $l1B] = $this->sampleSurface($level, $candX + $ldx * 18, $candZ + $ldz * 18, $gen);
 							[$l2Y, $l2B] = $this->sampleSurface($level, $candX + $ldx * 28, $candZ + $ldz * 28, $gen);
 							if(
 								$l1B === Biome::OCEAN || $l1B === Biome::RIVER || $l1B === Biome::SWAMP ||
 								$l2B === Biome::OCEAN || $l2B === Biome::RIVER ||
-								$l1Y < 63 || $l1Y > 78 || $l2Y < 63 || $l2Y > 82
+								$l1Y < 63 || $l1Y > 82 || $l2Y < 63 || $l2Y > 86
 							){
 								break;
 							}
 
 							$anchorCx = $candX >> 4;
 							$anchorCz = $candZ >> 4;
-							// Keep inside same region bounds
 							if(self::floorDiv($anchorCx, $region) !== $rx || self::floorDiv($anchorCz, $region) !== $rz){
 								break;
 							}
-							if(VillagePopulator::hasVillageInRegion($anchorCx, $anchorCz, $seed, $this->config)){
+							if(VillagePopulator::hasVillageInRegion($anchorCx, $anchorCz, $seed, $this->config, 5)){
 								break;
 							}
-							if($this->isTooCloseToOtherLandmarks($anchorCx, $anchorCz, $seed, "lighthouse")){
+							// Only collide with actually confirmed/resolved higher-priority landmarks (no phantom desert/jungle grids on beaches)
+							$tooCloseConfirmed = false;
+							foreach(self::LANDMARK_SETS as $otherKey => [$otherPrio, $oDefReg, $oDefCh, $oSalt, ]){
+								if($otherKey === "lighthouse" || $otherPrio >= 8){
+									continue;
+								}
+								[$oEn, $oReg, $oCh] = $this->resolveStructureRule($otherKey, $oDefReg, $oDefCh);
+								if(!$oEn){
+									continue;
+								}
+								$orx = self::floorDiv($anchorCx, $oReg);
+								$orz = self::floorDiv($anchorCz, $oReg);
+								for($drx2 = -1; $drx2 <= 1 && !$tooCloseConfirmed; ++$drx2){
+									for($drz2 = -1; $drz2 <= 1; ++$drz2){
+										$cp = "$seed:$oSalt:$oReg:$oCh:" . ($orx + $drx2) . ":" . ($orz + $drz2);
+										$cv = self::$anchorCache[$cp] ?? null;
+										if(is_array($cv) && abs($anchorCx - $cv[1]) <= 6 && abs($anchorCz - $cv[2]) <= 6){
+											$tooCloseConfirmed = true;
+											break;
+										}
+									}
+								}
+							}
+							if($tooCloseConfirmed){
 								break;
 							}
 
@@ -947,14 +975,14 @@ trait OverworldStructuresExtension{
 				$badTerrain = false;
 				foreach([[$ox + 2, $oz + 2], [$ox + 16, $oz + 2], [$ox + 2, $oz + 16], [$ox + 16, $oz + 16], [$ox + 9, $oz + 2], [$ox + 9, $oz + 16], [$ox + 2, $oz + 9], [$ox + 16, $oz + 9]] as [$sx, $sz]){
 					[$sy, $sb] = $this->sampleSurface($level, $sx, $sz, $gen);
-					if($sy < 60 || $sy > 74 || $sb === Biome::RIVER){
+					if($sy < 60 || $sy > 75 || $sb === Biome::RIVER){
 						$badTerrain = true;
 						break;
 					}
 					if($sy < $minY) $minY = $sy;
 					if($sy > $maxY) $maxY = $sy;
 				}
-				if($badTerrain || ($maxY - $minY) > 6){
+				if($badTerrain || ($maxY - $minY) > 7){
 					continue;
 				}
 

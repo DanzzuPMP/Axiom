@@ -129,10 +129,9 @@ class NetherStructurePopulator extends Populator{
 				$cx = ($rx * self::COMPLEX_REGION_BLOCKS) + 64 + (($h >> 4) % (self::COMPLEX_REGION_BLOCKS - 128));
 				$cz = ($rz * self::COMPLEX_REGION_BLOCKS) + 64 + (($h >> 12) % (self::COMPLEX_REGION_BLOCKS - 128));
 
-				if(($h % 5) < 2){
+				// Classic vanilla Nether Fortress (avoid giant blocky Bastion air-carves on fast3D terrain)
+				if(($h % 100) < 62){
 					$this->buildFortress($out, $chunkX, $chunkZ, $cx, $cz, $h);
-				}else{
-					$this->buildBastion($out, $chunkX, $chunkZ, $cx, $cz, $h);
 				}
 			}
 		}

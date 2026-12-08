@@ -2,6 +2,19 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.0-5
+
+Worldgen usability & visual quality fix improving coastal Lighthouse discoverability and restoring solid Nether cavern generation without artificial pillars.
+
+### Fixed & Improved
+
+- **Coastal Lighthouse Discoverability & Spacing (`OverworldStructuresExtension`, `Server`, `axiom.yml`):**
+  - Replaced blind 32-probe random sampling and overly aggressive unvalidated landmark collision boxes (which previously suppressed coastal spawns to `<1` per ~4,500 blocks) with systematic 3-chunk coastline scanning (`region: 34`, `chance: 60`, `$margin = 7`, physical clearance check only against confirmed landmarks/villages).
+  - Reliably places ~`7–11` coastal lighthouses per `~3,264x3,264` exploration map along true ocean beaches (`minDist >= 338` blocks apart across tested seeds) with inland-facing entrances and **Sand + Gravel** coastal footpaths.
+- **Restored Clean Solid Nether Worldgen (`Nether`, `NetherStructurePopulator`):**
+  - Restored PMMP's continuous `getFastNoise3D` cavern/lava-sea terrain generation (`density = 0.54`, lava sea at `Y <= 31`, thick walkable caverns & overhangs) while removing artificial `isPillar` obsidian columns and Gothic spires.
+  - Replaced blocky Bastion air-carves on fast3D terrain with clean **Nether Fortresses**, Mojang **Nether Fossils**, and **Ruined Portals**.
+
 ## AV1.3.0-4
 
 Custom Axiom Overworld structure update adding the Coastal Lighthouse (`axiom/lighthouse.nbt`) exclusive to `worldgen.mode: "axiom"`.
