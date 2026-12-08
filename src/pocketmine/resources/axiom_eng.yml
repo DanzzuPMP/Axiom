@@ -63,9 +63,9 @@ anti-xray:
   - world
 
 mobs:
- # If enabled, mobs can move around and run AI behaviors
+ # [EXPERIMENTAL] Limited Mob AI (enable at your own risk: pathfinding, jumping & head rotation are still basic)
  enable-mob-ai: false
- # Generic Auto Mob Spawning, enable if you want mobs to spawn naturally around players
+ # [EXPERIMENTAL] Generic Auto Mob Spawning, enable if you want mobs to spawn naturally around players
  generic-auto-mob-spawning: false
  # Run mob AI decision/pathfinding every N ticks (2 = ~50% lower CPU usage)
  ai-tick-interval: 2
@@ -76,9 +76,9 @@ mobs:
  max-hostile-per-player: 16
 
 redstone:
- # Full redstone circuit simulation (wire, repeaters, redstone torches)
+ # Full redstone circuit simulation (repeaters, torches, comparators — higher CPU overhead)
  enable: false
- # Lightweight essential redstone controls (levers, buttons, plates, doors, trapdoors, TNT, hoppers)
+ # Lightweight anti-lag Redstone mode (levers, buttons, plates, pistons, doors, trapdoors, TNT, hoppers + capped short dust lines)
  essential: true
  # Item transfer interval in game ticks for Hoppers (default 8)
  hopper-transfer-ticks: 8

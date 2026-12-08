@@ -10,10 +10,10 @@ declare(strict_types=1);
 namespace pocketmine\level\generator\ender;
 
 use pocketmine\block\Block;
-use pocketmine\block\BlockIds;
 use pocketmine\level\biome\Biome;
 use pocketmine\level\ChunkManager;
 use pocketmine\level\generator\Generator;
+use pocketmine\level\generator\InvalidGeneratorOptionsException;
 use pocketmine\level\generator\noise\Simplex;
 use pocketmine\level\generator\populator\EnderStructurePopulator;
 use pocketmine\level\generator\populator\Populator;
@@ -23,27 +23,24 @@ use function max;
 use function min;
 use function sqrt;
 
-/**
- * BetterEnd & Vanilla-inspired End Dimension Generator:
- * - Sculpted terraced Main End Island (radius ~94) with void moat (94..220)
- * - Deterministic Outer End Floating Islands (including showcase End City anchor around X=1024, Z=0)
- * - Clean cylindrical Obsidian Pillar ring, Exit Portal shrine, Main/Return End Gateways,
- *   Purpur/EndBrick End Cities & End Ships, and branching Chorus Fruit groves (NO Ender Dragon)
- */
 class Ender extends Generator{
 
-	/** @var Populator[] */
-	private $populators = [];
-	private $waterHeight = 0;
+	private const MAIN_ISLAND_RADIUS = 104;
+	private const OUTER_ISLANDS_START = 920;
 
 	/** @var Populator[] */
-	private $generationPopulators = [];
-	private $noiseBase;
-	private $noiseOuter;
-	private $noiseSurface;
+	private array $populators = [];
+	/** @var array<string, mixed> */
+	private array $options = [];
 
+	private Simplex $islandNoise;
+	private Simplex $heightNoise;
+
+	/**
+	 * @throws InvalidGeneratorOptionsException
+	 */
 	public function __construct(array $options = []){
-
+		$this->options = $options;
 	}
 
 	public function getName() : string{
@@ -51,29 +48,30 @@ class Ender extends Generator{
 	}
 
 	public function getWaterHeight() : int{
-		return $this->waterHeight;
+		return 0;
 	}
 
 	public function getSettings() : array{
-		return [];
+		return $this->options;
 	}
 
 	public function init(ChunkManager $level, Random $random) : void{
 		parent::init($level, $random);
-		$seed = $this->level->getSeed();
-		$this->random->setSeed($seed);
-		$this->noiseBase = new Simplex(new Random($seed ^ 0xE1D001), 4, 1 / 4, 1 / 56);
-		$this->noiseOuter = new Simplex(new Random($seed ^ 0xE1D002), 3, 0.5, 1 / 128);
-		$this->noiseSurface = new Simplex(new Random($seed ^ 0xE1D003), 3, 0.5, 1 / 36);
+
+		$seed = $random->getSeed();
+		$this->islandNoise = new Simplex($random, 4, 0.5, 1 / 128);
+		$this->heightNoise = new Simplex(new Random($seed ^ 0x454E4448), 3, 0.5, 1 / 48);
 		$this->populators[] = new EnderStructurePopulator();
 	}
 
 	public function generateChunk(int $chunkX, int $chunkZ) : void{
-		$seed = $this->level->getSeed();
-		$this->random->setSeed(0xa6fe78dc ^ ($chunkX << 8) ^ $chunkZ ^ $seed);
+		$this->random->setSeed(0xdeadbeef ^ ($chunkX << 8) ^ $chunkZ ^ $this->level->getSeed());
 
-		$noise = $this->noiseBase->getFastNoise3D(16, 128, 16, 4, 8, 4, $chunkX * 16, 0, $chunkZ * 16);
 		$chunk = $this->level->getChunk($chunkX, $chunkZ);
+		if($chunk === null){
+			return;
+		}
+
 		$baseX = $chunkX << 4;
 		$baseZ = $chunkZ << 4;
 
@@ -81,94 +79,74 @@ class Ender extends Generator{
 			$wx = $baseX + $x;
 			for($z = 0; $z < 16; ++$z){
 				$wz = $baseZ + $z;
-				$chunk->setBiomeId($x, $z, Biome::END);
+				$chunk->setBiomeId($x, $z, Biome::HELL);
 
-				$horizDist = sqrt(($wx * $wx) + ($wz * $wz));
-				$isMainIsland = $horizDist < 94.0;
+				$dist = sqrt((float) (($wx * $wx) + ($wz * $wz)));
 
-				// Showcase Outer End hub island at (1024, 0) + (1048, 16) for End Gateway & End City
-				$hubDist = sqrt((($wx - 1036) * ($wx - 1036)) + (($wz - 8) * ($wz - 8)));
-				$isHubIsland = $hubDist < 42.0;
-
-				$isOuterZone = ($horizDist > 220.0) || $isHubIsland;
-				if(!$isMainIsland && !$isOuterZone){
-					continue;
-				}
-
-				$outerMask = $isOuterZone ? $this->noiseOuter->noise2D($wx, $wz, true) : 0.0;
-				if($isHubIsland){
-					$hubBoost = max(0.0, 1.0 - ($hubDist / 42.0));
-					$outerMask = max($outerMask, $hubBoost * 0.72);
-				}elseif($isOuterZone && $outerMask < -0.14){
-					continue;
-				}
-
-				$surfaceVar = $this->noiseSurface->noise2D($wx, $wz, true);
-				$surfaceTop = $isMainIsland
-					? (int) (64 + ($surfaceVar * 5.0) - max(0.0, ($horizDist - 52.0) * 0.16))
-					: (int) (63 + ($surfaceVar * 4.5));
-				$surfaceTop = max(50, min(74, $surfaceTop));
-
-				$bottomMin = $isMainIsland ? 34 : 40;
-				for($y = $bottomMin; $y <= $surfaceTop; ++$y){
-					if($y >= $surfaceTop - 2){
-						if($isMainIsland){
-							$edgeRatio = $horizDist / 94.0;
-							if($edgeRatio <= 0.90 || ($noise[$x][$z][$y] > ($edgeRatio - 0.85) * 1.4)){
-								$chunk->setBlockId($x, $y, $z, BlockIds::END_STONE);
-							}
-						}else{
-							if($outerMask > -0.05 || $noise[$x][$z][$y] > 0.05){
-								$chunk->setBlockId($x, $y, $z, BlockIds::END_STONE);
-							}
+				// 1. Main Dragon Island (vanilla central island around 0,0)
+				if($dist <= self::MAIN_ISLAND_RADIUS + 6){
+					$h = $this->heightNoise->getNoise2D((float) $wx, (float) $wz);
+					$edgeTaper = max(0.0, 1.0 - ($dist / self::MAIN_ISLAND_RADIUS));
+					$density = $edgeTaper + ($h * 0.16);
+					if($density > 0.08){
+						$topY = (int) (58 + min(8.0, $edgeTaper * 6.0) + ($h * 3.5));
+						$thickness = (int) max(3.0, min(42.0, ($density * 38.0) + ($h * 6.0)));
+						$bottomY = max(6, $topY - $thickness);
+						$topY = min(72, $topY);
+						for($y = $bottomY; $y <= $topY; ++$y){
+							$chunk->setBlockId($x, $y, $z, Block::END_STONE);
 						}
-						continue;
 					}
+					continue;
+				}
 
-					// Smooth BetterEnd tapered floating island underside
-					$depthFrac = ($surfaceTop - $y) / max(1.0, (float) ($surfaceTop - $bottomMin));
-					$taper = $depthFrac * $depthFrac;
-					if($isMainIsland){
-						$edge = $horizDist / 94.0;
-						$score = (1.0 - ($edge * $edge)) * 0.78 + ($noise[$x][$z][$y] * 0.34) - ($taper * 0.85);
-					}else{
-						$score = ($outerMask + 0.18) * 0.88 + ($noise[$x][$z][$y] * 0.32) - ($taper * 0.95);
-					}
+				// 2. Vanilla Empty Void Ring between Main Island and Outer End Islands
+				if($dist < self::OUTER_ISLANDS_START){
+					continue;
+				}
 
-					if($score > 0.08){
-						$chunk->setBlockId($x, $y, $z, BlockIds::END_STONE);
+				// 3. Vanilla Outer End Island Archipelago (end_islands style flat-topped floating islands)
+				$mask = $this->islandNoise->getNoise2D((float) $wx, (float) $wz);
+				$detail = $this->heightNoise->getNoise2D((float) $wx, (float) $wz);
+
+				// Ensure solid outer island plateau right around Outer End Return Gateway (1024..1075, 0)
+				$gwDx = $wx - 1044;
+				$gwDz = $wz - 6;
+				$gwDist = sqrt((float) (($gwDx * $gwDx) + ($gwDz * $gwDz)));
+				if($gwDist <= 42.0){
+					$mask = max($mask, 0.45 - ($gwDist / 90.0));
+				}
+
+				if($mask > 0.08){
+					$strength = min(1.0, ($mask - 0.08) * 2.2);
+					$topY = (int) (56 + ($strength * 8.0) + ($detail * 2.5));
+					$thickness = (int) max(2.0, min(24.0, ($strength * 20.0) + ($detail * 4.0)));
+					$bottomY = max(24, $topY - $thickness);
+					$topY = min(74, $topY);
+					for($y = $bottomY; $y <= $topY; ++$y){
+						$chunk->setBlockId($x, $y, $z, Block::END_STONE);
 					}
 				}
 			}
 		}
-
-		foreach($this->generationPopulators as $populator){
-			$populator->populate($this->level, $chunkX, $chunkZ, $this->random);
-		}
 	}
 
 	public function populateChunk(int $chunkX, int $chunkZ) : void{
-		$this->random->setSeed(0xa6fe78dc ^ ($chunkX << 8) ^ $chunkZ ^ $this->level->getSeed());
+		$this->random->setSeed(0xdeadbeef ^ ($chunkX << 8) ^ $chunkZ ^ $this->level->getSeed());
 		foreach($this->populators as $populator){
 			$populator->populate($this->level, $chunkX, $chunkZ, $this->random);
 		}
 	}
 
 	public function getSpawn() : Vector3{
-		foreach([[18, 18], [24, 0], [0, 24], [-18, -18], [0, 0]] as [$wx, $wz]){
-			for($y = 92; $y >= 44; --$y){
-				$id = $this->level->getBlockIdAt($wx, $y, $wz);
-				if(
-					($id === Block::END_STONE || $id === Block::OBSIDIAN) &&
-					$this->level->getBlockIdAt($wx, $y + 1, $wz) === Block::AIR &&
-					$this->level->getBlockIdAt($wx, $y + 2, $wz) === Block::AIR
-				){
-					return new Vector3($wx + 0.5, $y + 1, $wz + 0.5);
-				}
+		$baseY = 64;
+		for($y = 80; $y >= 40; --$y){
+			$id = $this->level->getBlockIdAt(18, $y, 18);
+			if($id === Block::END_STONE || $id === Block::OBSIDIAN){
+				$baseY = $y + 1;
+				break;
 			}
 		}
-		return new Vector3(18.5, 65.0, 18.5);
+		return new Vector3(18.5, (float) $baseY, 18.5);
 	}
 }
-
-/* Based on PocketMine-MP (LGPL-3.0) */

@@ -64,12 +64,23 @@ class Piston extends Solid implements ElectricalAppliance{
         return true;
     }
 
+	private function isExtendedState() : bool{
+		if(!$this->isValid()){
+			return $this->activated;
+		}
+		$tile = $this->getLevelNonNull()->getTile($this);
+		if($tile instanceof PistonHeadTile){
+			return $tile->getState() === 1;
+		}
+		return $this->activated;
+	}
+
 	public function activate(array $ignore = []){
-        if($this->activated){
-            return;
-        }
+		if($this->isExtendedState()){
+			return;
+		}
 		if($this->moveNextBlocks()){
-            $this->activated = true;
+			$this->activated = true;
 			$this->getLevelNonNull()->addSound(new PistonInSound($this));
 
 			$tile = $this->getLevelNonNull()->getTile($this);
@@ -88,10 +99,10 @@ class Piston extends Solid implements ElectricalAppliance{
 	}
 
 	public function deactivate(array $ignore = []){
-        if(!$this->activated){
-            return;
-        }
-        $this->activated = false;
+		if(!$this->isExtendedState()){
+			return;
+		}
+		$this->activated = false;
 		$this->getLevelNonNull()->addSound(new PistonOutSound($this));
 
 		if($this->isSticky()){

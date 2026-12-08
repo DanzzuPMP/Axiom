@@ -2116,7 +2116,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 								$this->teleport($this->shouldResPos = $dest);
 							}else{
 								$overworld = $this->fromPos instanceof Position ? $this->fromPos->getLevelNonNull() : $this->server->getDefaultLevel();
-								$dest = \Axiom\World\PortalLinker::resolveNetherPortalDestination($this->getPosition(), $overworld, false);
+								$dest = \Axiom\World\PortalLinker::resolveNetherPortalDestination($this->getPosition(), $overworld, false, $this->fromPos);
 								$this->teleport($this->shouldResPos = $dest);
 								$this->fromPos = null;
 							}

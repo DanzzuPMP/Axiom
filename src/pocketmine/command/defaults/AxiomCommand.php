@@ -91,6 +91,9 @@ class AxiomCommand extends VanillaCommand{
 					: ($guard["throttled"] ? TextFormat::YELLOW . "THROTTLING" : TextFormat::GREEN . "NORMAL");
 				$bakText = $bak["enabled"] ? TextFormat::GREEN . "ON ({$bak['count']}/{$bak['maxKeep']})" : TextFormat::GRAY . "MANUAL ({$bak['count']})";
 
+				$mobText = $server->mobAiEnabled ? TextFormat::YELLOW . "ON [EXPERIMENTAL]" : TextFormat::GRAY . "OFF [EXPERIMENTAL]";
+				$rsText = $server->redstoneEnabled ? TextFormat::GREEN . "FULL" : ($server->essentialRedstoneEnabled ? TextFormat::AQUA . "ESSENTIAL (anti-lag)" : TextFormat::GRAY . "OFF");
+
 				$sender->sendMessage(TextFormat::AQUA . "Axiom Runtime Status");
 				$sender->sendMessage(" " . TextFormat::GRAY . "TPS      " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . $server->getTicksPerSecond() . " (" . $server->getTickUsage() . "%)");
 				$sender->sendMessage(" " . TextFormat::GRAY . "TPSGuard " . TextFormat::DARK_GRAY . "> " . $guardText . TextFormat::DARK_GRAY . " (activations: " . $guard["activations"] . ")");
@@ -98,6 +101,8 @@ class AxiomCommand extends VanillaCommand{
 				$sender->sendMessage(" " . TextFormat::GRAY . "Worlds   " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . $worlds);
 				$sender->sendMessage(" " . TextFormat::GRAY . "Memory   " . TextFormat::DARK_GRAY . "> " . TextFormat::WHITE . $memMb . " MB");
 				$sender->sendMessage(" " . TextFormat::GRAY . "Backups  " . TextFormat::DARK_GRAY . "> " . $bakText);
+				$sender->sendMessage(" " . TextFormat::GRAY . "Mob AI   " . TextFormat::DARK_GRAY . "> " . $mobText);
+				$sender->sendMessage(" " . TextFormat::GRAY . "Redstone " . TextFormat::DARK_GRAY . "> " . $rsText);
 				return true;
 
 			case "lag":

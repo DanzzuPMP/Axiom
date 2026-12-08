@@ -202,12 +202,11 @@ class RedstoneSource extends Flowable{
 
 						if(!$ignoreWire and $pos->getId() === self::REDSTONE_WIRE){
 							$cb = $pos->getUnconnectedSide();
-
-							if(!$cb[0]){
-								return false;
+							if($cb[0] !== false && $this->equals($pos->getSide($cb[0]))){
+								return true;
 							}
-
-							if($this->equals($pos->getSide($cb[0]))){
+							$dirFromWire = Vector3::getOppositeSide($side);
+							if($side === Vector3::SIDE_DOWN || !in_array($dirFromWire, $cb[1])){
 								return true;
 							}
 						}

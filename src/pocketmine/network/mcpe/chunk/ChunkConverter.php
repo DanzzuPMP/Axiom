@@ -23,25 +23,39 @@ final class ChunkConverter{
 	 * @return array{0: int, 1: int}
 	 */
 	private static function downgradeLegacyBlock(int $legacyId, int $legacyMeta, int $protocol) : array{
-		if($legacyId > 255){
-			return [248, 0];
-		}
-		if($protocol <= ProtocolInfo::PROTOCOL_70 && ($legacyId === 29 || $legacyId === 33 || $legacyId === 34 || $legacyId === 250 || $legacyId === 251)){
-			return [248, 0];
-		}
 		if($protocol < ProtocolInfo::PROTOCOL_90){
-			// Blocks added in 1.0+ (End Portal, Dragon Egg, Concrete/Glazed Terracotta, Command Blocks, etc.)
-			// do not exist in 0.14 - 0.15.10 Block::mBlocks[] and crash the C++ renderer if sent raw.
+			// Pre-1.0 clients (0.14 - 0.15.10) do not support blocks added in 1.0+ or IDs > 255.
+			// Map to the closest visual equivalent so worlds never crash or show green update! blocks.
 			return match($legacyId){
 				119 => [90, 0],  // END_PORTAL -> PORTAL
 				122 => [49, 0],  // DRAGON_EGG -> OBSIDIAN
 				160 => [102, 0], // STAINED_GLASS_PANE -> GLASS_PANE
 				166 => [20, 0],  // BARRIER -> GLASS
 				137, 188, 189 => [159, 0], // COMMAND_BLOCK variants -> TERRACOTTA
+				200 => [35, 2],  // CHORUS_FLOWER -> MAGENTA WOOL
+				201 => [159, 10], // PURPUR_BLOCK -> PURPLE TERRACOTTA
+				203 => [109, $legacyMeta & 0x07], // PURPUR_STAIRS -> STONE_BRICK_STAIRS
+				205, 218 => [54, $legacyMeta & 0x07], // SHULKER_BOX -> CHEST
+				206 => [24, 2],  // END_BRICKS -> SMOOTH SANDSTONE
+				208 => [50, 5],  // END_ROD -> TORCH
+				209 => [90, 0],  // END_GATEWAY -> PORTAL
+				213 => [87, 0],  // MAGMA -> NETHERRACK
+				214, 215 => [112, 0], // NETHER_WART_BLOCK / RED_NETHER_BRICK -> NETHER_BRICK_BLOCK
+				216 => [155, 2], // BONE_BLOCK -> QUARTZ PILLAR
 				219, 220, 221, 222, 223, 224, 225, 226, 227, 228, 229, 231, 232, 233, 234, 235 => [159, max(0, $legacyId - 219) & 0x0f], // Glazed Terracotta -> Terracotta
+				240 => [159, 10], // CHORUS_PLANT -> PURPLE TERRACOTTA
+				410 => [86, $legacyMeta & 0x03], // CARVED_PUMPKIN -> PUMPKIN
+				525, 544 => [49, 0], // NETHERITE / CRYING_OBSIDIAN -> OBSIDIAN
+				541 => [101, 0], // CHAIN_BLOCK -> IRON_BARS
 				202, 204, 207, 210, 211, 212, 217, 230, 238, 239, 242, 250, 251, 252, 253, 254 => [248, 0],
-				default => [$legacyId, $legacyMeta]
+				default => $legacyId > 255 ? [1, 0] : [$legacyId, $legacyMeta]
 			};
+		}
+		if($legacyId > 255){
+			return [248, 0];
+		}
+		if($protocol <= ProtocolInfo::PROTOCOL_70 && ($legacyId === 29 || $legacyId === 33 || $legacyId === 34 || $legacyId === 250 || $legacyId === 251)){
+			return [248, 0];
 		}
 		return [$legacyId, $legacyMeta];
 	}

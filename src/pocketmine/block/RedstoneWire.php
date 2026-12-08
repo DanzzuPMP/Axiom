@@ -140,6 +140,10 @@ class RedstoneWire extends RedstoneSource{
 		return $hasChecked;
 	}
 
+	public function canCalc() : bool{
+		return $this->canCalcEssential();
+	}
+
 	public function getUnconnectedSide() : array{
 		$connected = [];
 		$notConnected = [];
@@ -180,6 +184,10 @@ class RedstoneWire extends RedstoneSource{
 				if(!in_array($s, $side[1])){
 					$block = $this->getSide(Vector3::SIDE_DOWN)->getSide($s);
 					$this->activateBlock($block);
+					$adj = $this->getSide($s);
+					if($side[0] === false || $s !== $side[0]){
+						$this->activateBlockWithoutWire($adj);
+					}
 				}
 			}
 
@@ -206,7 +214,7 @@ class RedstoneWire extends RedstoneSource{
 				}
 			}
 
-			$this->checkTorchOn($block, [static::getOppositeSide((int) $side)]);
+			$this->checkTorchOn($block, [static::getOppositeSide((int) $side[0])]);
 		}
 	}
 
@@ -230,6 +238,10 @@ class RedstoneWire extends RedstoneSource{
 			foreach($sides as $s){
 				if(!in_array($s, $side[1])){
 					$this->deactivateBlock($this->getSide(Vector3::SIDE_DOWN)->getSide($s));
+					$adj = $this->getSide($s);
+					if($side[0] === false || $s !== $side[0]){
+						$this->deactivateBlockWithoutWire($adj);
+					}
 				}
 			}
 
@@ -276,6 +288,9 @@ class RedstoneWire extends RedstoneSource{
 
 		$hash = Level::chunkBlockHash($wire->x, $wire->y, $wire->z);
 		if(!isset($hasUpdated[$hash])){
+			if(count($hasUpdated) >= 48 && !$this->getLevelNonNull()->getServer()->redstoneEnabled){
+				return [$powers, $hasUpdated];
+			}
 			$hasUpdated[$hash] = true;
 		}else{
 			return [$powers, $hasUpdated];

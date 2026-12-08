@@ -300,6 +300,17 @@ final class VanillaNbtStructure{
 				}
 				return $meta;
 
+			case "end_rod":
+				// 0=down, 1=up, 2=N, 3=S, 4=W, 5=E
+				if($meta <= 1){
+					return $meta;
+				}
+				static $erw = [2 => 5, 5 => 3, 3 => 4, 4 => 2];
+				for($i = 0; $i < $steps; ++$i){
+					$meta = $erw[$meta] ?? $meta;
+				}
+				return $meta;
+
 			case "trapdoor":
 				// Bedrock 0.15 trapdoor: 0=W, 1=E, 2=N, 3=S, +8 open, +4 top
 				$bits = $meta & 0x0C;
@@ -686,6 +697,85 @@ final class VanillaNbtStructure{
 				return [Block::SEA_LANTERN, 0, "none"];
 			case "bone_block":
 				return [Block::BONE_BLOCK, self::axisMeta($props["axis"] ?? "y", 0), "pillar"];
+			case "purpur_block":
+				return [Block::PURPUR_BLOCK, 0, "none"];
+			case "purpur_pillar":
+				return [Block::PURPUR_BLOCK, self::axisMeta($props["axis"] ?? "y", 2), "pillar"];
+			case "purpur_stairs":
+				return [Block::PURPUR_STAIRS, self::stairsMeta($props), "stairs"];
+			case "purpur_slab":
+				return self::slabPair(Block::STONE_SLAB2, Block::DOUBLE_STONE_SLAB2, 1, $props["type"] ?? "bottom");
+			case "end_stone_bricks":
+				return [Block::END_BRICKS, 0, "none"];
+			case "end_rod":
+				$f = $props["facing"] ?? "up";
+				$em = match($f){
+					"down" => 0,
+					"up" => 1,
+					"north" => 2,
+					"south" => 3,
+					"west" => 4,
+					"east" => 5,
+					default => 1
+				};
+				return [Block::END_ROD, $em, "end_rod"];
+			case "ender_chest":
+				return [Block::ENDER_CHEST, self::horizontalBlockMeta($props["facing"] ?? "north"), "horiz"];
+			case "dragon_wall_head":
+				return [Block::SKULL_BLOCK, self::horizontalBlockMeta($props["facing"] ?? "north"), "horiz"];
+			case "nether_bricks":
+			case "chiseled_nether_bricks":
+			case "cracked_nether_bricks":
+			case "blackstone":
+			case "polished_blackstone":
+			case "polished_blackstone_bricks":
+			case "cracked_polished_blackstone_bricks":
+				return [Block::NETHER_BRICK_BLOCK, 0, "none"];
+			case "red_nether_bricks":
+			case "chiseled_polished_blackstone":
+				return [Block::RED_NETHER_BRICK, 0, "none"];
+			case "nether_brick_stairs":
+			case "blackstone_stairs":
+			case "polished_blackstone_stairs":
+			case "polished_blackstone_brick_stairs":
+				return [Block::NETHER_BRICK_STAIRS, self::stairsMeta($props), "stairs"];
+			case "nether_brick_slab":
+			case "blackstone_slab":
+			case "polished_blackstone_slab":
+			case "polished_blackstone_brick_slab":
+				return self::slabPair(Block::STONE_SLAB, Block::DOUBLE_STONE_SLAB, 6, $props["type"] ?? "bottom");
+			case "nether_brick_fence":
+			case "blackstone_wall":
+			case "polished_blackstone_wall":
+			case "polished_blackstone_brick_wall":
+				return [Block::NETHER_BRICK_FENCE, 0, "none"];
+			case "gilded_blackstone":
+				return [Block::GOLD_ORE, 0, "none"];
+			case "basalt":
+				return [Block::STONEBRICK, 2, "none"];
+			case "polished_basalt":
+				return [Block::STONEBRICK, 0, "none"];
+			case "soul_sand":
+				return [Block::SOUL_SAND, 0, "none"];
+			case "nether_wart":
+				return [Block::NETHER_WART_PLANT, 3, "none"];
+			case "nether_wart_block":
+				return [Block::NETHER_WART_BLOCK, 0, "none"];
+			case "glowstone":
+				return [Block::GLOWSTONE, 0, "none"];
+			case "quartz_block":
+			case "smooth_quartz":
+				return [Block::QUARTZ_BLOCK, 0, "none"];
+			case "smooth_quartz_slab":
+			case "quartz_slab":
+				return self::slabPair(Block::STONE_SLAB, Block::DOUBLE_STONE_SLAB, 7, $props["type"] ?? "bottom");
+			case "chain":
+				return [Block::IRON_BARS, 0, "none"];
+			case "lantern":
+			case "soul_lantern":
+				return [Block::TORCH, 5, "none"];
+			case "fire":
+				return [Block::FIRE, 0, "none"];
 			case "rail":
 				return [Block::RAIL, 0, "none"];
 			case "water":

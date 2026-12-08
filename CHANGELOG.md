@@ -2,6 +2,23 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.0-3
+
+Vanilla Nether/End worldgen overhaul using Mojang Java `1.21.4` NBT structures, Nether portal return linking fix, direct Redstone wire-to-Piston activation on lightweight mode, and explicit `[EXPERIMENTAL]` Mob AI labeling.
+
+### Fixed & Improved
+
+- **Nether Return Portal Linking (`PortalLinker`, `Player`):**
+  - Replaced the `+= 2` skip-step loop inside `PortalLinker::resolveNetherPortalDestination()` with a palette-accelerated chunk/subchunk `Block::PORTAL` scan (`±128` blocks Overworld / `±32` blocks Nether, `step = 1`, picking nearest active portal) and honored `Player::$fromPos` when returning through the origin Nether portal so returning players link reliably back to the same Overworld portal without spawning duplicates.
+- **Vanilla Nether & The End Worldgen + Mojang `1.21.4` NBT Structures (`Nether`, `NetherStructurePopulator`, `Ender`, `EnderStructurePopulator`, `VanillaNbtStructure`, `ChunkConverter`):**
+  - Extracted official Mojang `end_city/*.nbt`, `nether_fossils/fossil_1..14.nbt`, and `bastion/*.nbt` templates into `resources/vanilla/structures/` alongside extended `VanillaNbtStructure` palette mappings (`purpur_*`, `end_stone_bricks`, `end_rod`, `ender_chest`, `nether_bricks`, `blackstone` / `basalt` equivalents, etc.).
+  - Replaced synthetic BetterNether/BetterEnd pillars and spires with vanilla cavern noise (`Nether`), Mojang `.nbt` **End Cities + End Ships**, **Bastion Remnants**, **Nether Fossils**, **Ruined Portals**, vanilla **Main End Island + Void Gap + Outer End Islands** (`Ender`), and **Nether Fortresses**.
+  - Updated `ChunkConverter::downgradeLegacyBlock()` for pre-1.0 clients (`0.14`–`0.15.10`) so Purpur, End Stone Bricks, End Rods, Chorus Plants/Flowers, Bone Blocks, Magma, Chains, and Crying Obsidian render coherently without `248 INFO_UPDATE` blocks or crashes.
+- **Direct Redstone Wire -> Piston Activation (`RedstoneWire`, `RedstoneSource`, `Piston`, `axiom.yml`):**
+  - Fixed `RedstoneWire::activate()`, `RedstoneWire::deactivate()`, `RedstoneSource::checkPower()`, and `Piston::isExtendedState()` (`PistonHead::getState()`) so both 1-block and multi-block Redstone dust lines directly extend and retract `Piston` / `StickyPiston` blocks on the lightweight `redstone.essential: true` default mode, guarded by an anti-lag `48`-wire step cap.
+- **Mob AI `[EXPERIMENTAL]` Labeling (`axiom_eng.yml`, `axiom_rus.yml`, `misoft_*.yml`, `Server`, `AxiomCommand`):**
+  - Marked `mobs.enable-mob-ai` and `mobs.generic-auto-mob-spawning` as `[EXPERIMENTAL]` in configuration templates, startup notice, and `/axiom status`.
+
 ## AV1.3.0-2
 
 Critical gameplay & stability hotfix resolving log-reported issues from live `AV1.3.0-1` cross-edition testing.

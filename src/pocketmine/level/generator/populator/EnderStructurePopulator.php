@@ -263,18 +263,21 @@ class EnderStructurePopulator extends Populator{
 				if(abs($cx - 1052) < 60 && abs($cz - 8) < 60){
 					continue; // Avoid overlapping showcase city
 				}
+				if((($cx * $cx) + ($cz * $cz)) < (980 * 980)){
+					continue;
+				}
 				$this->tryBuildEndCityCluster($out, $chunkX, $chunkZ, $cx, $cz, $h, ($h % 3) === 0);
 			}
 		}
 	}
 
 	private function tryBuildEndCityCluster(ClippedChunkManager $out, int $chunkX, int $chunkZ, int $cx, int $cz, int $hash, bool $withShip) : void{
-		if(!$this->overlapsChunk($cx - 22, $cz - 22, $cx + 22, $cz + 22, $chunkX, $chunkZ)){
+		if(!$this->overlapsChunk($cx - 38, $cz - 38, $cx + 48, $cz + 38, $chunkX, $chunkZ)){
 			return;
 		}
 		$baseY = $this->findTopEndStone($out, $cx, $cz, 48, 86);
 		if($baseY < 0){
-			$baseY = 62;
+			$baseY = 60;
 			for($dx = -6; $dx <= 6; ++$dx){
 				for($dz = -6; $dz <= 6; ++$dz){
 					if(($dx * $dx + $dz * $dz) <= 38){
@@ -285,116 +288,63 @@ class EnderStructurePopulator extends Populator{
 			}
 		}
 
-		$this->buildEndCityTower($out, $cx, $baseY, $cz, $hash);
-		if($withShip){
-			$this->buildEndShip($out, $cx + 13, $baseY + 21, $cz);
-		}
+		$this->buildEndCityFromNbt($out, $cx, $baseY, $cz, $hash, $withShip);
 	}
 
-	private function buildEndCityTower(ClippedChunkManager $out, int $cx, int $baseY, int $cz, int $hash) : void{
-		// Foundation plinth & ground hall (7x7) in End Bricks, Purpur Block & Purpur Pillar
-		$this->fillBox($out, $cx - 3, $baseY, $cz - 3, $cx + 3, $baseY, $cz + 3, Block::END_BRICKS);
-		$this->fillBox($out, $cx - 2, $baseY + 1, $cz - 2, $cx + 2, $baseY + 6, $cz + 2, Block::AIR);
-
-		for($dy = 1; $dy <= 6; ++$dy){
-			for($i = -3; $i <= 3; ++$i){
-				$isDoor = $dy <= 3 && abs($i) <= 1;
-				if(!$isDoor){
-					$blk = ($dy === 1 || $dy === 6) ? Block::END_BRICKS : Block::PURPUR_BLOCK;
-					$this->set($out, $cx + $i, $baseY + $dy, $cz - 3, $blk);
-					$this->set($out, $cx + $i, $baseY + $dy, $cz + 3, $blk);
-					$this->set($out, $cx - 3, $baseY + $dy, $cz + $i, $blk);
-					$this->set($out, $cx + 3, $baseY + $dy, $cz + $i, $blk);
-				}
-			}
-			foreach([[-3, -3], [3, -3], [-3, 3], [3, 3]] as [$qx, $qz]){
-				$this->set($out, $cx + $qx, $baseY + $dy, $cz + $qz, Block::PURPUR_BLOCK, Quartz::PILLAR);
-			}
-		}
-		// Door lanterns
-		$this->set($out, $cx - 2, $baseY + 3, $cz - 4, Block::END_ROD, 1);
-		$this->set($out, $cx + 2, $baseY + 3, $cz - 4, Block::END_ROD, 1);
-		$this->fillBox($out, $cx - 3, $baseY + 7, $cz - 3, $cx + 3, $baseY + 7, $cz + 3, Block::PURPUR_BLOCK);
-
-		// Upper tower spire with Purpur Pillar corners, End Rod lighting, and spiral Purpur Stairs
-		$spireTop = min(114, $baseY + 21);
-		for($y = $baseY + 8; $y <= $spireTop; ++$y){
-			for($dx = -2; $dx <= 2; ++$dx){
-				for($dz = -2; $dz <= 2; ++$dz){
-					$edge = abs($dx) === 2 || abs($dz) === 2;
-					if(!$edge){
-						$this->set($out, $cx + $dx, $y, $cz + $dz, Block::AIR);
+	private function buildEndCityFromNbt(ClippedChunkManager $out, int $cx, int $baseY, int $cz, int $hash, bool $withShip) : void{
+		// Level 1: Mojang base_floor (10x4x10) grounded firmly onto End Stone
+		$ox = $cx - 5;
+		$oz = $cz - 5;
+		for($dx = 0; $dx < 10; ++$dx){
+			for($dz = 0; $dz < 10; ++$dz){
+				for($dy = 1; $dy <= 4; ++$dy){
+					if(!$out->contains($ox + $dx, $oz + $dz)){
 						continue;
 					}
-					$corner = abs($dx) === 2 && abs($dz) === 2;
-					if($corner){
-						$this->set($out, $cx + $dx, $y, $cz + $dz, Block::PURPUR_BLOCK, Quartz::PILLAR);
+					$under = $out->getBlockIdAt($ox + $dx, $baseY - $dy, $oz + $dz);
+					if($under === Block::AIR){
+						$out->setBlockIdAt($ox + $dx, $baseY - $dy, $oz + $dz, Block::END_BRICKS);
 					}else{
-						$this->set($out, $cx + $dx, $y, $cz + $dz, (($y & 3) === 0) ? Block::END_BRICKS : Block::PURPUR_BLOCK);
+						break;
 					}
 				}
 			}
-			$stepIdx = ($y - $baseY) & 3;
-			[$sx, $sz, $stairMeta] = match($stepIdx){
-				0 => [1, 1, 0],
-				1 => [-1, 1, 2],
-				2 => [-1, -1, 1],
-				default => [1, -1, 3],
-			};
-			$this->set($out, $cx + $sx, $y, $cz + $sz, Block::PURPUR_STAIRS, $stairMeta);
-			if(($y % 6) === 0){
-				$this->set($out, $cx, $y, $cz - 1, Block::END_ROD, 1);
-			}
 		}
 
-		// Crown treasure hall + End Bridge toward Ship
-		$this->fillBox($out, $cx - 4, $spireTop + 1, $cz - 4, $cx + 4, $spireTop + 1, $cz + 4, Block::END_BRICKS);
-		$this->fillBox($out, $cx - 3, $spireTop + 2, $cz - 3, $cx + 3, $spireTop + 6, $cz + 3, Block::AIR);
-		for($dy = 2; $dy <= 5; ++$dy){
-			foreach([[-4, -4], [4, -4], [-4, 4], [4, 4]] as [$px, $pz]){
-				$this->set($out, $cx + $px, $spireTop + $dy, $cz + $pz, Block::PURPUR_BLOCK, Quartz::PILLAR);
-			}
-			for($i = -3; $i <= 3; ++$i){
-				if(abs($i) > 1 || $dy > 3){
-					$this->set($out, $cx + $i, $spireTop + $dy, $cz - 4, Block::PURPUR_BLOCK);
-					$this->set($out, $cx + $i, $spireTop + $dy, $cz + 4, Block::PURPUR_BLOCK);
-					$this->set($out, $cx - 4, $spireTop + $dy, $cz + $i, Block::PURPUR_BLOCK);
-					$this->set($out, $cx + 4, $spireTop + $dy, $cz + $i, Block::PURPUR_BLOCK);
-				}
-			}
-		}
-		$this->fillBox($out, $cx - 4, $spireTop + 6, $cz - 4, $cx + 4, $spireTop + 6, $cz + 4, Block::PURPUR_BLOCK);
-		$this->fillBox($out, $cx - 2, $spireTop + 7, $cz - 2, $cx + 2, $spireTop + 7, $cz + 2, Block::END_BRICKS);
-		$this->set($out, $cx - 1, $spireTop + 2, $cz, Block::CHEST);
-		$this->set($out, $cx + 1, $spireTop + 2, $cz, ($hash & 1) === 0 ? Block::ENDER_CHEST : Block::CHEST);
-		$this->set($out, $cx, $spireTop + 5, $cz, Block::END_ROD, 0);
-	}
+		$rot = ($hash >> 4) & 3;
+		VanillaNbtStructure::place($out, "end_city/base_floor", $ox, $baseY, $oz, $rot, true, $hash);
 
-	private function buildEndShip(ClippedChunkManager $out, int $cx, int $y, int $cz) : void{
-		$y = min(110, $y);
-		// Floating hull in Obsidian keel + Purpur hull + Purpur Stairs bow/stern + End Rod mast beacons
-		for($dx = -6; $dx <= 6; ++$dx){
-			$halfW = abs($dx) >= 5 ? 1 : (abs($dx) >= 3 ? 2 : 3);
-			for($dz = -$halfW; $dz <= $halfW; ++$dz){
-				$this->set($out, $cx + $dx, $y, $cz + $dz, Block::OBSIDIAN);
-				$this->set($out, $cx + $dx, $y + 1, $cz + $dz, Block::PURPUR_BLOCK);
-				if(abs($dz) === $halfW || abs($dx) === 6){
-					$this->set($out, $cx + $dx, $y + 2, $cz + $dz, Block::PURPUR_STAIRS, ($dz < 0 ? 2 : 3));
-				}else{
-					$this->set($out, $cx + $dx, $y + 2, $cz + $dz, Block::AIR);
-				}
-			}
+		// Level 2: second_floor_1 / second_floor_2 (12x8x12)
+		$secondName = ($hash & 1) === 0 ? "end_city/second_floor_1" : "end_city/second_floor_2";
+		VanillaNbtStructure::place($out, $secondName, $cx - 6, $baseY + 4, $cz - 6, $rot, true, $hash >> 1);
+
+		// Level 3: third_floor_1 / third_floor_2 (14x8x14)
+		$thirdName = (($hash >> 1) & 1) === 0 ? "end_city/third_floor_1" : "end_city/third_floor_2";
+		VanillaNbtStructure::place($out, $thirdName, $cx - 7, $baseY + 12, $cz - 7, $rot, true, $hash >> 2);
+
+		// Roof or upper vanilla tower spire
+		if(($hash & 3) !== 0 && $baseY <= 72){
+			VanillaNbtStructure::place($out, "end_city/tower_base", $cx - 3, $baseY + 20, $cz - 3, $rot, true, $hash >> 3);
+			VanillaNbtStructure::place($out, "end_city/tower_piece", $cx - 3, $baseY + 27, $cz - 3, $rot, true, $hash >> 4);
+			VanillaNbtStructure::place($out, "end_city/tower_floor", $cx - 3, $baseY + 31, $cz - 3, $rot, true, $hash >> 5);
+			VanillaNbtStructure::place($out, "end_city/tower_top", $cx - 4, $baseY + 35, $cz - 4, $rot, true, $hash >> 6);
+		}else{
+			VanillaNbtStructure::place($out, "end_city/third_roof", $cx - 8, $baseY + 20, $cz - 8, $rot, true, $hash >> 3);
 		}
-		// Mast + sail crossbeam + glowing End Rod + Treasure Chest
-		for($dy = 2; $dy <= 9; ++$dy){
-			$this->set($out, $cx, $y + $dy, $cz, Block::PURPUR_BLOCK, Quartz::PILLAR);
+
+		// East bridge wing leading either to Mojang End Ship or Fat Tower
+		$bridgeY = min(98, $baseY + 13);
+		VanillaNbtStructure::place($out, "end_city/bridge_piece", $cx + 7, $bridgeY, $cz - 2, 1, true, $hash);
+		VanillaNbtStructure::place($out, "end_city/bridge_piece", $cx + 11, $bridgeY, $cz - 2, 1, true, $hash);
+
+		if($withShip){
+			// Mojang end_city/ship.nbt (13x24x29) docked facing bridge
+			VanillaNbtStructure::place($out, "end_city/ship", $cx + 16, min(98, $bridgeY - 2), $cz - 14, 2, true, $hash);
+		}else{
+			VanillaNbtStructure::place($out, "end_city/fat_tower_base", $cx + 15, $bridgeY - 2, $cz - 6, 1, true, $hash);
+			VanillaNbtStructure::place($out, "end_city/fat_tower_middle", $cx + 15, $bridgeY + 2, $cz - 6, 1, true, $hash >> 2);
+			VanillaNbtStructure::place($out, "end_city/fat_tower_top", $cx + 13, $bridgeY + 10, $cz - 8, 1, true, $hash >> 3);
 		}
-		for($dz = -2; $dz <= 2; ++$dz){
-			$this->set($out, $cx, $y + 7, $cz + $dz, Block::END_BRICKS);
-		}
-		$this->set($out, $cx, $y + 10, $cz, Block::END_ROD, 1);
-		$this->set($out, $cx - 4, $y + 2, $cz, Block::CHEST);
-		$this->set($out, $cx + 5, $y + 2, $cz, Block::END_ROD, 1);
 	}
 
 	private function tryChorusGroves(ClippedChunkManager $out, int $chunkX, int $chunkZ, int $seed) : void{
@@ -403,7 +353,7 @@ class EnderStructurePopulator extends Populator{
 		$r = new Random(self::regionHash($chunkX, $chunkZ, $seed, 0xC40405));
 		$wxCenter = $baseX + 8;
 		$wzCenter = $baseZ + 8;
-		if((($wxCenter * $wxCenter) + ($wzCenter * $wzCenter)) < (210 * 210)){
+		if((($wxCenter * $wxCenter) + ($wzCenter * $wzCenter)) < (900 * 900)){
 			return;
 		}
 		$attempts = $r->nextBoundedInt(3);

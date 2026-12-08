@@ -56,10 +56,9 @@ anti-xray:
   - world
 
 mobs:
- # If enabled, mobs can move around
- # Note: this feature can cause lag in your server when lots of mob are spawned
+ # [EXPERIMENTAL] Limited Mob AI (pathfinding, jumping & head rotation are still basic and may cause lag)
  enable-mob-ai: false
- # Generic Auto Mob Spawning, enable if you want spawn mobs in your world
+ # [EXPERIMENTAL] Generic Auto Mob Spawning, enable if you want spawn mobs in your world
  generic-auto-mob-spawning: false
 
 redstone:

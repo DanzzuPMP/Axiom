@@ -1701,6 +1701,9 @@ class Server{
 		$this->folderpluginloader = $this->getAdvancedProperty("developer.folder-plugin-loader", false);
 
 		$this->mobAiEnabled = $this->getAdvancedProperty("mobs.enable-mob-ai", false);
+		if($this->mobAiEnabled){
+			$this->logger->notice("[EXPERIMENTAL] Mob AI is enabled (basic movement/pathfinding — still under development).");
+		}
 		$this->mobAiTickInterval = max(1, min(5, (int) $this->getAdvancedProperty("mobs.ai-tick-interval", 2)));
 		$this->mobActiveRange = max(16.0, min(96.0, (float) $this->getAdvancedProperty("mobs.active-range", 40.0)));
 		$this->mobMaxPassivePerPlayer = max(1, (int) $this->getAdvancedProperty("mobs.max-passive-per-player", 12));
