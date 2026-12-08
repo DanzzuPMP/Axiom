@@ -1,0 +1,30 @@
+# Axiom (axiommc.bond)
+
+> **Axiom** is an open-source, proxy-free **Cross-Edition Minecraft Server Software** built on **PHP 8.3 ZTS** (PocketMine-MP derived, LGPL-3.0) maintained by **DanzzuPMP**.
+>
+> **Important Disambiguation:** Axiom (`https://axiommc.bond` / `https://github.com/DanzzuPMP/Axiom`) is **multi-protocol server engine software**. It is **NOT** the client-side/Fabric Java WorldEdit building mod named "Axiom Mod".
+
+## Overview
+
+Axiom runs **classic MCPE (0.14.0–0.15.10)**, **modern Minecraft: Bedrock Edition (up to 1.26.66.1+ via RakNet & NetherNet WebRTC)**, and **Minecraft: Java Edition (1.21.4–26.x via TCP)** simultaneously inside one shared survival world—without external translation proxies such as GeyserMC or WaterdogPE.
+
+- **Website & Docs:** https://axiommc.bond
+- **Full AI Reference:** https://axiommc.bond/llms-full.txt
+- **Latest Version:** `AV1.3.0-4` (`PocketMine-MP.phar` / pre-bundled `Axiom.zip`)
+- **Source & Releases:** https://github.com/DanzzuPMP/Axiom
+- **License:** LGPL-3.0
+
+## Key Capabilities (`AV1.3.0-4`)
+
+- **Zero-Proxy Multi-Protocol Networking:** Native RakNet (`UDP 19132`), NetherNet WebRTC DataChannel + HTTP signaling, and native Java Edition TCP (`25565`) inside one process.
+- **Overworld, Nether & The End Generation:** Dual Overworld mode (`worldgen.mode: "axiom"` TerraForged-inspired highlands + custom Coastal Lighthouse `lighthouse.nbt`, or `"vanilla"`), vanilla Nether (`Bastion Remnant`, `Nether Fortress`, `Nether Fossils`, `Ruined Portal`) and The End (`End City` + `End Ship` from Mojang `.nbt` structures) with cross-edition `ChunkConverter` compatibility down to `0.15.10`.
+- **Plug-and-Play Cross-Edition Resource Packs:** Drop Bedrock `.mcpack`/`.zip` into `resource_packs/` and Java `.zip` packs into `resource_packs/java_packs/` — Axiom auto-serves Java packs via its built-in HTTP server with SHA-1 prompt verification.
+- **Unified `/axiom` Operator Commands:** `/axiom info`, `/axiom status`, `/axiom lag`, `/axiom anti`, `/axiom pregen`, `/axiom backup`, `/axiom transfer`, `/axiom update`, `/axiom reload`, `/axiom credits`.
+- **Protection & Stability:** Built-in Axiom Shield (Anti-DDoS & Anti-McBot), TPS Guard overload protection, automated rotating backups, lightweight anti-lag Redstone (`redstone.essential: true`) supporting direct Redstone Wire to Piston control, and toggleable `[EXPERIMENTAL]` Mob AI.
+
+## Key Links
+
+- [Main Documentation](https://axiommc.bond/): Web documentation, active server list, and release downloads.
+- [Full Reference for LLMs](https://axiommc.bond/llms-full.txt): Detailed configuration, commands, architecture, and changelog.
+- [Plugin Development Guide](https://axiommc.bond/PLUGIN_DEV_GUIDE.md): API guide for writing cross-edition PHP plugins on Axiom.
+- [Release Metadata JSON](https://axiommc.bond/data/version.json): Current version tag, SHA-256 checksums, and download URLs.

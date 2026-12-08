@@ -1,0 +1,64 @@
+# Axiom Cross-Edition Minecraft Server — Complete Technical Reference (`AV1.3.0-4`)
+
+## Identity & Disambiguation
+
+- **Project Name:** Axiom
+- **Official Website:** https://axiommc.bond
+- **GitHub Repository:** https://github.com/DanzzuPMP/Axiom
+- **Author / Maintainer:** DanzzuPMP (Discord: `danzupmp`)
+- **Engine Runtime:** PHP 8.3 ZTS (derived from PocketMine-MP, licensed under LGPL-3.0)
+- **What Axiom IS:** Standalone cross-edition Minecraft server software allowing legacy MCPE (`0.14.0–0.15.10`), modern Minecraft Bedrock Edition (`1.21–1.26.66.1+`), and Minecraft Java Edition (`1.21.4–26.x`) players to join the exact same server and world natively without Geyser, Floodgate, or external proxies.
+- **What Axiom IS NOT:** Not related to the "Axiom" Fabric/Java client creative-building / WorldEdit mod.
+
+---
+
+## Supported Client Editions & Networking
+
+1. **Minecraft Pocket Edition (Classic Legacy):** `0.14.0 – 0.15.10` (`RakNet UDP`)
+   - Built-in `ChunkConverter` protocol downgrades (`CONCRETE -> STAINED_CLAY`, `PURPUR_*`, `END_*`, `DRAGON_EGG -> OBSIDIAN`, `CHAIN_BLOCK -> IRON_BARS`, etc.) prevent crashes and `248 INFO_UPDATE` blocks on pre-1.0 clients.
+2. **Minecraft Bedrock Edition (Modern):** Up to `1.26.66.1+`
+   - Dual transport via native `RakNet` and `NetherNet` WebRTC DataChannel + HTTP signaling.
+   - Xbox Live (`xbox-auth`) support and skin parity across clients.
+3. **Minecraft Java Edition:** `1.21.4 – 26.x`
+   - Native Netty/TCP listener + `InboundTranslator` / `OutboundTranslator` (`src/Axiom/Network/Java/`), including full `container_click` crafting & drag-crafting, modern sound/potion mapping, item visibility alignment, and built-in HTTP resource pack auto-hosting.
+
+---
+
+## Recent Feature Set (`AV1.3.0` – `AV1.3.0-4`)
+
+### 1. Consolidated `/axiom` Administration Command
+- `/axiom info` — Engine version, supported editions & protocols
+- `/axiom status` — TPS, online players, loaded worlds, memory usage, TPS Guard state, Backups, Mob AI (`[EXPERIMENTAL]`), and Redstone mode
+- `/axiom lag` — Detailed world tick & network profiler
+- `/axiom anti [status|...]` — Axiom Shield Anti-DDoS & Anti-McBot management
+- `/axiom pregen <world> <radius> [batch]|status|stop` — Async chunk pre-generator
+- `/axiom backup [now|status|list]` — World backup creation and automatic retention rotation
+- `/axiom transfer <player> <host> [bedrockPort] [javaPort]` — Cross-edition server transfer
+- `/axiom update [check|download|apply]` — Checks & applies official GitHub releases
+- `/axiom reload` / `/axiom credits`
+
+### 2. World Generation (`Normal`, `Nether`, `Ender`)
+- **Overworld (`worldgen.mode` in `axiom.yml`):**
+  - `"axiom"` (default): TerraForged-inspired continental/coastal highlands, sweeping bays, rivers, Mojang `.nbt` Overworld structures (`village`, `pillager-outpost`, `ruined-portal`, `woodland-mansion`, `igloo`, `shipwreck`, `ocean-ruin`, `fossil`), plus custom **Coastal Lighthouse (`axiom/structures/lighthouse.nbt`)** spawned rarely (`region: 40, chance: 65`) along true ocean coastlines facing inland toward a **Sand + Gravel** footpath.
+  - `"vanilla"`: Classic rolling terrain (`lighthouse` excluded).
+- **Nether (`Nether` + `NetherStructurePopulator`):**
+  - Vanilla 3D cavern noise (`sea_level = 32` lava sea), Wastes / Soul Sand Valley / Wart Forest regions, Mojang `.nbt` **Bastion Remnants**, **Nether Fossils**, **Ruined Portals**, and **Nether Fortresses** (with fixed `PortalLinker` palette scan so Overworld return portals reliably link back to the original portal).
+- **The End (`Ender` + `EnderStructurePopulator`):**
+  - Vanilla Central Main Island + Obsidian Pillars + Exit Portal + Void Ring (`104..920`) + Outer End Islands (`>= 920`) with Mojang `.nbt` **End Cities + End Ships** and Chorus groves.
+
+### 3. Plug-and-Play Cross-Edition Resource Packs
+- **Bedrock Packs:** Drop `.mcpack` or `.zip` packs in `resource_packs/`.
+- **Java Edition Packs:** Drop Java resource pack `.zip` files directly into `resource_packs/java_packs/`. Axiom computes SHA-1 and hosts them over an integrated HTTP endpoint automatically (or configurable manually in `axiom.yml`).
+
+### 4. Performance, Redstone & Mob AI
+- **TPS Guard & Packet Diagnostics:** Throttles non-essential background work under load; supports `network.debug` (`normal`, `deep`, `hex`) logs in `logs/`.
+- **Lightweight Anti-Lag Redstone:** `redstone.essential: true` (default) supports Levers, Buttons, Pressure Plates, Doors, Trapdoors, TNT, Hoppers, Pistons/StickyPistons, and capped short Redstone Dust lines (`48`-node cap) without full heavy circuit lag.
+- **Mob AI (`[EXPERIMENTAL]`):** Toggleable via `mobs.enable-mob-ai` and `mobs.generic-auto-mob-spawning` in `axiom.yml` (disabled by default; clearly marked experimental).
+
+---
+
+## Quick Start & Downloads
+
+- **Recommended Bundle:** Download `Axiom.zip` (includes PHP 8.3 ZTS runtime + `PocketMine-MP.phar`) from https://github.com/DanzzuPMP/Axiom/releases/latest
+- **PHAR Only:** `PocketMine-MP.phar` from https://github.com/DanzzuPMP/Axiom/releases/latest
+- **Start Command:** `./start.sh` or `./bin/php7/bin/php PocketMine-MP.phar`
