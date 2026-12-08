@@ -42,7 +42,9 @@ final class VanillaNbtStructure{
 			return self::$cache[$relPath];
 		}
 
-		$fullPath = \pocketmine\RESOURCE_PATH . "vanilla/structures/" . $relPath . ".nbt";
+		$fullPath = str_starts_with($relPath, "axiom/")
+			? \pocketmine\RESOURCE_PATH . "axiom/structures/" . substr($relPath, 6) . ".nbt"
+			: \pocketmine\RESOURCE_PATH . "vanilla/structures/" . $relPath . ".nbt";
 		if(!file_exists($fullPath)){
 			return null;
 		}
@@ -413,6 +415,11 @@ final class VanillaNbtStructure{
 			$color = substr($short, 0, -5);
 			return [Block::WOOL, self::colorMeta($color), "none"];
 		}
+		// Concrete
+		if(str_ends_with($short, "_concrete")){
+			$color = substr($short, 0, -9);
+			return [Block::CONCRETE, self::colorMeta($color), "none"];
+		}
 		// Terracotta & glazed terracotta -> Stained Clay
 		if(str_ends_with($short, "_terracotta")){
 			$color = substr($short, 0, -11);
@@ -437,6 +444,12 @@ final class VanillaNbtStructure{
 				return [Block::STONE, 4, "none"];
 			case "polished_andesite":
 				return [Block::STONE, 6, "none"];
+			case "andesite":
+				return [Block::STONE, 5, "none"];
+			case "polished_deepslate":
+				return [Block::CONCRETE, 7, "none"];
+			case "lightning_rod":
+				return [Block::IRON_BARS, 0, "none"];
 			case "cobblestone":
 			case "infested_cobblestone":
 				return [Block::COBBLESTONE, 0, "none"];

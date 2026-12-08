@@ -135,6 +135,7 @@ class StructurePopulator extends Populator{
 		$this->tryOceanRuins($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryRuinedPortal($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryFossil($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		$this->tryLighthouse($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		if((bool) ($this->config["regional-outposts"]["enabled"] ?? false)){
 			$this->tryTaigaCabin($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 			$this->tryForestShrine($clipped, $level, $chunkX, $chunkZ, $seed, $gen);

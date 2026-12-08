@@ -2,6 +2,17 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.0-4
+
+Custom Axiom Overworld structure update adding the Coastal Lighthouse (`axiom/lighthouse.nbt`) exclusive to `worldgen.mode: "axiom"`.
+
+### Added & Improved
+
+- **Coastal Lighthouse Structure (`OverworldStructuresExtension`, `StructurePopulator`, `VanillaNbtStructure`, `axiom.yml`):**
+  - Bundled `lighthouse.nbt` (`19x35x19`) at `resources/axiom/structures/lighthouse.nbt` (Axiom-exclusive structure pool, skipped when `worldgen.mode` is `"vanilla"`).
+  - Placed with low coastal frequency (`structures.lighthouse`: `region: 40`, `chance: 65`, `minSep = 12` chunks) by locating true ocean-edge shorelines (`63 <= y <= 70`) facing open sea on one side and dry land opposite.
+  - Rotates automatically so the front entrance faces inland toward a newly generated curving **Sand + Gravel** coastal footpath (`~22` blocks long, 3–5 blocks wide), levels sloping beach dunes, grounds its cobblestone plinth firmly into the shore, upgrades upper chamber beacon lanterns to glowing `Glowstone`, and safely maps `white_concrete` / `red_concrete` / `polished_deepslate` / `lightning_rod` across Java, `26.66`, and `0.15.10` (zero `248 INFO_UPDATE` blocks).
+
 ## AV1.3.0-3
 
 Vanilla Nether/End worldgen overhaul using Mojang Java `1.21.4` NBT structures, Nether portal return linking fix, direct Redstone wire-to-Piston activation on lightweight mode, and explicit `[EXPERIMENTAL]` Mob AI labeling.

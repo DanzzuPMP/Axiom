@@ -246,6 +246,10 @@ structures:
   enabled: true
   region: 12
   chance: 80
+ lighthouse:
+  enabled: true
+  region: 40
+  chance: 65
  regional-outposts:
   enabled: false
   region: 36

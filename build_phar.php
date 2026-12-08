@@ -35,7 +35,7 @@ $phar->setStub($stub);
 $phar->setMetadata([
     "name" => "Axiom",
     "website" => "axiommc.bond",
-    "version" => "1.3.0-3",
+    "version" => "1.3.0-4",
     "api" => "1.0.0",
     "minecraft" => "0.14.0 - 1.26.66.1+"
 ]);

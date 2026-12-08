@@ -19,6 +19,7 @@ use function is_array;
 use function max;
 use function min;
 use function round;
+use function sin;
 use function sqrt;
 
 /**
@@ -45,8 +46,9 @@ trait OverworldStructuresExtension{
 		"jungle-temple"    => [5, 30, 80, 0xA1B2C3, 10],
 		"igloo"            => [6, 28, 80, 0x44D8E9, 8],
 		"witch-hut"        => [7, 26, 80, 0x33C6D7, 8],
-		"ruined-portal"    => [8, 26, 75, 0x0D1E2F, 8],
-		"shipwreck"        => [9, 22, 75, 0xE1F2A3, 6],
+		"lighthouse"       => [8, 40, 65, 0x714740, 12],
+		"ruined-portal"    => [9, 26, 75, 0x0D1E2F, 8],
+		"shipwreck"        => [10, 22, 75, 0xE1F2A3, 6],
 	];
 
 	private function isTooCloseToOtherLandmarks(int $ccx, int $ccz, int $seed, string $selfKey) : bool{
@@ -797,5 +799,267 @@ trait OverworldStructuresExtension{
 		$fy = 32 + (abs($h >> 14) % 15);
 		$rot = abs($h >> 5) & 3;
 		VanillaNbtStructure::place($out, $tpl, $ox, $fy, $oz, $rot, false, $h);
+	}
+
+	/**
+	 * Custom Axiom Overworld Coastal Lighthouse (`axiom/lighthouse.nbt`, 19x35x19).
+	 * Spawns exclusively in worldgen.mode = "axiom" along true ocean beach edges, facing inland,
+	 * with a meandering sand + gravel footpath leading from the entrance toward the coast shore.
+	 */
+	private function tryLighthouse(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed, ?Normal $gen) : void{
+		if($gen === null || $gen->getWorldgenMode() !== "axiom"){
+			return;
+		}
+		[$enabled, $region, $chance] = $this->resolveStructureRule("lighthouse", 40, 65);
+		if(!$enabled){
+			return;
+		}
+
+		$rx = self::floorDiv($chunkX, $region);
+		$rz = self::floorDiv($chunkZ, $region);
+		$salt = 0x714740;
+		$h = self::regionHash($rx, $rz, $seed, $salt);
+		if((abs($h >> 19) % 100) >= $chance){
+			return;
+		}
+
+		$cacheKey = "$seed:$salt:$region:$chance:$rx:$rz";
+		if(isset(self::$anchorCache[$cacheKey])){
+			$winner = self::$anchorCache[$cacheKey];
+		}else{
+			$winner = false;
+			$margin = min(4, max(2, (int) ($region / 5)));
+			$span = max(1, $region - $margin * 2);
+			$dirs = [
+				0 => [0, -1], // North (-Z)
+				1 => [1, 0],  // East  (+X)
+				2 => [0, 1],  // South (+Z)
+				3 => [-1, 0], // West  (-X)
+			];
+
+			for($p = 0; $p < 32; ++$p){
+				$ph = $p === 0 ? $h : self::regionHash($rx + $p * 19, $rz - $p * 37, $seed, $salt ^ ($p * 0x9E3779));
+				$ccx = $rx * $region + $margin + (abs($ph) % $span);
+				$ccz = $rz * $region + $margin + (abs($ph >> 8) % $span);
+				$px0 = ($ccx << 4) + 8;
+				$pz0 = ($ccz << 4) + 8;
+				[$py0, $pb0] = $this->sampleSurface($level, $px0, $pz0, $gen);
+
+				$chosenLandDir = -1;
+				$cxMid = $px0;
+				$czMid = $pz0;
+
+				// Step from probe toward nearby sea waterline (if probe is near coast)
+				$dOrder = ($ph >> 4) & 3;
+				for($di = 0; $di < 4 && $chosenLandDir < 0; ++$di){
+					$dIdx = ($dOrder + $di) & 3;
+					[$ldx, $ldz] = $dirs[$dIdx];
+					$seaDirIdx = ($dIdx + 2) & 3;
+					[$sdx, $sdz] = $dirs[$seaDirIdx];
+
+					// Must be moving from coastal land toward sea or vice versa within ~96 blocks
+					$waterX = null;
+					$waterZ = null;
+					if($py0 >= 63 && $py0 <= 78 && $pb0 !== Biome::OCEAN && $pb0 !== Biome::RIVER){
+						for($step = 24; $step <= 96; $step += 24){
+							[$wy, ] = $this->sampleSurface($level, $px0 + $sdx * $step, $pz0 + $sdz * $step, $gen);
+							if($wy <= 61){
+								$waterX = $px0 + $sdx * $step;
+								$waterZ = $pz0 + $sdz * $step;
+								break;
+							}
+						}
+					}elseif($py0 <= 61){
+						for($step = 24; $step <= 96; $step += 24){
+							[$ly, $lb] = $this->sampleSurface($level, $px0 + $ldx * $step, $pz0 + $ldz * $step, $gen);
+							if($ly >= 63 && $ly <= 76 && $lb !== Biome::OCEAN && $lb !== Biome::RIVER){
+								$waterX = $px0;
+								$waterZ = $pz0;
+								break;
+							}
+						}
+					}
+					if($waterX === null){
+						continue;
+					}
+
+					// Walk inland from water toward land in 8-block steps to find exact shore edge
+					$edgeX = $waterX;
+					$edgeZ = $waterZ;
+					for($w = 0; $w <= 12; ++$w){
+						$tx = $waterX + $ldx * ($w * 8);
+						$tz = $waterZ + $ldz * ($w * 8);
+						[$ty, $tb] = $this->sampleSurface($level, $tx, $tz, $gen);
+						if($ty >= 63 && $ty <= 70 && $tb !== Biome::OCEAN && $tb !== Biome::RIVER && $tb !== Biome::SWAMP){
+							// Step 12 blocks inland so lighthouse plinth rests cleanly on beach edge
+							$candX = $tx + $ldx * 12;
+							$candZ = $tz + $ldz * 12;
+							[$cy, $cBiome] = $this->sampleSurface($level, $candX, $candZ, $gen);
+							if($cy < 63 || $cy > 70 || $cBiome === Biome::OCEAN || $cBiome === Biome::RIVER || $cBiome === Biome::SWAMP){
+								break;
+							}
+							// Confirm real sea/ocean in seaDir (at 24 & 72 blocks) and dry land in landDir (at 18 & 28 blocks)
+							[$s1Y, ] = $this->sampleSurface($level, $candX + $sdx * 24, $candZ + $sdz * 24, $gen);
+							[$sDeepY, $sDeepB] = $this->sampleSurface($level, $candX + $sdx * 72, $candZ + $sdz * 72, $gen);
+							if($s1Y > 62 || ($sDeepB !== Biome::OCEAN && $sDeepY > 57)){
+								break;
+							}
+							[$l1Y, $l1B] = $this->sampleSurface($level, $candX + $ldx * 18, $candZ + $ldz * 18, $gen);
+							[$l2Y, $l2B] = $this->sampleSurface($level, $candX + $ldx * 28, $candZ + $ldz * 28, $gen);
+							if(
+								$l1B === Biome::OCEAN || $l1B === Biome::RIVER || $l1B === Biome::SWAMP ||
+								$l2B === Biome::OCEAN || $l2B === Biome::RIVER ||
+								$l1Y < 63 || $l1Y > 78 || $l2Y < 63 || $l2Y > 82
+							){
+								break;
+							}
+
+							$anchorCx = $candX >> 4;
+							$anchorCz = $candZ >> 4;
+							// Keep inside same region bounds
+							if(self::floorDiv($anchorCx, $region) !== $rx || self::floorDiv($anchorCz, $region) !== $rz){
+								break;
+							}
+							if(VillagePopulator::hasVillageInRegion($anchorCx, $anchorCz, $seed, $this->config)){
+								break;
+							}
+							if($this->isTooCloseToOtherLandmarks($anchorCx, $anchorCz, $seed, "lighthouse")){
+								break;
+							}
+
+							$cxMid = $candX;
+							$czMid = $candZ;
+							$chosenLandDir = $dIdx;
+							break;
+						}
+					}
+				}
+
+				if($chosenLandDir < 0){
+					continue;
+				}
+				[$cy, ] = $this->sampleSurface($level, $cxMid, $czMid, $gen);
+
+				$ox = $cxMid - 9;
+				$oz = $czMid - 9;
+				$minY = $cy;
+				$maxY = $cy;
+				$badTerrain = false;
+				foreach([[$ox + 2, $oz + 2], [$ox + 16, $oz + 2], [$ox + 2, $oz + 16], [$ox + 16, $oz + 16], [$ox + 9, $oz + 2], [$ox + 9, $oz + 16], [$ox + 2, $oz + 9], [$ox + 16, $oz + 9]] as [$sx, $sz]){
+					[$sy, $sb] = $this->sampleSurface($level, $sx, $sz, $gen);
+					if($sy < 60 || $sy > 74 || $sb === Biome::RIVER){
+						$badTerrain = true;
+						break;
+					}
+					if($sy < $minY) $minY = $sy;
+					if($sy > $maxY) $maxY = $sy;
+				}
+				if($badTerrain || ($maxY - $minY) > 6){
+					continue;
+				}
+
+				$gy = max(63, min(71, $minY + 1));
+				// Template entrance is on North (-Z) face (rotSteps 0=N, 1=E, 2=S, 3=W)
+				$winner = [$ph, $ox, $oz, $gy, $chosenLandDir];
+				break;
+			}
+
+			self::$anchorCache[$cacheKey] = $winner;
+		}
+
+		if(!is_array($winner)){
+			return;
+		}
+		[$h, $ox, $oz, $gy, $landDir] = $winner;
+		if(!$this->overlapsChunk($ox - 28, $oz - 28, 19 + 56, 19 + 56, $chunkX, $chunkZ)){
+			return;
+		}
+
+		// Clear beach trees/foliage, level sloping dunes across tower plinth, and ground into shore
+		$this->clearVegetatedSpace($out, $ox, $gy, $oz, 19, 36, 19);
+		for($lx = 0; $lx < 19; ++$lx){
+			for($lz = 0; $lz < 19; ++$lz){
+				$dx = $lx - 9;
+				$dz = $lz - 9;
+				if(($dx * $dx + $dz * $dz) > 90){
+					continue;
+				}
+				$wx = $ox + $lx;
+				$wz = $oz + $lz;
+				if($out->contains($wx, $wz)){
+					for($cyClear = $gy + 1; $cyClear <= min(124, $gy + 8); ++$cyClear){
+						$cid = $out->getBlockIdAt($wx, $cyClear, $wz);
+						if($cid !== Block::AIR && $cid !== Block::STILL_WATER && $cid !== Block::WATER){
+							$out->setBlockIdAt($wx, $cyClear, $wz, Block::AIR);
+						}
+					}
+				}
+				$this->groundColumn($out, $wx, $gy, $wz, Block::COBBLESTONE, 0, 10);
+			}
+		}
+
+		VanillaNbtStructure::place(
+			$out,
+			"axiom/lighthouse",
+			$ox,
+			$gy,
+			$oz,
+			$landDir,
+			true,
+			$h,
+			false,
+			static function(int $id, int $meta, int $wx, int $wy, int $wz, int $lx, int $ly, int $lz) : ?array{
+				// Upgrade beacon lanterns inside the upper glass lantern room to bright Glowstone
+				if($id === Block::TORCH && $ly >= 20){
+					return [Block::GLOWSTONE, 0];
+				}
+				return [$id, $meta];
+			}
+		);
+
+		// Build meandering Sand + Gravel footpath from entrance inland onto beach/meadow
+		$dirs = [0 => [0, -1], 1 => [1, 0], 2 => [0, 1], 3 => [-1, 0]];
+		[$fdx, $fdz] = $dirs[$landDir];
+		$perpX = -$fdz;
+		$perpZ = $fdx;
+		$cxMid = $ox + 9;
+		$czMid = $oz + 9;
+
+		for($t = 0; $t <= 22; ++$t){
+			$dist = 10 + $t;
+			$curve = (int) round(sin($t * 0.34 + (($h & 7) * 0.4)) * 1.8);
+			$pathX = $cxMid + $fdx * $dist + $perpX * $curve;
+			$pathZ = $czMid + $fdz * $dist + $perpZ * $curve;
+			$halfW = ($t < 3) ? 2 : 1;
+
+			for($wOff = -$halfW; $wOff <= $halfW; ++$wOff){
+				$wx = $pathX + $perpX * $wOff;
+				$wz = $pathZ + $perpZ * $wOff;
+				if(!$out->contains($wx, $wz)){
+					continue;
+				}
+				[$sy, $sb] = $this->sampleSurface($level, $wx, $wz, $gen);
+				if($sy < 63 || $sy > 84 || $sb === Biome::OCEAN || $sb === Biome::RIVER){
+					continue;
+				}
+				// Clear grass/flowers/snow above footpath tile
+				for($ay = 1; $ay <= 3; ++$ay){
+					$aboveId = $out->getBlockIdAt($wx, $sy + $ay, $wz);
+					if(
+						$aboveId === Block::TALL_GRASS || $aboveId === Block::DANDELION || $aboveId === Block::RED_FLOWER ||
+						$aboveId === Block::DOUBLE_PLANT || $aboveId === Block::SNOW_LAYER || $aboveId === Block::DEAD_BUSH ||
+						$aboveId === Block::CACTUS
+					){
+						$out->setBlockIdAt($wx, $sy + $ay, $wz, Block::AIR);
+					}
+				}
+				$mix = abs($wx * 31 + $wz * 17 + $h + $t);
+				$tileId = ($t === 0 && abs($wOff) <= 1 && ($mix % 3) === 0)
+					? Block::COBBLESTONE
+					: (($mix % 5) < 2 ? Block::GRAVEL : Block::SAND);
+				$this->groundColumn($out, $wx, $sy, $wz, Block::SANDSTONE, 0, 2);
+				$this->setBlock($out, $wx, $sy, $wz, $tileId, 0);
+			}
+		}
 	}
 }
