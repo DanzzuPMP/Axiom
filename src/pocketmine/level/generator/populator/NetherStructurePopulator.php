@@ -54,7 +54,7 @@ class NetherStructurePopulator extends Populator{
 		$out = new ClippedChunkManager($level, $chunkX, $chunkZ);
 
 		$this->tryNetherComplex($out, $chunkX, $chunkZ, $seed);
-		$this->tryNetherFossil($out, $chunkX, $chunkZ, $seed);
+		$this->tryNetherFossil($out, $level, $chunkX, $chunkZ, $seed);
 		$this->tryRuinedPortal($out, $chunkX, $chunkZ, $seed);
 	}
 
@@ -162,7 +162,7 @@ class NetherStructurePopulator extends Populator{
 	}
 
 	private function buildFortress(ClippedChunkManager $out, int $chunkX, int $chunkZ, int $cx, int $cz, int $hash) : void{
-		if(!$this->overlapsChunk($cx - 30, $cz - 30, $cx + 30, $cz + 30, $chunkX, $chunkZ)){
+		if(!$this->overlapsChunk($cx - 32, $cz - 32, $cx + 32, $cz + 32, $chunkX, $chunkZ)){
 			return;
 		}
 		$y = 50 + (($hash >> 18) % 10);
@@ -293,7 +293,7 @@ class NetherStructurePopulator extends Populator{
 		$this->buildSupportPillar($out, $cx + 4, $y - 1, $cz + 4);
 	}
 
-	private function tryNetherFossil(ClippedChunkManager $out, int $chunkX, int $chunkZ, int $seed) : void{
+	private function tryNetherFossil(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $seed) : void{
 		// Vanilla nether_fossils: spacing=2 chunks (32 blocks), salt=14357921
 		$region = 32;
 		$wx = $chunkX << 4;
@@ -306,18 +306,17 @@ class NetherStructurePopulator extends Populator{
 		}
 		$fx = ($rx * $region) + 8 + (($h >> 3) % 16);
 		$fz = ($rz * $region) + 8 + (($h >> 9) % 16);
-		if(!$this->overlapsChunk($fx - 4, $fz - 4, $fx + 7, $fz + 7, $chunkX, $chunkZ)){
+		if(!$this->overlapsChunk($fx, $fz, $fx + 7, $fz + 7, $chunkX, $chunkZ)){
 			return;
 		}
 
-		// Find open Soul Sand surface in current chunk nearby
+		// Find open Soul Sand surface from the surrounding 3x3 chunk window so outer chunks never slice the fossil
 		$baseY = -1;
 		for($y = 33; $y <= 78; ++$y){
 			if(
-				$out->contains($fx, $fz) &&
-				$out->getBlockIdAt($fx, $y, $fz) === Block::SOUL_SAND &&
-				$out->getBlockIdAt($fx, $y + 1, $fz) === Block::AIR &&
-				$out->getBlockIdAt($fx, $y + 4, $fz) === Block::AIR
+				$level->getBlockIdAt($fx, $y, $fz) === Block::SOUL_SAND &&
+				$level->getBlockIdAt($fx, $y + 1, $fz) === Block::AIR &&
+				$level->getBlockIdAt($fx, $y + 4, $fz) === Block::AIR
 			){
 				$baseY = $y;
 				break;
@@ -348,7 +347,7 @@ class NetherStructurePopulator extends Populator{
 				}
 				$cx = ($rx * $region) + 64 + (($h >> 4) % ($region - 128));
 				$cz = ($rz * $region) + 64 + (($h >> 12) % ($region - 128));
-				if(!$this->overlapsChunk($cx - 10, $cz - 10, $cx + 10, $cz + 10, $chunkX, $chunkZ)){
+				if(!$this->overlapsChunk($cx - 6, $cz - 6, $cx + 12, $cz + 12, $chunkX, $chunkZ)){
 					continue;
 				}
 

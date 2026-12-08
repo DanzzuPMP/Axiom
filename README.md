@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://axiommc.bond">Website &amp; Docs</a> |
   <a href="https://axiommc.bond/#servers">Active Servers</a> |
-  <a href="https://github.com/DanzzuPMP/Axiom/releases/latest">Downloads (AV1.3.0-5)</a> |
+  <a href="https://github.com/DanzzuPMP/Axiom/releases/latest">Downloads (AV1.3.0-6)</a> |
   <a href="https://axiommc.bond/llms.txt">llms.txt</a> |
   <a href="https://github.com/DanzzuPMP/Axiom/issues">Report a Bug</a>
 </p>
@@ -28,7 +28,7 @@ Axiom is a high-performance multi-protocol Minecraft server running on **PHP 8.3
 
 Full setup documentation, supported client version lists, plugin development guides, live server statistics, and release checksums are hosted on **[axiommc.bond](https://axiommc.bond)** (AI/LLM summary at **[axiommc.bond/llms.txt](https://axiommc.bond/llms.txt)**).
 
-## Key Highlights (`AV1.3.0-5`)
+## Key Highlights (`AV1.3.0-6`)
 
 - **Proxy-Free Cross-Play:** Runs RakNet UDP, NetherNet WebRTC/HTTP signaling, and Java Edition TCP inside a single server process.
 - **Overworld, Nether & The End Worldgen:**

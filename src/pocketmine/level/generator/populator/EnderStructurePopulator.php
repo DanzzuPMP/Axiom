@@ -10,8 +10,8 @@ declare(strict_types=1);
 namespace pocketmine\level\generator\populator;
 
 use pocketmine\block\Block;
-use pocketmine\block\Quartz;
 use pocketmine\level\ChunkManager;
+use pocketmine\level\generator\ender\Ender;
 use pocketmine\utils\Random;
 use function abs;
 use function cos;
@@ -54,10 +54,10 @@ class EnderStructurePopulator extends Populator{
 		$seed = $level->getSeed();
 		$out = new ClippedChunkManager($level, $chunkX, $chunkZ);
 
-		$this->tryExitPortal($out, $chunkX, $chunkZ);
+		$this->tryExitPortal($out, $level, $chunkX, $chunkZ);
 		$this->tryObsidianPillars($out, $chunkX, $chunkZ, $seed);
-		$this->tryGatewayShrine($out, $chunkX, $chunkZ, 72, 0);
-		$this->tryGatewayShrine($out, $chunkX, $chunkZ, 1024, 0);
+		$this->tryGatewayShrine($out, $level, $chunkX, $chunkZ, 72, 0);
+		$this->tryGatewayShrine($out, $level, $chunkX, $chunkZ, 1024, 0);
 		$this->tryOuterEndCities($out, $chunkX, $chunkZ, $seed);
 		$this->tryChorusGroves($out, $chunkX, $chunkZ, $seed);
 	}
@@ -99,16 +99,13 @@ class EnderStructurePopulator extends Populator{
 		return -1;
 	}
 
-	private function tryExitPortal(ClippedChunkManager $out, int $chunkX, int $chunkZ) : void{
+	private function tryExitPortal(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ) : void{
 		if(!$this->overlapsChunk(-4, -4, 4, 4, $chunkX, $chunkZ)){
 			return;
 		}
-		$baseY = 64;
-		for($y = 85; $y >= 46; --$y){
-			if($out->getBlockIdAt(0, $y, 0) === Block::END_STONE){
-				$baseY = $y;
-				break;
-			}
+		$baseY = $this->findTopEndStone($level, 0, 0, 46, 85);
+		if($baseY < 0){
+			$baseY = 64;
 		}
 		for($dx = -3; $dx <= 3; ++$dx){
 			for($dz = -3; $dz <= 3; ++$dz){
@@ -184,12 +181,12 @@ class EnderStructurePopulator extends Populator{
 		}
 	}
 
-	private function tryGatewayShrine(ClippedChunkManager $out, int $chunkX, int $chunkZ, int $gx, int $gz) : void{
+	private function tryGatewayShrine(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $gx, int $gz) : void{
 		if(!$this->overlapsChunk($gx - 4, $gz - 4, $gx + 4, $gz + 4, $chunkX, $chunkZ)){
 			return;
 		}
 
-		$floorY = $this->findTopEndStone($out, $gx, $gz, 48, 80);
+		$floorY = $this->findTopEndStone($level, $gx, $gz, 48, 80);
 		if($floorY < 0){
 			$floorY = 63;
 		}
@@ -237,10 +234,14 @@ class EnderStructurePopulator extends Populator{
 	}
 
 	private function tryOuterEndCities(ClippedChunkManager $out, int $chunkX, int $chunkZ, int $seed) : void{
-		// Fixed showcase End City + End Ship next to the Outer End Return Gateway (1024, 0)
-		$this->tryBuildEndCityCluster($out, $chunkX, $chunkZ, 1052, 8, $seed ^ 0x1024, true);
+		$enderGen = Ender::forSeed($seed);
 
-		$region = 256;
+		// Fixed showcase End City + End Ship next to the Outer End Return Gateway (1024, 0)
+		$this->tryBuildEndCityCluster($out, $chunkX, $chunkZ, 1052, 8, $seed ^ 0x1024, true, $enderGen, true);
+
+		$region = 384; // 24 chunks apart cleanly, margin 96 -> minimum 192+ blocks separation
+		$margin = 96;
+		$span = $region - ($margin * 2);
 		$wx = $chunkX << 4;
 		$wz = $chunkZ << 4;
 		$rxBase = self::floorDiv($wx, $region);
@@ -251,41 +252,49 @@ class EnderStructurePopulator extends Populator{
 				$rx = $rxBase + $drx;
 				$rz = $rzBase + $drz;
 				$h = self::regionHash($rx, $rz, $seed, 0xE1DC17);
-				if(($h % 100) >= 62){
+				if(($h % 100) >= 65){
 					continue;
 				}
 
-				$cx = ($rx * $region) + 64 + (($h >> 4) % 128);
-				$cz = ($rz * $region) + 64 + (($h >> 12) % 128);
-				if((($cx * $cx) + ($cz * $cz)) < (420 * 420)){
+				$cx = ($rx * $region) + $margin + (($h >> 4) % $span);
+				$cz = ($rz * $region) + $margin + (($h >> 12) % $span);
+				if(abs($cx - 1052) < 160 && abs($cz - 8) < 160){
+					continue; // Keep showcase End City unobstructed
+				}
+				if((($cx * $cx) + ($cz * $cz)) < (900 * 900)){
 					continue;
 				}
-				if(abs($cx - 1052) < 60 && abs($cz - 8) < 60){
-					continue; // Avoid overlapping showcase city
-				}
-				if((($cx * $cx) + ($cz * $cz)) < (980 * 980)){
-					continue;
-				}
-				$this->tryBuildEndCityCluster($out, $chunkX, $chunkZ, $cx, $cz, $h, ($h % 3) === 0);
+				$this->tryBuildEndCityCluster($out, $chunkX, $chunkZ, $cx, $cz, $h, ($h % 3) === 0, $enderGen, false);
 			}
 		}
 	}
 
-	private function tryBuildEndCityCluster(ClippedChunkManager $out, int $chunkX, int $chunkZ, int $cx, int $cz, int $hash, bool $withShip) : void{
-		if(!$this->overlapsChunk($cx - 38, $cz - 38, $cx + 48, $cz + 38, $chunkX, $chunkZ)){
+	private function tryBuildEndCityCluster(ClippedChunkManager $out, int $chunkX, int $chunkZ, int $cx, int $cz, int $hash, bool $withShip, Ender $enderGen, bool $isShowcase = false) : void{
+		// Full bounds: main tower [cx-8..cx+8, cz-8..cz+8] + East bridge/ship/fat tower up to [cx+49, cz-8..cz+8]
+		if(!$this->overlapsChunk($cx - 12, $cz - 12, $cx + 49, $cz + 12, $chunkX, $chunkZ)){
 			return;
 		}
-		$baseY = $this->findTopEndStone($out, $cx, $cz, 48, 86);
-		if($baseY < 0){
-			$baseY = 60;
-			for($dx = -6; $dx <= 6; ++$dx){
-				for($dz = -6; $dz <= 6; ++$dz){
-					if(($dx * $dx + $dz * $dz) <= 38){
-						$this->set($out, $cx + $dx, $baseY, $cz + $dz, Block::END_STONE);
-						$this->set($out, $cx + $dx, $baseY - 1, $cz + $dz, Block::END_STONE);
-					}
-				}
+		$baseY = $enderGen->sampleSurfaceTop($cx, $cz);
+		if($isShowcase){
+			$baseY = $baseY >= 48 ? $baseY : 63;
+		}else{
+			if($baseY < 48){
+				return; // Never generate floating End Cities in empty void
 			}
+			$minY = $baseY;
+			$maxY = $baseY;
+			foreach([[-6, -6], [6, -6], [-6, 6], [6, 6], [0, -6], [0, 6], [-6, 0], [6, 0]] as [$dx, $dz]){
+				$cy = $enderGen->sampleSurfaceTop($cx + $dx, $cz + $dz);
+				if($cy < 48){
+					return; // Do not overhang void cliffs on tower footprint
+				}
+				if($cy < $minY) $minY = $cy;
+				if($cy > $maxY) $maxY = $cy;
+			}
+			if(($maxY - $minY) > 6){
+				return;
+			}
+			$baseY = $minY + 1;
 		}
 
 		$this->buildEndCityFromNbt($out, $cx, $baseY, $cz, $hash, $withShip);
@@ -297,7 +306,7 @@ class EnderStructurePopulator extends Populator{
 		$oz = $cz - 5;
 		for($dx = 0; $dx < 10; ++$dx){
 			for($dz = 0; $dz < 10; ++$dz){
-				for($dy = 1; $dy <= 4; ++$dy){
+				for($dy = 1; $dy <= 6; ++$dy){
 					if(!$out->contains($ox + $dx, $oz + $dz)){
 						continue;
 					}
@@ -333,17 +342,18 @@ class EnderStructurePopulator extends Populator{
 		}
 
 		// East bridge wing leading either to Mojang End Ship or Fat Tower
-		$bridgeY = min(98, $baseY + 13);
+		$bridgeY = min(90, $baseY + 13);
 		VanillaNbtStructure::place($out, "end_city/bridge_piece", $cx + 7, $bridgeY, $cz - 2, 1, true, $hash);
 		VanillaNbtStructure::place($out, "end_city/bridge_piece", $cx + 11, $bridgeY, $cz - 2, 1, true, $hash);
+		VanillaNbtStructure::place($out, "end_city/bridge_end", $cx + 15, $bridgeY, $cz - 2, 1, true, $hash);
 
 		if($withShip){
-			// Mojang end_city/ship.nbt (13x24x29) docked facing bridge
-			VanillaNbtStructure::place($out, "end_city/ship", $cx + 16, min(98, $bridgeY - 2), $cz - 14, 2, true, $hash);
+			// Mojang end_city/ship.nbt (13x24x29) rotated 90 deg CW (29x24x13) stern at cx+18 facing East bow
+			VanillaNbtStructure::place($out, "end_city/ship", $cx + 18, min(88, $bridgeY - 2), $cz - 6, 1, true, $hash);
 		}else{
-			VanillaNbtStructure::place($out, "end_city/fat_tower_base", $cx + 15, $bridgeY - 2, $cz - 6, 1, true, $hash);
-			VanillaNbtStructure::place($out, "end_city/fat_tower_middle", $cx + 15, $bridgeY + 2, $cz - 6, 1, true, $hash >> 2);
-			VanillaNbtStructure::place($out, "end_city/fat_tower_top", $cx + 13, $bridgeY + 10, $cz - 8, 1, true, $hash >> 3);
+			VanillaNbtStructure::place($out, "end_city/fat_tower_base", $cx + 17, $bridgeY - 2, $cz - 6, 1, true, $hash);
+			VanillaNbtStructure::place($out, "end_city/fat_tower_middle", $cx + 17, $bridgeY + 2, $cz - 6, 1, true, $hash >> 2);
+			VanillaNbtStructure::place($out, "end_city/fat_tower_top", $cx + 15, $bridgeY + 10, $cz - 8, 1, true, $hash >> 3);
 		}
 	}
 

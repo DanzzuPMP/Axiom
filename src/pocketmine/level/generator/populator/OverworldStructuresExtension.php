@@ -32,6 +32,9 @@ trait OverworldStructuresExtension{
 	/** @var array<string, mixed> */
 	private static array $anchorCache = [];
 
+	/** @var array<string, mixed> */
+	private static array $higherProbeCache = [];
+
 	/**
 	 * Priority hierarchy for cross-structure separation:
 	 * Higher-priority (smaller index) structures claim regions first; lower-priority structures
@@ -39,19 +42,23 @@ trait OverworldStructuresExtension{
 	 * [key => [priority, defRegion, defChance, salt, minSepChunks]]
 	 */
 	private const LANDMARK_SETS = [
-		"woodland-mansion" => [1, 56, 75, 0xC7D8E9, 12],
-		"ocean-monument"   => [2, 34, 75, 0xD8E9FA, 10],
-		"pillager-outpost" => [3, 30, 75, 0xB4C5D6, 10],
-		"desert-temple"    => [4, 30, 80, 0x11A2B3, 10],
-		"jungle-temple"    => [5, 30, 80, 0xA1B2C3, 10],
-		"igloo"            => [6, 28, 80, 0x44D8E9, 8],
-		"witch-hut"        => [7, 26, 80, 0x33C6D7, 8],
-		"lighthouse"       => [8, 34, 60, 0x714740, 5],
-		"ruined-portal"    => [9, 26, 75, 0x0D1E2F, 8],
-		"shipwreck"        => [10, 22, 75, 0xE1F2A3, 6],
+		"woodland-mansion" => [1, 56, 75, 0xC7D8E9, 16],
+		"ocean-monument"   => [2, 34, 75, 0xD8E9FA, 14],
+		"pillager-outpost" => [3, 30, 75, 0xB4C5D6, 14],
+		"desert-temple"    => [4, 30, 80, 0x11A2B3, 14],
+		"jungle-temple"    => [5, 30, 80, 0xA1B2C3, 14],
+		"igloo"            => [6, 28, 80, 0x44D8E9, 12],
+		"witch-hut"        => [7, 26, 80, 0x33C6D7, 12],
+		"lighthouse"       => [8, 34, 60, 0x714740, 10],
+		"ruined-portal"    => [9, 26, 75, 0x0D1E2F, 12],
+		"shipwreck"        => [10, 22, 75, 0xE1F2A3, 10],
 	];
 
-	private function isTooCloseToOtherLandmarks(int $ccx, int $ccz, int $seed, string $selfKey) : bool{
+	private static function regionMargin(int $region) : int{
+		return min(10, max(5, (int) ($region / 4)));
+	}
+
+	private function isTooCloseToOtherLandmarks(int $ccx, int $ccz, int $seed, string $selfKey, ?ChunkManager $level = null, ?Normal $gen = null) : bool{
 		$selfMeta = self::LANDMARK_SETS[$selfKey] ?? null;
 		if($selfMeta === null){
 			return false;
@@ -69,29 +76,59 @@ trait OverworldStructuresExtension{
 			$minDist = max($selfSep, $otherSep);
 			$rx = self::floorDiv($ccx, $region);
 			$rz = self::floorDiv($ccz, $region);
-			$margin = min(4, max(1, (int) ($region / 5)));
+			$margin = self::regionMargin($region);
 			$span = max(1, $region - $margin * 2);
 
 			for($drx = -1; $drx <= 1; ++$drx){
 				for($drz = -1; $drz <= 1; ++$drz){
 					$orx = $rx + $drx;
 					$orz = $rz + $drz;
+					$minBoxX = $orx * $region + $margin;
+					$maxBoxX = $minBoxX + $span - 1;
+					$minBoxZ = $orz * $region + $margin;
+					$maxBoxZ = $minBoxZ + $span - 1;
+					if($ccx + $minDist < $minBoxX || $ccx - $minDist > $maxBoxX || $ccz + $minDist < $minBoxZ || $ccz - $minDist > $maxBoxZ){
+						continue;
+					}
 					$oh = self::regionHash($orx, $orz, $seed, $otherSalt);
 					if((abs($oh >> 19) % 100) >= $chance){
 						continue;
 					}
-					// Fast check against resolved winner if cached, otherwise primary grid anchor
 					$cachePrefix = "$seed:$otherSalt:$region:$chance:$orx:$orz";
 					$cached = self::$anchorCache[$cachePrefix] ?? null;
 					if(is_array($cached)){
-						$ocx = $cached[1];
-						$ocz = $cached[2];
+						if(abs($ccx - $cached[1]) <= $minDist && abs($ccz - $cached[2]) <= $minDist){
+							return true;
+						}
+						continue;
+					}
+					// Deterministic multi-probe fallback when neighboring region wasn't cached in this worker thread yet
+					if($gen !== null && $level !== null){
+						if(!isset(self::$higherProbeCache[$cachePrefix])){
+							$pts = [];
+							for($p = 0; $p < 6; ++$p){
+								$ph = $p === 0 ? $oh : self::regionHash($orx + $p * 17, $orz - $p * 31, $seed, $otherSalt ^ ($p * 0x9E3779));
+								$pts[] = [
+									$orx * $region + $margin + (abs($ph) % $span),
+									$orz * $region + $margin + (abs($ph >> 8) % $span),
+								];
+							}
+							if(count(self::$higherProbeCache) > 1024){
+								self::$higherProbeCache = [];
+							}
+							self::$higherProbeCache[$cachePrefix] = $pts;
+						}
+						foreach(self::$higherProbeCache[$cachePrefix] as [$ocx, $ocz]){
+							if(abs($ccx - $ocx) <= $minDist && abs($ccz - $ocz) <= $minDist){
+								return true;
+							}
+						}
 					}else{
 						$ocx = $orx * $region + $margin + (abs($oh) % $span);
 						$ocz = $orz * $region + $margin + (abs($oh >> 8) % $span);
-					}
-					if(abs($ccx - $ocx) <= $minDist && abs($ccz - $ocz) <= $minDist){
-						return true;
+						if(abs($ccx - $ocx) <= $minDist && abs($ccz - $ocz) <= $minDist){
+							return true;
+						}
 					}
 				}
 			}
@@ -129,7 +166,7 @@ trait OverworldStructuresExtension{
 		string $key, int $defRegion, int $defChance, int $salt,
 		int $w, int $d, int $offsetX, int $offsetZ,
 		array $allowedBiomes, int $maxSpan, int $minY, int $maxY,
-		bool $allowWater = false, bool $skipNearVillage = true, int $chunkRadius = 2, int $maxProbes = 16
+		bool $allowWater = false, bool $skipNearVillage = true, int $chunkRadius = 2, int $maxProbes = 16, int $clipPad = 0
 	) : ?array{
 		[$enabled, $region, $chance] = $this->resolveStructureRule($key, $defRegion, $defChance);
 		if(!$enabled){
@@ -147,7 +184,7 @@ trait OverworldStructuresExtension{
 			$winner = self::$anchorCache[$cacheKey];
 		}else{
 			$winner = false;
-			$margin = min(4, max(1, (int) ($region / 5)));
+			$margin = self::regionMargin($region);
 			$span = max(1, $region - $margin * 2);
 			$probes = $gen !== null ? $maxProbes : 1;
 
@@ -156,10 +193,10 @@ trait OverworldStructuresExtension{
 				$ccx = $rx * $region + $margin + (abs($ph) % $span);
 				$ccz = $rz * $region + $margin + (abs($ph >> 8) % $span);
 
-				if($skipNearVillage && VillagePopulator::hasVillageInRegion($ccx, $ccz, $seed, $this->config)){
+				if($skipNearVillage && VillagePopulator::hasVillageInRegion($ccx, $ccz, $seed, $this->config, 5)){
 					continue;
 				}
-				if($this->isTooCloseToOtherLandmarks($ccx, $ccz, $seed, $key)){
+				if($this->isTooCloseToOtherLandmarks($ccx, $ccz, $seed, $key, $level, $gen)){
 					continue;
 				}
 				$ox = ($ccx << 4) + $offsetX;
@@ -198,7 +235,7 @@ trait OverworldStructuresExtension{
 		if(abs($chunkX - $ccx) > $chunkRadius || abs($chunkZ - $ccz) > $chunkRadius){
 			return null;
 		}
-		if(!$this->overlapsChunk($ox, $oz, $w, $d, $chunkX, $chunkZ)){
+		if(!$this->overlapsChunk($ox - $clipPad, $oz - $clipPad, $w + $clipPad * 2, $d + $clipPad * 2, $chunkX, $chunkZ)){
 			return null;
 		}
 		return [$wh, $ox, $oz, $gy, $h];
@@ -224,7 +261,7 @@ trait OverworldStructuresExtension{
 		if((abs($h >> 19) % 100) >= $chance){
 			return null;
 		}
-		$margin = min(5, max(2, (int) ($region / 4)));
+		$margin = self::regionMargin($region);
 		$span = max(1, $region - $margin * 2);
 		$ccx = $rx * $region + $margin + (abs($h) % $span);
 		$ccz = $rz * $region + $margin + (abs($h >> 8) % $span);
@@ -265,7 +302,7 @@ trait OverworldStructuresExtension{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
 			"jungle-temple", 30, 80, 0xA1B2C3,
-			$w, $d, 1, 1, $allowed, 5, 64, 88, false, true, 2, 20
+			$w, $d, 1, 1, $allowed, 5, 64, 88, false, true, 2, 20, 1
 		);
 		if($spot === null){
 			return;
@@ -432,16 +469,16 @@ trait OverworldStructuresExtension{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
 			"pillager-outpost", 30, 75, 0xB4C5D6,
-			19, 19, -2, -2, $allowed, 5, 64, 86, false, true, 2, 16
+			15, 15, 0, 0, $allowed, 5, 64, 86, false, true, 3, 16, 10
 		);
 		if($spot === null){
 			return;
 		}
 		[$h, $ox, $oz, $gy] = $spot;
 		$rot = abs($h >> 4) & 3;
-		$tx = $ox + 2;
-		$tz = $oz + 2;
-		$this->clearVegetatedSpace($out, $ox - 2, $gy, $oz - 2, 23, 25, 23);
+		$tx = $ox;
+		$tz = $oz;
+		$this->clearVegetatedSpace($out, $tx - 10, $gy, $tz - 10, 35, 25, 35);
 
 		// Grounded cobblestone/grass earthwork apron under 15x15 watchtower base so slopes never float
 		for($lx = 0; $lx < 15; ++$lx){
@@ -491,7 +528,7 @@ trait OverworldStructuresExtension{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
 			"woodland-mansion", 56, 75, 0xC7D8E9,
-			$w, $d, -6, -4, $allowed, 6, 64, 86, false, true, 3, 20
+			$w, $d, -6, -4, $allowed, 6, 64, 86, false, true, 3, 20, 2
 		);
 		if($spot === null){
 			return;
@@ -594,7 +631,7 @@ trait OverworldStructuresExtension{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
 			"ocean-monument", 34, 75, 0xD8E9FA,
-			$w, $d, -3, -3, [Biome::OCEAN => true], 7, 36, 54, true, false, 2, 16
+			$w, $d, -3, -3, [Biome::OCEAN => true], 7, 36, 54, true, false, 2, 16, 1
 		);
 		if($spot === null){
 			return;
@@ -694,7 +731,7 @@ trait OverworldStructuresExtension{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
 			"shipwreck", 22, 75, 0xE1F2A3,
-			15, 22, -2, -2, [Biome::OCEAN => true], 6, 36, 55, true, false, 2, 14
+			24, 24, -4, -4, [Biome::OCEAN => true], 7, 36, 55, true, false, 3, 14, 4
 		);
 		if($spot === null){
 			return;
@@ -726,7 +763,7 @@ trait OverworldStructuresExtension{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
 			"ocean-ruins", 18, 70, 0xF2A3B4,
-			12, 12, 2, 2, [Biome::OCEAN => true], 5, 36, 57, true, false, 1, 14
+			16, 16, 0, 0, [Biome::OCEAN => true], 5, 36, 57, true, false, 2, 14, 1
 		);
 		if($spot === null){
 			return;
@@ -756,7 +793,7 @@ trait OverworldStructuresExtension{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
 			"ruined-portal", 26, 75, 0x0D1E2F,
-			12, 12, 2, 2, $land, 4, 63, 86, false, true, 1, 14
+			16, 16, 0, 0, $land, 5, 63, 86, false, true, 2, 14, 1
 		);
 		if($spot === null){
 			return;
@@ -785,7 +822,7 @@ trait OverworldStructuresExtension{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
 			"fossil", 22, 65, 0x1E2F40,
-			11, 11, 2, 2, [Biome::DESERT => true, Biome::SWAMP => true, Biome::PLAINS => true], 12, 56, 94, false, false, 1, 14
+			13, 13, 1, 1, [Biome::DESERT => true, Biome::SWAMP => true, Biome::PLAINS => true], 12, 56, 94, false, false, 2, 14
 		);
 		if($spot === null){
 			return;

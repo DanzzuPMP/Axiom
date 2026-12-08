@@ -63,6 +63,8 @@ use function krsort;
 
 class BlockPalette{
     protected static $palettes = [];
+    /** @var array<int, int> */
+    protected static $resolvedProtocols = [];
 
     public static function getPalettePools() : array{
         return [
@@ -166,24 +168,26 @@ class BlockPalette{
     }
 
     public static function getPalette(int $playerProtocol) : ?Palette{
-        if($playerProtocol >= ProtocolInfo::PROTOCOL_2225 && !isset(self::$palettes[ProtocolInfo::PROTOCOL_2225])){
-            $palette = new BlockPalette2225();
-            $palette::init();
-            self::addPalette($palette, ProtocolInfo::PROTOCOL_2225);
+        if(isset(self::$resolvedProtocols[$playerProtocol])){
+            $targetProtocol = self::$resolvedProtocols[$playerProtocol];
+            if($targetProtocol === 0){
+                return null;
+            }
+            if(isset(self::$palettes[$targetProtocol])){
+                return clone self::$palettes[$targetProtocol];
+            }
         }
-        foreach(self::$palettes as $protocol => $paletteClass){
+        foreach(self::getPalettePools() as $protocol => $paletteClass){
             if($playerProtocol >= $protocol){
-                return clone $paletteClass;
-            }
-        }
-        if($playerProtocol >= ProtocolInfo::PROTOCOL_220){
-            self::initPaletteSync($playerProtocol);
-            foreach(self::$palettes as $protocol => $paletteClass){
-                if($playerProtocol >= $protocol){
-                    return clone $paletteClass;
+                self::$resolvedProtocols[$playerProtocol] = $protocol;
+                if(!isset(self::$palettes[$protocol])){
+                    $paletteClass::init();
+                    self::addPalette($paletteClass, $protocol);
                 }
+                return clone self::$palettes[$protocol];
             }
         }
+        self::$resolvedProtocols[$playerProtocol] = 0;
         return null;
     }
 

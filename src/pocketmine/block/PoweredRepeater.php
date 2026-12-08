@@ -58,6 +58,10 @@ class PoweredRepeater extends RedstoneSource{
 		return round(($this->meta - ($this->meta % 4)) / 4) + 1;
 	}
 
+	public function canCalc() : bool{
+		return $this->canCalcEssential();
+	}
+
 	public function isActivated(Block $from = null) : bool{
 		if(!$from instanceof Block){
 			return false;
@@ -95,15 +99,52 @@ class PoweredRepeater extends RedstoneSource{
 	}
 
 	public function deactivateImmediately() : void{
-		$this->deactivateBlock($this->getSide($this->getOppositeDirection()));
+		$front = $this->getSide($this->getOppositeDirection());
+		$this->deactivateBlock($front);
+		if(!$front->isTransparent() && !$front instanceof RedstoneSource){
+			$sides = [
+				Vector3::SIDE_WEST,
+				Vector3::SIDE_EAST,
+				Vector3::SIDE_SOUTH,
+				Vector3::SIDE_NORTH,
+				Vector3::SIDE_UP,
+				Vector3::SIDE_DOWN
+			];
+			$backOfFront = $this->getDirection();
+			foreach($sides as $s){
+				if($s !== $backOfFront){
+					$this->deactivateBlock($front->getSide($s));
+				}
+			}
+			$this->checkTorchOff($front, [$backOfFront]);
+		}
 		$this->deactivateBlock($this->getSide(Vector3::SIDE_DOWN, 2));
 	}
 
 	public function onScheduledUpdate() : void{
-		if($this->getLevelNonNull()->getBlockTempData($this) === self::ACTION_ACTIVATE){
-			$this->activateBlock($this->getSide($this->getOppositeDirection()));
+		$action = $this->getLevelNonNull()->getBlockTempData($this);
+		if($action === self::ACTION_ACTIVATE){
+			$front = $this->getSide($this->getOppositeDirection());
+			$this->activateBlock($front);
+			if(!$front->isTransparent() && !$front instanceof RedstoneSource){
+				$sides = [
+					Vector3::SIDE_WEST,
+					Vector3::SIDE_EAST,
+					Vector3::SIDE_SOUTH,
+					Vector3::SIDE_NORTH,
+					Vector3::SIDE_UP,
+					Vector3::SIDE_DOWN
+				];
+				$backOfFront = $this->getDirection();
+				foreach($sides as $s){
+					if($s !== $backOfFront){
+						$this->activateBlock($front->getSide($s));
+					}
+				}
+				$this->checkTorchOn($front, [$backOfFront]);
+			}
 			$this->activateBlock($this->getSide(Vector3::SIDE_DOWN, 2));
-		}elseif($this->getLevelNonNull()->getBlockTempData($this) === self::ACTION_DEACTIVATE){
+		}elseif($action === self::ACTION_DEACTIVATE){
 			$this->deactivateImmediately();
 		}
 		$this->getLevelNonNull()->setBlockTempData($this);
@@ -135,9 +176,9 @@ class PoweredRepeater extends RedstoneSource{
 	}
 
 	public function onBreak(Item $item, Player $player = null) : bool{
-		$this->deactivateImmediately();
 		$this->getLevelNonNull()->setBlock($this, new Air(), true, true);
 		$this->getLevelNonNull()->setBlockTempData($this);
+		$this->deactivateImmediately();
 
 		return true;
 	}

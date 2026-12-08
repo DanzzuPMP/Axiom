@@ -177,8 +177,41 @@ class RedstoneSource extends Flowable{
 
 	public function checkPower(Block $block, array $ignore = [], $ignoreWire = false) : bool{
 		if($block instanceof PoweredRepeater){
-			if($block->getSide($block->getDirection())->isActivated($block)){
-				return true;
+			$backSide = $block->getDirection();
+			$back = $block->getSide($backSide);
+			if($back instanceof RedstoneSource){
+				return $back->isActivated($block);
+			}
+			if(!$back->isTransparent()){
+				$checkSides = [
+					Vector3::SIDE_EAST,
+					Vector3::SIDE_WEST,
+					Vector3::SIDE_SOUTH,
+					Vector3::SIDE_NORTH,
+					Vector3::SIDE_UP,
+					Vector3::SIDE_DOWN,
+				];
+				$exclude = static::getOppositeSide($backSide);
+				foreach($checkSides as $s){
+					if($s === $exclude){
+						continue;
+					}
+					$src = $back->getSide($s);
+					if($src instanceof RedstoneSource){
+						if($src instanceof PoweredRepeater){
+							if($back->equals($src->getSide($src->getOppositeDirection())) && $src->isActivated($back)){
+								return true;
+							}
+						}elseif($src->getId() === self::REDSTONE_WIRE){
+							$cb0 = $src->getUnconnectedSide()[0];
+							if($src->isActivated($back) && ($s === Vector3::SIDE_UP || ($cb0 !== false && $back->equals($src->getSide((int) $cb0))))){
+								return true;
+							}
+						}elseif($src->isActivated($back)){
+							return true;
+						}
+					}
+				}
 			}
 
 			return false;
@@ -195,14 +228,14 @@ class RedstoneSource extends Flowable{
 			if(!in_array($side, $ignore)){
 				$pos = $block->getSide($side);
 				if($pos instanceof RedstoneSource){
-					if($pos->isActivated($this)){
+					if($pos->isActivated($block)){
 						if(($ignoreWire and $pos->getId() !== self::REDSTONE_WIRE) or (!$ignoreWire and $pos->getId() !== self::REDSTONE_WIRE)){
 							return true;
 						}
 
 						if(!$ignoreWire and $pos->getId() === self::REDSTONE_WIRE){
 							$cb = $pos->getUnconnectedSide();
-							if($cb[0] !== false && $this->equals($pos->getSide($cb[0]))){
+							if($cb[0] !== false && $block->equals($pos->getSide($cb[0]))){
 								return true;
 							}
 							$dirFromWire = Vector3::getOppositeSide($side);
@@ -218,7 +251,7 @@ class RedstoneSource extends Flowable{
 		if($block->getId() === Block::LIT_REDSTONE_LAMP and !in_array(Vector3::SIDE_UP, $ignore)){
 			$pos = $block->getSide(Vector3::SIDE_UP);
 			if($pos instanceof RedstoneSource and $pos->getId() !== self::REDSTONE_TORCH){
-				if($pos->isActivated($this)){
+				if($pos->isActivated($block)){
 					return true;
 				}
 			}

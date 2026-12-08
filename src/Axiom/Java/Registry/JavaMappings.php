@@ -123,6 +123,72 @@ final class JavaMappings{
 			// nether_portal[axis=z] immediately follows nether_portal[axis=x] in Java block states
 			return ((int) $blocks["90:0"]) + 1;
 		}
+		if($id === 93 || $id === 94){
+			// repeater (64 states) sits directly between cake[bites=0..6] and white_stained_glass across 1.21.4-26.3
+			$cakeBase = isset($blocks["92:0"]) ? (int) $blocks["92:0"] : null;
+			$glassBase = isset($blocks["241:0"]) ? (int) $blocks["241:0"] : null;
+			if($cakeBase !== null && $glassBase !== null && ($glassBase - $cakeBase) === 71){
+				static $repeaterFacing = [0 => 1, 1 => 2, 2 => 0, 3 => 3]; // south, west, north, east
+				$facingIdx = $repeaterFacing[$meta & 3];
+				$delayIdx = ($meta >> 2) & 3;
+				return $cakeBase + 7 + ($facingIdx * 16) + ($delayIdx * 4) + 2 + ($id === 94 ? 0 : 1);
+			}
+			return isset($blocks[$id === 94 ? "76:0" : "75:0"]) ? (int) $blocks[$id === 94 ? "76:0" : "75:0"] : 0;
+		}
+		if($id === 51 && isset($blocks["50:0"], $blocks["52:0"]) && ((int) $blocks["52:0"] - (int) $blocks["50:0"]) === 518){
+			// fire starts right after torch+wall_torch (5 states), all side booleans false = +31
+			return (int) $blocks["50:0"] + 5 + (($meta & 0x0f) * 32) + 31;
+		}
+		if($id === 124 && isset($blocks["123:0"], $blocks["122:0"]) && ((int) $blocks["123:0"] - (int) $blocks["122:0"]) === 2){
+			// redstone_lamp[lit=true] immediately precedes redstone_lamp[lit=false]
+			return ((int) $blocks["123:0"]) - 1;
+		}
+		if($id === 178 && isset($blocks["151:0"], $blocks["152:0"]) && ((int) $blocks["152:0"] - (int) $blocks["151:0"]) === 16){
+			// daylight_detector[inverted=true] (16 power states) immediately precedes inverted=false
+			return (int) $blocks["151:0"] - 16 + ($meta & 0x0f);
+		}
+		if($id === 155 && isset($blocks["155:2"], $blocks["155:1"]) && ((int) $blocks["155:2"] - (int) $blocks["155:1"]) === 2){
+			if(($meta & 12) === 4){
+				return ((int) $blocks["155:2"]) - 1; // quartz_pillar[axis=x]
+			}
+			if(($meta & 12) === 8){
+				return ((int) $blocks["155:2"]) + 1; // quartz_pillar[axis=z]
+			}
+		}
+		if($id === 201){
+			if(($meta & 12) === 4 && isset($blocks["201:4"])){
+				return (int) $blocks["201:4"]; // purpur_pillar[axis=x]
+			}
+			if(($meta & 12) === 8 && isset($blocks["201:8"])){
+				return (int) $blocks["201:8"]; // purpur_pillar[axis=z]
+			}
+		}
+		if($id === 216 && isset($blocks["216:0"], $blocks["215:0"]) && ((int) $blocks["216:0"] - (int) $blocks["215:0"]) === 2){
+			if(($meta & 12) === 4){
+				return ((int) $blocks["216:0"]) - 1; // bone_block[axis=x]
+			}
+			if(($meta & 12) === 8){
+				return ((int) $blocks["216:0"]) + 1; // bone_block[axis=z]
+			}
+		}
+		if($id === 181 || $id === 182){
+			$variant = $meta & 7;
+			if($variant === 1 && isset($blocks["201:0"])){
+				return (int) $blocks["201:0"]; // purpur_slab / double_purpur_slab -> purpur_block (never red sandstone)
+			}
+			if(($variant === 2 || $variant === 3 || $variant === 4) && isset($blocks["168:0"])){
+				return (int) $blocks["168:0"]; // prismarine slabs -> prismarine
+			}
+			if($variant === 5 && isset($blocks["48:0"])){
+				return (int) $blocks["48:0"]; // mossy cobblestone slab
+			}
+			if($variant === 6 && isset($blocks["24:2"])){
+				return (int) $blocks["24:2"]; // smooth sandstone slab
+			}
+			if($variant === 7 && isset($blocks["215:0"])){
+				return (int) $blocks["215:0"]; // red nether brick slab
+			}
+		}
 		$fallback = $id . ":0";
 		return isset($blocks[$fallback]) ? (int) $blocks[$fallback] : 0;
 	}

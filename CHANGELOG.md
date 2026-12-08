@@ -2,6 +2,26 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.0-6
+
+Comprehensive worldgen integrity, cross-edition block translation, and Redstone Repeater fix release.
+
+### Fixed & Improved
+
+- **The End & End City Reconstruction (`Ender`, `EnderStructurePopulator`):**
+  - Restored smooth `Ender` terrain with true `Biome::END` (`9`), deterministic `Ender::forSeed($seed)->sampleSurfaceTop($wx, $wz)` height queries, and a wider outer hub plateau around `(1048, 8)`.
+  - Eliminated fake `13x13` floating void discs and cross-chunk vertical tearing (`kebelah2`) by validating full End City island ground before placement and aligning `base_floor`, `bridge_piece`, `bridge_end`, rotated `ship` (`rot = 1`, stern docked facing bridge), and `fat_tower` cleanly.
+  - Increased outer End City spacing (`region = 384`, `margin = 96`) so End Cities never crowd each other.
+- **Anti-Slicing (`kebelah2`) & Separation Across Overworld & Nether Structures (`OverworldStructuresExtension`, `StructurePopulator`, `NetherStructurePopulator`):**
+  - Expanded validation/clipping bounding boxes and `$chunkRadius` for `PillagerOutpost` (including auxiliary tent/cage/log/target perimeter), `WoodlandMansion`, `Shipwreck`, `RuinedPortal` (`giant_portal`), `OceanRuins`, `SnowyIgloo` (basement), `JungleTemple`, and `Fossil`, and fixed `NetherStructurePopulator::tryNetherFossil()` to sample `$level` across the `3x3` chunk window instead of failing at chunk borders.
+  - Increased region margins (`min(10, max(5, region/4))`), widened `LANDMARK_SETS` separation, and added multi-probe deterministic fallback across worker threads so structures never cluster right next to each other.
+- **Modern Cross-Edition Block Translations & Complete NBT Palette (`BlockPalette`, `JavaMappings`, `VanillaNbtStructure`):**
+  - Fixed `BlockPalette::getPalette()` returning `BlockPalette389` for modern Bedrock protocols (`407..2220`) while async palette initialization raced or ran on lower versions.
+  - Fixed Java `1.21.4` & `26.1–26.3` mappings (`JavaMappings::blockToJavaState()`) for `Purpur Slab` (`181:1`, `182:1/9` -> `purpur_block` instead of `red_sandstone_slab`), `Purpur Pillar` X/Z (`201:6/10`), `Quartz Pillar` X/Z (`155:6/10`), `Bone Block` X/Z (`216:4/8`), `Lit Redstone Lamp` (`124`), `Inverted Daylight Detector` (`178`), `Fire` (`51`), and `Redstone Repeaters` (`93`/`94`).
+  - Mapped all 14 previously unmapped `.nbt` palette blocks (`jungle_*`, `spruce_door`, `wooden_door`, `log`, `planks`, `fence`, `stone_stairs`, `double_stone_slab`, `wooden_pressure_plate`, `wool`) in `VanillaNbtStructure::mapPaletteBlock()`.
+- **Redstone Repeater & Redstone Block Mechanics (`PoweredRepeater`, `UnpoweredRepeater`, `RedstoneSource`, `Redstone`, `RedstoneWire`):**
+  - Enabled `PoweredRepeater::canCalc()` and `Redstone::canCalc()` on `redstone.essential: true`, fixed `RedstoneSource::checkPower($block)` passing `$block` cleanly to directional neighbors, strongly powered solid blocks directly in front of repeaters (powering Pistons/Wire/Lamps through opaque blocks), and fixed break/deactivation ordering.
+
 ## AV1.3.0-5
 
 Worldgen usability & visual quality fix improving coastal Lighthouse discoverability and restoring solid Nether cavern generation without artificial pillars.

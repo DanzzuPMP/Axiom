@@ -490,7 +490,9 @@ final class VanillaNbtStructure{
 			case "bricks":
 				return [Block::BRICK_BLOCK, 0, "none"];
 
-			// Wood planks
+			// Wood planks (modern + 1.12 legacy 'planks')
+			case "planks":
+				return [Block::PLANKS, self::woodVariantMeta($props["variant"] ?? "oak"), "none"];
 			case "oak_planks":
 				return [Block::PLANKS, 0, "none"];
 			case "spruce_planks":
@@ -504,7 +506,18 @@ final class VanillaNbtStructure{
 			case "dark_oak_planks":
 				return [Block::PLANKS, 5, "none"];
 
+			// Wool (1.12 legacy)
+			case "wool":
+				return [Block::WOOL, self::colorMeta($props["color"] ?? "white"), "none"];
+
 			// Logs (LOG=17 for oak..jungle, LOG2=162 for acacia/dark_oak)
+			case "log":
+				$wood = self::woodVariantMeta($props["variant"] ?? "oak");
+				$axis = $props["axis"] ?? "y";
+				if($wood >= 4){
+					return [Block::LOG2, self::axisMeta($axis, $wood - 4), "log"];
+				}
+				return [Block::LOG, self::axisMeta($axis, $wood), "log"];
 			case "oak_log":
 			case "stripped_oak_log":
 				return [Block::LOG, self::axisMeta($props["axis"] ?? "y", 0), "log"];
@@ -560,8 +573,13 @@ final class VanillaNbtStructure{
 				return [Block::SPRUCE_STAIRS, self::stairsMeta($props), "stairs"];
 			case "birch_stairs":
 				return [Block::BIRCH_STAIRS, self::stairsMeta($props), "stairs"];
+			case "jungle_stairs":
+				return [Block::JUNGLE_STAIRS, self::stairsMeta($props), "stairs"];
+			case "acacia_stairs":
+				return [Block::ACACIA_STAIRS, self::stairsMeta($props), "stairs"];
 			case "dark_oak_stairs":
 				return [Block::DARK_OAK_STAIRS, self::stairsMeta($props), "stairs"];
+			case "stone_stairs":
 			case "cobblestone_stairs":
 			case "mossy_cobblestone_stairs":
 				return [Block::COBBLESTONE_STAIRS, self::stairsMeta($props), "stairs"];
@@ -579,9 +597,19 @@ final class VanillaNbtStructure{
 				return self::slabPair(Block::WOODEN_SLAB, Block::DOUBLE_WOODEN_SLAB, 1, $props["type"] ?? "bottom");
 			case "birch_slab":
 				return self::slabPair(Block::WOODEN_SLAB, Block::DOUBLE_WOODEN_SLAB, 2, $props["type"] ?? "bottom");
+			case "jungle_slab":
+				return self::slabPair(Block::WOODEN_SLAB, Block::DOUBLE_WOODEN_SLAB, 3, $props["type"] ?? "bottom");
+			case "acacia_slab":
+				return self::slabPair(Block::WOODEN_SLAB, Block::DOUBLE_WOODEN_SLAB, 4, $props["type"] ?? "bottom");
 			case "dark_oak_slab":
 				return self::slabPair(Block::WOODEN_SLAB, Block::DOUBLE_WOODEN_SLAB, 5, $props["type"] ?? "bottom");
+			case "double_stone_slab":
+				return [Block::DOUBLE_STONE_SLAB, self::legacySlabVariantMeta($props["variant"] ?? "stone"), "none"];
 			case "stone_slab":
+				if(isset($props["variant"])){
+					return self::slabPair(Block::STONE_SLAB, Block::DOUBLE_STONE_SLAB, self::legacySlabVariantMeta($props["variant"]), $props["half"] ?? "bottom");
+				}
+				return self::slabPair(Block::STONE_SLAB, Block::DOUBLE_STONE_SLAB, 0, $props["type"] ?? "bottom");
 			case "smooth_stone_slab":
 				return self::slabPair(Block::STONE_SLAB, Block::DOUBLE_STONE_SLAB, 0, $props["type"] ?? "bottom");
 			case "sandstone_slab":
@@ -593,16 +621,23 @@ final class VanillaNbtStructure{
 				return self::slabPair(Block::STONE_SLAB, Block::DOUBLE_STONE_SLAB, 5, $props["type"] ?? "bottom");
 
 			// Fences, walls, gates, bars, glass
+			case "fence":
 			case "oak_fence":
 				return [Block::FENCE, 0, "none"];
 			case "spruce_fence":
 				return [Block::FENCE, 1, "none"];
 			case "birch_fence":
 				return [Block::FENCE, 2, "none"];
+			case "jungle_fence":
+				return [Block::FENCE, 3, "none"];
+			case "acacia_fence":
+				return [Block::FENCE, 4, "none"];
 			case "dark_oak_fence":
 				return [Block::FENCE, 5, "none"];
 			case "dark_oak_fence_gate":
 				return [Block::DARK_OAK_FENCE_GATE, self::bedFacingMeta($props["facing"] ?? "north"), "gate"];
+			case "jungle_fence_gate":
+				return [Block::JUNGLE_FENCE_GATE, self::bedFacingMeta($props["facing"] ?? "north"), "gate"];
 			case "oak_fence_gate":
 				return [Block::FENCE_GATE, self::bedFacingMeta($props["facing"] ?? "north"), "gate"];
 			case "cobblestone_wall":
@@ -617,17 +652,28 @@ final class VanillaNbtStructure{
 			case "glass_pane":
 				return [Block::GLASS_PANE, 0, "none"];
 
-			// Doors & trapdoors
+			// Doors, trapdoors & pressure plates
 			case "dark_oak_door":
 				return self::doorPair(Block::DARK_OAK_DOOR_BLOCK, $props);
+			case "spruce_door":
+				return self::doorPair(Block::SPRUCE_DOOR_BLOCK, $props);
+			case "jungle_door":
+				return self::doorPair(Block::JUNGLE_DOOR_BLOCK, $props);
+			case "wooden_door":
 			case "oak_door":
 				return self::doorPair(Block::OAK_DOOR_BLOCK, $props);
 			case "iron_door":
 				return self::doorPair(Block::IRON_DOOR_BLOCK, $props);
 			case "oak_trapdoor":
 			case "spruce_trapdoor":
+			case "birch_trapdoor":
+			case "jungle_trapdoor":
+			case "acacia_trapdoor":
 			case "dark_oak_trapdoor":
 				return [Block::TRAPDOOR, self::trapdoorMeta($props), "trapdoor"];
+			case "wooden_pressure_plate":
+			case "oak_pressure_plate":
+				return [Block::WOODEN_PRESSURE_PLATE, 0, "none"];
 
 			// Lighting, torches, ladders, vines
 			case "torch":
@@ -910,5 +956,21 @@ final class VanillaNbtStructure{
 			"blue" => 11, "brown" => 12, "green" => 13, "red" => 14, "black" => 15,
 		];
 		return $colors[$color] ?? 0;
+	}
+
+	private static function woodVariantMeta(string $variant) : int{
+		static $woods = [
+			"oak" => 0, "spruce" => 1, "birch" => 2, "jungle" => 3,
+			"acacia" => 4, "dark_oak" => 5,
+		];
+		return $woods[$variant] ?? 0;
+	}
+
+	private static function legacySlabVariantMeta(string $variant) : int{
+		static $slabs = [
+			"stone" => 0, "sandstone" => 1, "wood_old" => 2, "cobblestone" => 3,
+			"brick" => 4, "stone_brick" => 5, "nether_brick" => 6, "quartz" => 7,
+		];
+		return $slabs[$variant] ?? 0;
 	}
 }

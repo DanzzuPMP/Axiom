@@ -39,6 +39,10 @@ class Redstone extends RedstoneSource{
 		return true;
 	}
 
+	public function canCalc() : bool{
+		return $this->canCalcEssential();
+	}
+
 	public function canBeFlowedInto() : bool{
 		return false;
 	}

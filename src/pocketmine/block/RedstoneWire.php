@@ -268,7 +268,7 @@ class RedstoneWire extends RedstoneSource{
 				}
 			}
 
-			$this->checkTorchOff($block, [static::getOppositeSide((int) $side)]);
+			$this->checkTorchOff($block, [static::getOppositeSide((int) $side[0])]);
 		}
 	}
 

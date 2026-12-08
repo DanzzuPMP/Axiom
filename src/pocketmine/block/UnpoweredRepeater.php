@@ -32,7 +32,9 @@ class UnpoweredRepeater extends PoweredRepeater{
 	}
 
 	public function onBreak(Item $item, Player $player = null) : bool{
-		return $this->getLevelNonNull()->setBlock($this, BlockFactory::get(Block::AIR), true, true);
+		$this->getLevelNonNull()->setBlock($this, BlockFactory::get(Block::AIR), true, true);
+		$this->getLevelNonNull()->setBlockTempData($this);
+		return true;
 	}
 }
 

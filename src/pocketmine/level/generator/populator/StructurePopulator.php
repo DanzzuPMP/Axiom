@@ -463,7 +463,7 @@ class StructurePopulator extends Populator{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
 			"witch-hut", 26, 80, 0x33C6D7,
-			$w, $d, 4, 4, [Biome::SWAMP => true], 6, 40, 72, true, false, 1, 16
+			$w, $d, 4, 4, [Biome::SWAMP => true], 6, 40, 72, true, false, 1, 16, 1
 		);
 		if($spot === null){
 			return;
@@ -538,7 +538,7 @@ class StructurePopulator extends Populator{
 		$spot = $this->findValidatedSpot(
 			$level, $chunkX, $chunkZ, $seed, $gen,
 			"igloo", 28, 80, 0x44D8E9,
-			9, 11, 4, 4, [Biome::ICE_PLAINS => true, Biome::TAIGA => true], 4, 63, 92, false, true, 1, 16
+			9, 11, 4, 4, [Biome::ICE_PLAINS => true, Biome::TAIGA => true], 4, 63, 92, false, true, 2, 16, 2
 		);
 		if($spot === null){
 			return;
