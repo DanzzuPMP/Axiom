@@ -10,11 +10,11 @@ Axiom runs **classic MCPE (0.14.0–0.15.10)**, **modern Minecraft: Bedrock Edit
 
 - **Website & Docs:** https://axiommc.bond
 - **Full AI Reference:** https://axiommc.bond/llms-full.txt
-- **Latest Version:** `AV1.3.0-6` (`PocketMine-MP.phar` / pre-bundled `Axiom.zip`)
+- **Latest Version:** `AV1.3.0-7` (`PocketMine-MP.phar` / pre-bundled `Axiom.zip`)
 - **Source & Releases:** https://github.com/DanzzuPMP/Axiom
 - **License:** LGPL-3.0
 
-## Key Capabilities (`AV1.3.0-6`)
+## Key Capabilities (`AV1.3.0-7`)
 
 - **Zero-Proxy Multi-Protocol Networking:** Native RakNet (`UDP 19132`), NetherNet WebRTC DataChannel + HTTP signaling, and native Java Edition TCP (`25565`) inside one process.
 - **Overworld, Nether & The End Generation:** Dual Overworld mode (`worldgen.mode: "axiom"` TerraForged-inspired highlands + custom Coastal Lighthouse `lighthouse.nbt`, or `"vanilla"`), vanilla Nether (`Bastion Remnant`, `Nether Fortress`, `Nether Fossils`, `Ruined Portal`) and The End (`End City` + `End Ship` from Mojang `.nbt` structures) with cross-edition `ChunkConverter` compatibility down to `0.15.10`.

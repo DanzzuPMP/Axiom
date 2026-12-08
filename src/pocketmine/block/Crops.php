@@ -59,16 +59,57 @@ abstract class Crops extends Flowable{
 		return true;
 	}
 
-	public function onRandomTick() : void{
-		if(mt_rand(0, 2) === 1){
-			if($this->meta < 0x07){
-				$block = clone $this;
-				++$block->meta;
-				$ev = new BlockGrowEvent($this, $block);
-				$ev->call();
-				if(!$ev->isCancelled()){
-					$this->getLevelNonNull()->setBlock($this, $ev->getNewState(), true, true);
+	/**
+	 * Vanilla-like growth gate: requires light >= 9 above the crop and scales probability
+	 * by farmland hydration, neighboring farmland tiles, and nearby competing rows.
+	 */
+	protected function canGrowOnRandomTick() : bool{
+		$level = $this->getLevelNonNull();
+		if($level->getFullLightAt($this->x, $this->y, $this->z) < 9){
+			return false;
+		}
+
+		$points = 1.0;
+		$downY = $this->y - 1;
+		for($dx = -1; $dx <= 1; ++$dx){
+			for($dz = -1; $dz <= 1; ++$dz){
+				$soil = $level->getBlockAt($this->x + $dx, $downY, $this->z + $dz);
+				if($soil->getId() === self::FARMLAND){
+					$soilPoints = $soil->getDamage() > 0 ? 3.0 : 1.0;
+					$points += ($dx === 0 && $dz === 0) ? $soilPoints : ($soilPoints * 0.25);
 				}
+			}
+		}
+
+		$hasX = $level->getBlockIdAt($this->x - 1, $this->y, $this->z) === $this->id || $level->getBlockIdAt($this->x + 1, $this->y, $this->z) === $this->id;
+		$hasZ = $level->getBlockIdAt($this->x, $this->y, $this->z - 1) === $this->id || $level->getBlockIdAt($this->x, $this->y, $this->z + 1) === $this->id;
+		if($hasX && $hasZ){
+			$points *= 0.5;
+		}elseif(
+			$level->getBlockIdAt($this->x - 1, $this->y, $this->z - 1) === $this->id ||
+			$level->getBlockIdAt($this->x + 1, $this->y, $this->z - 1) === $this->id ||
+			$level->getBlockIdAt($this->x - 1, $this->y, $this->z + 1) === $this->id ||
+			$level->getBlockIdAt($this->x + 1, $this->y, $this->z + 1) === $this->id
+		){
+			$points *= 0.5;
+		}
+
+		$chance = (int) (25.0 / $points);
+		if($chance < 2){
+			$chance = 2;
+		}
+
+		return mt_rand(0, $chance) === 0;
+	}
+
+	public function onRandomTick() : void{
+		if($this->meta < 0x07 && $this->canGrowOnRandomTick()){
+			$block = clone $this;
+			++$block->meta;
+			$ev = new BlockGrowEvent($this, $block);
+			$ev->call();
+			if(!$ev->isCancelled()){
+				$this->getLevelNonNull()->setBlock($this, $ev->getNewState(), true, true);
 			}
 		}
 	}

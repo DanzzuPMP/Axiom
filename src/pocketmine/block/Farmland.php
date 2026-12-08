@@ -64,7 +64,10 @@ class Farmland extends Transparent{
 				$this->meta--;
 				$this->level->setBlock($this, $this, false, false);
 			}else{
-				$this->level->setBlock($this, BlockFactory::get(Block::DIRT), false, true);
+				// Vanilla: dry farmland with a crop on top stays farmland instead of turning to dirt.
+				if(!($this->getSide(Vector3::SIDE_UP) instanceof Crops)){
+					$this->level->setBlock($this, BlockFactory::get(Block::DIRT), false, true);
+				}
 			}
 		}elseif($this->meta < 7){
 			$this->meta = 7;

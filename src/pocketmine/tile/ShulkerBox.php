@@ -46,9 +46,11 @@ class ShulkerBox extends Spawnable implements InventoryHolder, Container, Nameab
     }
 
     public function close() : void{
-        if ($this->isClosed()) {
-            $this->inventory->removeAllViewers(true);
-            $this->inventory = null;
+        if (!$this->closed) {
+            if ($this->inventory !== null) {
+                $this->inventory->removeAllViewers(true);
+                $this->inventory = null;
+            }
             parent::close();
         }
     }

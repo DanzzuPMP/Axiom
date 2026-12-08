@@ -166,12 +166,23 @@ class Chest extends Spawnable implements InventoryHolder, Container, Nameable{
 			return false;
 		}
 
+		if($this->doubleInventory !== null){
+			$this->doubleInventory->removeAllViewers(true);
+			$this->doubleInventory->invalidate();
+			$this->doubleInventory = null;
+		}
+
 		$tile = $this->getPair();
 		$this->pairX = $this->pairZ = null;
 
 		$this->onChanged();
 
 		if($tile instanceof Chest){
+			if($tile->doubleInventory !== null){
+				$tile->doubleInventory->removeAllViewers(true);
+				$tile->doubleInventory->invalidate();
+				$tile->doubleInventory = null;
+			}
 			$tile->pairX = $tile->pairZ = null;
 			$tile->checkPairing();
 			$tile->onChanged();

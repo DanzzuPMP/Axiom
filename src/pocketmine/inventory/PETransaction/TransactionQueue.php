@@ -13,6 +13,7 @@ use pocketmine\event\inventory\InventoryClickEvent;
 use pocketmine\event\inventory\InventoryTransactionEvent;
 use pocketmine\inventory\ContainerInventory;
 use pocketmine\inventory\CraftingGrid;
+use pocketmine\inventory\Inventory;
 use pocketmine\inventory\PlayerInventory;
 use pocketmine\Player;
 use SplQueue;
@@ -51,9 +52,29 @@ class TransactionQueue{
         $this->transactionQueue->enqueue($transaction);
     }
 
+    public function purgeInventory(Inventory $inventory) : void{
+        if($this->transactionQueue->isEmpty()){
+            return;
+        }
+        $retained = new SplQueue();
+        while(!$this->transactionQueue->isEmpty()){
+            $tx = $this->transactionQueue->dequeue();
+            if($tx->getInventory() !== $inventory){
+                $retained->enqueue($tx);
+            }
+        }
+        $this->transactionQueue = $retained;
+    }
+
     public function onCloseWindow() : void{
         while(!$this->transactionQueue->isEmpty()){
-            $this->transactionQueue->dequeue()->execute($this);
+            $tx = $this->transactionQueue->dequeue();
+            $inv = $tx->getInventory();
+            if($inv instanceof ContainerInventory && !$inv->isAccessibleBy($this->player)){
+                $tx->revert($this->player);
+                continue;
+            }
+            $tx->execute($this);
         }
 
         foreach($this->transactionInventory->getContents() as $item){
@@ -73,10 +94,16 @@ class TransactionQueue{
 
     while(!$this->transactionQueue->isEmpty()){
       $transaction = $this->transactionQueue->dequeue();
+      $targetInv = $transaction->getInventory();
+
+      if($targetInv instanceof ContainerInventory && !$targetInv->isAccessibleBy($this->player)){
+        $failed[] = $transaction;
+        continue;
+      }
 
       if(!$transaction instanceof DropItemTransaction){
-        if($transaction->getInventory() instanceof ContainerInventory || $transaction->getInventory() instanceof PlayerInventory){
-          ($event = new InventoryClickEvent($transaction->getInventory(), $this->player, $transaction->getSlot(), $transaction->getInventory()->getItem($transaction->getSlot())))->call();
+        if($targetInv instanceof ContainerInventory || $targetInv instanceof PlayerInventory){
+          ($event = new InventoryClickEvent($targetInv, $this->player, $transaction->getSlot(), $targetInv->getItem($transaction->getSlot())))->call();
           if($event->isCancelled()){
             $ev->setCancelled();
           }
@@ -88,8 +115,8 @@ class TransactionQueue{
         continue;
       }elseif(!$transaction->execute($this)){
         $this->player->getServer()->getLogger()->debug("Can't execute " . get_class($transaction) . ": " . $transaction->getLastError());
-        if($transaction->addFailure() >= self::DEFAULT_ALLOWED_RETRIES){
-          /* Transaction failed completely after several retries, hold onto it to send a slot update */
+        if($targetInv instanceof ContainerInventory || $transaction->addFailure() >= self::DEFAULT_ALLOWED_RETRIES){
+          /* Never retry broken/inaccessible container transactions across ticks. */
           $failed[] = $transaction;
         }else{
           

@@ -10,10 +10,13 @@ declare(strict_types=1);
 namespace pocketmine\inventory;
 
 use pocketmine\entity\Entity;
+use pocketmine\level\Position;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\ContainerClosePacket;
 use pocketmine\network\mcpe\protocol\ContainerOpenPacket;
+use pocketmine\network\mcpe\protocol\types\ContainerIds;
 use pocketmine\Player;
+use pocketmine\tile\Tile;
 
 abstract class ContainerInventory extends BaseInventory{
 	protected $holder;
@@ -62,6 +65,33 @@ abstract class ContainerInventory extends BaseInventory{
 
 	public function getHolder(){
 		return $this->holder;
+	}
+
+	/**
+	 * Verifies that this container window is still open for $player and backed by an active, reachable block/tile.
+	 */
+	public function isAccessibleBy(Player $player) : bool{
+		if($player->isClosed() || !$player->isAlive()){
+			return false;
+		}
+		if($player->getWindowId($this) === ContainerIds::NONE){
+			return false;
+		}
+
+		$holder = $this->getHolder();
+		if($holder instanceof Tile){
+			return !$holder->isClosed()
+				&& $holder->isValid()
+				&& $holder->getLevel() === $player->getLevel()
+				&& $player->distanceSquared($holder->add(0.5, 0.5, 0.5)) <= 64;
+		}
+		if($holder instanceof Position){
+			return $holder->isValid()
+				&& $holder->getLevel() === $player->getLevel()
+				&& $player->distanceSquared($holder->add(0.5, 0.5, 0.5)) <= 64;
+		}
+
+		return true;
 	}
 }
 

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\inventory\PETransaction;
 
 use pocketmine\inventory\AnvilInventory;
+use pocketmine\inventory\ContainerInventory;
 use pocketmine\inventory\EnchantInventory;
 use pocketmine\inventory\Inventory;
 use pocketmine\item\Item;
@@ -104,11 +105,19 @@ class Transaction{
     }
 
     public function execute(TransactionQueue $transactionQueue) : bool{
-        $change = $this->getChange();
         $player = $transactionQueue->getPlayer();
+        $inv = $this->getInventory();
+        if($inv === null || !$inv->slotExists($this->getSlot())){
+            return $this->error("Invalid target inventory or slot");
+        }
+        if($inv instanceof ContainerInventory && !$inv->isAccessibleBy($player)){
+            return $this->error("Container inventory is no longer accessible");
+        }
+
+        $change = $this->getChange();
 
         if($change === null){
-            $this->getInventory()->setItem($this->getSlot(), $this->getTargetItem(), false);
+            $inv->setItem($this->getSlot(), $this->getTargetItem(), false);
             return true;
         }
 

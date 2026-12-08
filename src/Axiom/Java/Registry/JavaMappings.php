@@ -189,6 +189,14 @@ final class JavaMappings{
 				return (int) $blocks["215:0"]; // red nether brick slab
 			}
 		}
+		if($id === 244){
+			// Bedrock beetroot grows 0..7 while Java beetroots have age 0..3.
+			$javaAge = $meta >= 7 ? 3 : ($meta >> 1);
+			$mappedKey = "244:" . $javaAge;
+			if(isset($blocks[$mappedKey])){
+				return (int) $blocks[$mappedKey];
+			}
+		}
 		$fallback = $id . ":0";
 		return isset($blocks[$fallback]) ? (int) $blocks[$fallback] : 0;
 	}

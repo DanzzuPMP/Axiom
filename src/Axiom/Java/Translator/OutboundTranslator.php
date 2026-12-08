@@ -18,6 +18,7 @@ use Axiom\Java\Skin\JavaSkinHelper;
 use Axiom\Java\World\JavaChunkEncoder;
 use pocketmine\entity\Attribute;
 use pocketmine\entity\Entity;
+use pocketmine\entity\EntityIds;
 use pocketmine\entity\Human;
 use pocketmine\entity\Living;
 use pocketmine\level\particle\Particle;
@@ -835,6 +836,9 @@ final class OutboundTranslator{
 		$mx = $packet->motion !== null ? (float) $packet->motion->x : 0.0;
 		$my = $packet->motion !== null ? (float) $packet->motion->y : 0.0;
 		$mz = $packet->motion !== null ? (float) $packet->motion->z : 0.0;
+		$data = $legacyId === EntityIds::FISHING_HOOK
+			? (int) ($packet->metadata[Entity::DATA_OWNER_EID][1] ?? 0)
+			: 0;
 		self::emitSpawnEntityPacket(
 			$session,
 			$packet->entityRuntimeId,
@@ -846,7 +850,7 @@ final class OutboundTranslator{
 			(float) $packet->pitch,
 			(float) $packet->yaw,
 			(float) $packet->headYaw,
-			0,
+			$data,
 			$mx,
 			$my,
 			$mz

@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\inventory\transaction\action;
 
 use pocketmine\event\inventory\InventoryClickEvent;
+use pocketmine\inventory\ContainerInventory;
 use pocketmine\inventory\Inventory;
 use pocketmine\inventory\transaction\InventoryTransaction;
 use pocketmine\item\Item;
@@ -36,6 +37,9 @@ class SlotChangeAction extends InventoryAction{
 	}
 
 	public function isValid(Player $source) : bool{
+		if($this->inventory instanceof ContainerInventory && !$this->inventory->isAccessibleBy($source)){
+			return false;
+		}
 		return (
 			$this->inventory->slotExists($this->inventorySlot) and
 			$this->inventory->getItem($this->inventorySlot)->equalsExact($this->sourceItem)

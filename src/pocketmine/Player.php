@@ -73,6 +73,7 @@ use pocketmine\event\server\DataPacketSendEvent;
 use pocketmine\form\Form;
 use pocketmine\form\FormValidationException;
 use pocketmine\inventory\BaseInventory;
+use pocketmine\inventory\ContainerInventory;
 use pocketmine\inventory\CraftingGrid;
 use pocketmine\inventory\Inventory;
 use pocketmine\inventory\InventoryHolder;
@@ -3079,7 +3080,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
         if($this->isSpectator()){
             return true;
         }
-		$this->doCloseInventory(false);
+		// Flush pending transactions & close external container windows before breaking a block
+		// so delayed container packets cannot race with container break drops.
+		$this->doCloseInventory(true);
+		$this->removeAllWindows(false);
 
 		$item = $this->inventory->getItemInHand();
 		$oldItem = clone $item;
@@ -4958,6 +4962,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
                 if(!($inventory instanceof Inventory)){
                     return false;
                 }
+                if($inventory instanceof ContainerInventory && !$inventory->isAccessibleBy($this)){
+                    return false;
+                }
 
                 if($packet->slot >= $inventory->getSize()){
                     return false;
@@ -5684,6 +5691,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 					$this->server->broadcastMessage($ev->getQuitMessage());
 				}
 
+				if($this->isAlive()){
+					$this->doCloseInventory(true);
+				}
+				$this->removeAllWindows(true);
 				$this->save();
 			}
 
@@ -6257,6 +6268,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 
 		if($id !== null){
+			if($this->transactionQueue instanceof TransactionQueue){
+				$this->transactionQueue->purgeInventory($inventory);
+			}
 		    (new InventoryCloseEvent($inventory, $this))->call();
 			$inventory->close($this);
 			unset($this->windows[$hash], $this->windowIndex[$id], $this->permanentWindows[$id]);

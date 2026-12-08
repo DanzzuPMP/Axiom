@@ -123,14 +123,10 @@ class StructurePopulator extends Populator{
 		$gen = $this->resolveGenerator($seed);
 		$clipped = new ClippedChunkManager($level, $chunkX, $chunkZ);
 
-		$this->tryDesertTemple($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
-		$this->tryDesertFeature($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
-		$this->tryJungleTemple($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
-		$this->tryWitchHut($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
+		// Procedural Overworld structures without .nbt templates remain disabled until .nbt files are supplied.
 		$this->trySnowyIgloo($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryPillagerOutpost($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryWoodlandMansion($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
-		$this->tryOceanMonument($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryShipwreck($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryOceanRuins($clipped, $level, $chunkX, $chunkZ, $seed, $gen);
 		$this->tryRuinedPortal($clipped, $level, $chunkX, $chunkZ, $seed, $gen);

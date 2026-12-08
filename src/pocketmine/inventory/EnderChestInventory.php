@@ -12,6 +12,7 @@ namespace pocketmine\inventory;
 use pocketmine\level\Position;
 use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
 use pocketmine\network\mcpe\protocol\types\WindowTypes;
+use pocketmine\Player;
 use pocketmine\tile\EnderChest;
 
 class EnderChestInventory extends ChestInventory{
@@ -49,6 +50,16 @@ class EnderChestInventory extends ChestInventory{
 
 	public function getHolder(){
 		return $this->holder;
+	}
+
+	public function isAccessibleBy(Player $player) : bool{
+		if(!parent::isAccessibleBy($player)){
+			return false;
+		}
+		$holder = $this->getHolder();
+		return $holder instanceof Position
+			&& $holder->isValid()
+			&& $holder->getLevelNonNull()->getTile($holder) instanceof EnderChest;
 	}
 }
 

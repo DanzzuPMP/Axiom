@@ -2,6 +2,31 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.0-7
+
+Gameplay parity, fishing/crop mechanics, Overworld `.nbt`-only structures cleanup, and container anti-dupe security release.
+
+### Fixed & Improved
+
+- **Minecart Rail Placement & Riding (`item\Minecart`, `entity\vehicle\Minecart`):**
+  - Implemented `Minecart::onActivate()` (`maxStackSize = 1`) so clicking straight, curved, or ascending rails (`BaseRail`) places `Minecart` entities properly centered on the track and consumes 1 item in Survival.
+  - Added clean rider sync, hurt animation/drop handling (`[Item::MINECART]` only in non-Creative), and lowered gravity (`0.04`) with rail-seat settling in `entity\vehicle\Minecart`.
+- **Fishing Mechanics, Approach Particles & Fishing Line (`FishingHook`, `OutboundTranslator`):**
+  - Fixed `FishingHook` sinking straight to the seafloor by setting `$gravity = 0.03`, neutralizing downward gravity during water buoyancy so bobbers float cleanly on the surface, and ensuring submerged hooks never lock into `$inGround = true`.
+  - Fixed approach wake/bubble particles spawning 1 block in mid-air (`+1` offset) by computing actual water surface coordinates, added bite splash particles, and widened catch timing (`ticksCaughtDelay = 100..420`, `ticksCatchableDelay = 20..60`, `ticksCatchable = 25..50`).
+  - Fixed `OutboundTranslator::sendAddActor()` to send `$ownerEid` (`DATA_OWNER_EID`) in `add_entity` `$data` for `EntityIds::FISHING_HOOK` so Java clients render the fishing line visibly.
+- **Vanilla-Like Crop Growth, Farmland Preservation & Cocoa Pods (`Crops`, `Farmland`, `MelonStem`, `PumpkinStem`, `Sugarcane`, `CocoaBlock`, `Dye`, `JavaMappings`):**
+  - Added light-level (`>= 9`), farmland hydration, adjacent farmland, and row-crowding growth scaling in `Crops::canGrowOnRandomTick()` (used across Wheat, Carrots, Potatoes, Beetroot, and Melon/Pumpkin Stems).
+  - Updated `Farmland::onRandomTick()` so dry farmland (`moisture === 0`) does not revert to `Dirt` while a crop (`Crops`) grows on top.
+  - Mapped `244:4..7` Beetroot stages cleanly to Java `beetroots[age=0..3]` in `JavaMappings::blockToJavaState()`.
+  - Fired `BlockGrowEvent` during natural `Sugarcane::onRandomTick()` growth and implemented full `CocoaBlock` + Cocoa Beans (`Dye` meta `3`) placement on Jungle Logs, random-tick/bonemeal growth, neighbor detach, and `1`/`3` bean drops.
+- **Overworld `.nbt`-Only Structure Generation (`StructurePopulator`, `OverworldStructuresExtension`):**
+  - Disabled procedural Overworld structures lacking `.nbt` templates (`DesertTemple`, `DesertFeature`, `JungleTemple`, `WitchHut`, `OceanMonument`) and cleaned `LANDMARK_SETS` so only `.nbt`-backed Overworld structures (`Village`, `PillagerOutpost`, `WoodlandMansion`, `SnowyIgloo`, `Shipwreck`, `OceanRuins`, `RuinedPortal`, `Fossil`, `Lighthouse`) spawn.
+- **Anti-Dupe Container Security Across Packet-Lag & Break-While-Open (`ContainerInventory`, `DoubleChestInventory`, `EnderChestInventory`, `SlotChangeAction`, `PETransaction`, `Player`, `ShulkerBox`, `Chest`, `InboundTranslator`):**
+  - Fixed inverted `if($this->isClosed())` bug in `tile\ShulkerBox::close()`, kicked viewers before clearing `block\ShulkerBox::onBreak()`, and closed `DoubleChestInventory` viewers cleanly inside `tile\Chest::unpair()`.
+  - Added unified `ContainerInventory::isAccessibleBy(Player)` validation (verifying open window ID, non-closed valid `Tile` holder(s) / `EnderChest`, matching world, and `distanceSquared <= 64`) enforced in `SlotChangeAction::isValid()`, `PETransaction\Transaction::execute()`, `TransactionQueue`, and `InboundTranslator::resolveAnyWindowSlot()`.
+  - Hardened `Player::removeBlock()` to flush `doCloseInventory(true)` and close open external containers (`removeAllWindows(false)`) before `useBreakOn()`, moved window/cursor closing in `Player::close()` before `$this->save()`, purged closed container transactions in `Player::removeWindow()`, and eliminated retries on inaccessible containers in `TransactionQueue`.
+
 ## AV1.3.0-6
 
 Comprehensive worldgen integrity, cross-edition block translation, and Redstone Repeater fix release.

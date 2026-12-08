@@ -43,12 +43,8 @@ trait OverworldStructuresExtension{
 	 */
 	private const LANDMARK_SETS = [
 		"woodland-mansion" => [1, 56, 75, 0xC7D8E9, 16],
-		"ocean-monument"   => [2, 34, 75, 0xD8E9FA, 14],
 		"pillager-outpost" => [3, 30, 75, 0xB4C5D6, 14],
-		"desert-temple"    => [4, 30, 80, 0x11A2B3, 14],
-		"jungle-temple"    => [5, 30, 80, 0xA1B2C3, 14],
 		"igloo"            => [6, 28, 80, 0x44D8E9, 12],
-		"witch-hut"        => [7, 26, 80, 0x33C6D7, 12],
 		"lighthouse"       => [8, 34, 60, 0x714740, 10],
 		"ruined-portal"    => [9, 26, 75, 0x0D1E2F, 12],
 		"shipwreck"        => [10, 22, 75, 0xE1F2A3, 10],

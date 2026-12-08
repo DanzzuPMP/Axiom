@@ -1017,6 +1017,10 @@ final class InboundTranslator{
 		if($container === null){
 			return null;
 		}
+		if($container instanceof \pocketmine\inventory\ContainerInventory && !$container->isAccessibleBy($player)){
+			$player->removeWindow($container, true);
+			return null;
+		}
 		$size = max(1, $info["size"]);
 		if($slot >= 0 && $slot < $size){
 			return [$container, $slot];

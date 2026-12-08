@@ -56,7 +56,8 @@ class ShulkerBox extends Transparent{
 
     public function onBreak(Item $item, Player $player = null) : bool{
         $t = $this->level->getTile($this);
-        if($t instanceof TileShulkerBox){
+        if($t instanceof TileShulkerBox && $t->getInventory() !== null){
+            $t->getInventory()->removeAllViewers(true);
             $t->getInventory()->clearAll(false);
         }
 

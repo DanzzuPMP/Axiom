@@ -39,7 +39,7 @@ class FishingHook extends Projectile{
 
 	public $height = 0.15;
 	public $width = 0.15;
-	protected $gravity = 0.1;
+	protected $gravity = 0.03;
 	protected $drag = 0.05;
 
 	protected $caughtEntity;
@@ -61,7 +61,7 @@ class FishingHook extends Projectile{
 		if($owner instanceof Player){
 			$owner->setFishingHook($this);
 
-			$this->handleHookCasting($this->motion->x, $this->motion->y, $this->motion->z, 1.5, 1.0);
+			$this->handleHookCasting($this->motion->x, $this->motion->y, $this->motion->z, 1.25, 1.0);
 		}
 	}
 
@@ -79,18 +79,18 @@ class FishingHook extends Projectile{
 
 	public function handleHookCasting(float $x, float $y, float $z, float $f1, float $f2){
 		$f = sqrt($x * $x + $y * $y + $z * $z);
+		if($f <= 0.0001){
+			return;
+		}
 		$x = $x / $f;
 		$y = $y / $f;
 		$z = $z / $f;
 		$x = $x + $this->random->nextSignedFloat() * 0.0075 * $f2;
 		$y = $y + $this->random->nextSignedFloat() * 0.0075 * $f2;
 		$z = $z + $this->random->nextSignedFloat() * 0.0075 * $f2;
-		$x = $x * $f1;
-		$y = $y * $f1;
-		$z = $z * $f1;
-		$this->motion->x += $x;
-		$this->motion->y += $y;
-		$this->motion->z += $z;
+		$this->motion->x = $x * $f1;
+		$this->motion->y = $y * $f1;
+		$this->motion->z = $z * $f1;
 	}
 
 	public function onUpdate(int $currentTick) : bool{
@@ -98,7 +98,24 @@ class FishingHook extends Projectile{
 
 		$owner = $this->getOwningEntity();
 
-		$inGround = $this->level->getBlock($this)->isSolid();
+		$d10 = 0.0;
+		$blockHere = $this->level->getBlockAt((int) floor($this->x), (int) floor($this->y), (int) floor($this->z));
+		if(!($blockHere instanceof Water)){
+			$blockHere = $this->level->getBlockAt((int) floor($this->x), (int) floor($this->y - 0.15), (int) floor($this->z));
+		}
+		if($blockHere instanceof Water){
+			$dmg = $blockHere->getDamage();
+			$waterTop = $blockHere->y + 1.0 - ($dmg < 8 ? $dmg / 8.0 : 0.0);
+			if($this->y <= $waterTop){
+				$d10 = max(0.05, $this->y <= $waterTop ? (($waterTop - $this->y) / max(0.15, $this->height)) : 0.0);
+				if($d10 > 1.0){
+					$d10 = 1.0;
+				}
+			}
+		}
+
+		// Only treat the bobber as stuck in solid ground when NOT immersed in water.
+		$inGround = $d10 <= 0.0 && $this->level->getBlock($this)->isSolid();
 
 		if($inGround){
 			$this->motion->x *= $this->random->nextFloat() * 0.2;
@@ -122,25 +139,8 @@ class FishingHook extends Projectile{
 					$f6 = 0.5;
 				}
 
-				$d10 = 0;
-
-				$bb = $this->getBoundingBox();
-
-				for($j = 0; $j < 5; ++$j){
-					$d1 = $bb->minY + ($bb->maxY - $bb->minY) * $j / 5;
-					$d3 = $bb->minY + ($bb->maxY - $bb->minY) * ($j + 1) / 5;
-
-					$bb2 = new AxisAlignedBB($bb->minX, $d1, $bb->minZ, $bb->maxX, $d3, $bb->maxZ);
-
-					if($this->level->isLiquidInBoundingBox($bb2, new Water())){
-						$d10 += 0.2;
-					}
-				}
-
-				if($this->isValid() and $d10 > 0){
+				if($this->isValid() and $d10 > 0.0){
 					$l = 1;
-
-					
 
 					if($this->ticksCatchable > 0){
 						--$this->ticksCatchable;
@@ -154,24 +154,34 @@ class FishingHook extends Projectile{
 
 						if($this->ticksCatchableDelay <= 0){
 							$this->broadcastEntityEvent(ActorEventPacket::FISH_HOOK_HOOK);
-							$this->motion->y -= 0.2;
-							$this->ticksCatchable = mt_rand(10, 30);
+							$this->motion->y -= 0.25;
+							$this->ticksCatchable = mt_rand(25, 50);
+							$splashY = floor($this->y) + 0.95;
+							for($k = 0; $k < 6; ++$k){
+								$ox = ($this->random->nextSignedFloat()) * 0.25;
+								$oz = ($this->random->nextSignedFloat()) * 0.25;
+								$this->level->addParticle(new GenericParticle(new Vector3($this->x + $ox, $splashY, $this->z + $oz), Particle::TYPE_WATER_SPLASH));
+							}
 						}else{
 							$this->fishApproachAngle = $this->fishApproachAngle + $this->random->nextSignedFloat() * 4.0;
 							$f7 = $this->fishApproachAngle * 0.01745;
 							$f10 = sin($f7);
 							$f11 = cos($f7);
 							$d13 = $this->x + ($f10 * $this->ticksCatchableDelay * 0.1);
-							$d15 = $this->y + 1;
 							$d16 = $this->z + ($f11 * $this->ticksCatchableDelay * 0.1);
-							$block1 = $this->level->getBlock(new Vector3($d13, $d15 - 1, $d16));
+							$blockY = (int) floor($this->y);
+							$block1 = $this->level->getBlockAt((int) floor($d13), $blockY, (int) floor($d16));
+							if(!($block1 instanceof Water)){
+								$block1 = $this->level->getBlockAt((int) floor($d13), $blockY - 1, (int) floor($d16));
+							}
 
 							if($block1 instanceof Water){
-								if($this->random->nextFloat() < 0.15){
-									$this->level->addParticle(new GenericParticle(new Vector3($d13, $d15 - 0.1, $d16), Particle::TYPE_BUBBLE));
+								$surfaceY = $block1->y + 0.95;
+								if($this->random->nextFloat() < 0.35){
+									$this->level->addParticle(new GenericParticle(new Vector3($d13, $surfaceY - 0.05, $d16), Particle::TYPE_BUBBLE));
 								}
 
-								$this->level->addParticle(new GenericParticle(new Vector3($d13, $d15, $d16), Particle::TYPE_WATER_WAKE));
+								$this->level->addParticle(new GenericParticle(new Vector3($d13, $surfaceY, $d16), Particle::TYPE_WATER_WAKE));
 							}
 						}
 					}elseif($this->ticksCaughtDelay > 0){
@@ -188,24 +198,26 @@ class FishingHook extends Projectile{
 
 						if($this->random->nextFloat() < $f1){
 							$f9 = mt_rand(0, 360) * 0.01745;
-							$f2 = mt_rand(25, 60);
+							$f2 = mt_rand(20, 50);
 							$d12 = $this->x + (sin($f9) * $f2 * 0.1);
-							$d14 = floor($this->y) + 1.0;
 							$d6 = $this->z + (cos($f9) * $f2 * 0.1);
-							$block = $this->level->getBlock(new Vector3($d12, $d14 - 1, $d6));
+							$blockY = (int) floor($this->y);
+							$block = $this->level->getBlockAt((int) floor($d12), $blockY, (int) floor($d6));
+							if(!($block instanceof Water)){
+								$block = $this->level->getBlockAt((int) floor($d12), $blockY - 1, (int) floor($d6));
+							}
 
 							if($block instanceof Water){
-								$this->level->addParticle(new GenericParticle(new Vector3($d12, $d14, $d6), Particle::TYPE_SPLASH));
+								$this->level->addParticle(new GenericParticle(new Vector3($d12, $block->y + 0.95, $d6), Particle::TYPE_WATER_SPLASH));
 							}
 						}
 
 						if($this->ticksCaughtDelay <= 0){
-							$this->ticksCatchableDelay = mt_rand(20, 80);
+							$this->ticksCatchableDelay = mt_rand(20, 60);
 							$this->fishApproachAngle = mt_rand(0, 360);
 						}
 					}else{
-						$this->ticksCaughtDelay = mt_rand(100, 900);
-						$this->ticksCaughtDelay -= 20 * 5; 
+						$this->ticksCaughtDelay = mt_rand(100, 420);
 					}
 
 					if($this->ticksCatchable > 0){
@@ -213,9 +225,10 @@ class FishingHook extends Projectile{
 					}
 				}
 
+				// FishingHook overrides tryChangeMovement() to air-no-op, so vanilla buoyancy+gravity
+				// operates uniformly via $d11 = ($d10 * 2 - 1): -0.04 in air, 0.0 at surface, +0.04 submerged.
 				$d11 = $d10 * 2.0 - 1.0;
 				$this->motion->y += 0.04 * $d11;
-
 				if($d10 > 0.0){
 					$f6 = $f6 * 0.9;
 					$this->motion->y *= 0.8;

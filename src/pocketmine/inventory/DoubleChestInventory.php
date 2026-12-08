@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\inventory;
 
 use pocketmine\item\Item;
+use pocketmine\network\mcpe\protocol\types\ContainerIds;
 use pocketmine\Player;
 use pocketmine\tile\Chest;
 use function array_merge;
@@ -40,7 +41,30 @@ class DoubleChestInventory extends ChestInventory implements InventoryHolder{
 	}
 
 	public function getHolder(){
-		return $this->left->getHolder();
+		return $this->left !== null ? $this->left->getHolder() : null;
+	}
+
+	public function isAccessibleBy(Player $player) : bool{
+		if($player->isClosed() || !$player->isAlive() || $player->getWindowId($this) === ContainerIds::NONE){
+			return false;
+		}
+		if(!($this->left instanceof ChestInventory) || !($this->right instanceof ChestInventory)){
+			return false;
+		}
+		$leftHolder = $this->left->getHolder();
+		$rightHolder = $this->right->getHolder();
+		if(!($leftHolder instanceof Chest) || !($rightHolder instanceof Chest)){
+			return false;
+		}
+		if($leftHolder->isClosed() || $rightHolder->isClosed() || !$leftHolder->isValid() || !$rightHolder->isValid()){
+			return false;
+		}
+		if($leftHolder->getLevel() !== $player->getLevel() || $rightHolder->getLevel() !== $player->getLevel()){
+			return false;
+		}
+
+		return $player->distanceSquared($leftHolder->add(0.5, 0.5, 0.5)) <= 64
+			|| $player->distanceSquared($rightHolder->add(0.5, 0.5, 0.5)) <= 64;
 	}
 
 	public function getItem(int $index) : Item{
