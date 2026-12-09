@@ -12,8 +12,11 @@ namespace Axiom\Java\World;
 use Axiom\Java\Network\JavaBinaryStream;
 use Axiom\Java\Protocol\JavaProtocol;
 use Axiom\Java\Registry\JavaMappings;
+use Axiom\Security\AntiCheatManager;
+use pocketmine\block\BlockIds;
 use pocketmine\level\format\Chunk;
 use pocketmine\level\Level;
+use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use function ceil;
 use function chr;
 use function count;
@@ -52,13 +55,45 @@ final class JavaChunkEncoder{
 
 			$blocks = [];
 			$hasConn = false;
+			$obf = ($level !== null && $level->obfuscateChunks && $sy <= 8);
+			$obfDim = $obf ? $level->getDimensionId() : DimensionIds::OVERWORLD;
+			$obfMode = $obf ? AntiCheatManager::getAntiXrayMode() : 0;
+			$coverId = $obfDim === DimensionIds::NETHER ? BlockIds::NETHERRACK : BlockIds::STONE;
+			$cxBase = $chunk->getX() << 4;
+			$czBase = $chunk->getZ() << 4;
+			$wyBase = $sy << 4;
 			for($y = 0; $y < 16; $y++){
+				$wy = $wyBase + $y;
 				for($z = 0; $z < 16; $z++){
+					$wz = $czBase + $z;
 					for($x = 0; $x < 16; $x++){
 						$full = $sub->getFullBlock($x, $y, $z);
 						$lid = $full >> 4;
 						if($lid === 85 || $lid === 101 || $lid === 102 || $lid === 113 || $lid === 139 || $lid === 160){
 							$hasConn = true;
+						}
+						if($obf && $x > 0 && $x < 15 && $y > 0 && $y < 15 && $z > 0 && $z < 15){
+							$isOre = isset(AntiCheatManager::HIDDEN_ORES[$lid]);
+							$isCover = ($lid === $coverId);
+							if($isOre || ($isCover && $obfMode >= 2)){
+								if(
+									isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$sub->getBlockId($x - 1, $y, $z)]) &&
+									isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$sub->getBlockId($x + 1, $y, $z)]) &&
+									isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$sub->getBlockId($x, $y - 1, $z)]) &&
+									isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$sub->getBlockId($x, $y + 1, $z)]) &&
+									isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$sub->getBlockId($x, $y, $z - 1)]) &&
+									isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$sub->getBlockId($x, $y, $z + 1)])
+								){
+									if($isOre){
+										$full = $coverId << 4;
+									}elseif(((($cxBase + $x) * 73856093 ^ ($wy * 19349663) ^ ($wz * 83492791)) & 7) === 0){
+										$decoy = AntiCheatManager::pickDecoyOre($cxBase + $x, $wy, $wz, $obfDim);
+										if($decoy !== $coverId){
+											$full = $decoy << 4;
+										}
+									}
+								}
+							}
 						}
 						$blocks[] = $full;
 					}

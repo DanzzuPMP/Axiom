@@ -56,11 +56,14 @@ ender:
  level-name: "ender"
 
 anti-xray:
- #Select whether anti-xray is enabled
- enabled: false
+ #Select whether anti-xray is enabled (hides buried ores from .so X-Ray patches across Bedrock & Java)
+ enabled: true
+ #Engine mode: 1 = hide buried ores behind cover stone, 2 = hide buried ores + inject deterministic fake ores
+ mode: 2
  #Worlds where anti-xray will be enabled
  worlds:
   - world
+  - nether
 
 mobs:
  # [EXPERIMENTAL] Limited Mob AI (enable at your own risk: pathfinding, jumping & head rotation are still basic)
@@ -289,3 +292,19 @@ backups:
  max-keep: 5
  worlds: []
  exclude-logs: true
+
+anti-cheat:
+ # Server-side protection against client .so patches (Fly, HighJump, Speed, Timer, Phase, FastBreak, FastEat, Reach)
+ enabled: true
+ notify-ops: true
+ kick-threshold: 15
+ vl-decay-seconds: 25
+ checks:
+  fly: true
+  high-jump: true
+  speed: true
+  timer: true
+  phase: true
+  fast-break: true
+  fast-eat: true
+  reach: true

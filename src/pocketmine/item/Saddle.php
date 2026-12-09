@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\item;
 
 use pocketmine\entity\Entity;
+use pocketmine\entity\passive\Horse;
 use pocketmine\entity\passive\Pig;
 use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
 use pocketmine\Player;
@@ -32,6 +33,15 @@ class Saddle extends Item{
 			}
 
 			return true;
+		}
+		if($entity instanceof Horse){
+			if($entity->isTamed() && !$entity->isSaddled() && !$entity->isBaby()){
+				$entity->getInventory()->setSaddle(ItemFactory::get(Item::SADDLE));
+				$entity->setSaddled(true);
+				$entity->level->broadcastLevelSoundEvent($entity, LevelSoundEventPacket::SOUND_SADDLE);
+				$this->pop();
+				return true;
+			}
 		}
 		return false;
 	}

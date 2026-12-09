@@ -26,44 +26,33 @@ final class PortalLinker{
 	public static function resolveNetherPortalDestination(Position $from, Level $targetLevel, bool $toNether, ?Position $returnHint = null) : Position{
 		$targetX = $toNether ? (int) floor($from->x / 8.0) : (int) floor($from->x * 8.0);
 		$targetZ = $toNether ? (int) floor($from->z / 8.0) : (int) floor($from->z * 8.0);
+		$refY = $toNether ? min(115, max(32, (int) round($from->y))) : min(250, max(5, (int) round($from->y)));
 
-		// 1a. Fast exact check around the portal the player originally stepped through (if nearby in scaled space)
-		if($returnHint instanceof Position && $returnHint->isValid() && $returnHint->getLevel() === $targetLevel){
-			$hintDx = $returnHint->x - $targetX;
-			$hintDz = $returnHint->z - $targetZ;
-			if(($hintDx * $hintDx + $hintDz * $hintDz) <= (160 * 160)){
-				$hx = (int) floor($returnHint->x);
-				$hz = (int) floor($returnHint->z);
-				$bestPos = self::findNearestPortalInRange($targetLevel, $hx, $hz, 6, 2, 125, (int) round($returnHint->y));
-				if($bestPos !== null){
-					return $bestPos;
-				}
-			}
-		}
-
-		// 1b. Palette-accelerated vanilla-style scan across existing generated chunks (never skips odd coords)
-		$searchRadius = $toNether ? 32 : 128;
-		$bestPortal = self::findNearestPortalAcrossChunks($targetLevel, $targetX, $targetZ, $searchRadius, (int) round($from->y));
+		// Exact vanilla 1:8 coordinate linking search radii: 16 blocks in Nether, 128 blocks in Overworld.
+		$searchRadius = $toNether ? 16 : 128;
+		$bestPortal = self::findNearestPortalAcrossChunks($targetLevel, $targetX, $targetZ, $searchRadius, $refY);
 		if($bestPortal !== null){
 			return $bestPortal;
 		}
 
+		// Synchronously generate and populate target portal chunks before placement so async PopulationTask
+		// can never overwrite the newly built obsidian frame after the player arrives.
 		$cx = $targetX >> 4;
 		$cz = $targetZ >> 4;
-		for($dx = -1; $dx <= 1; ++$dx){
-			for($dz = -1; $dz <= 1; ++$dz){
-				$targetLevel->loadChunk($cx + $dx, $cz + $dz, true);
-				$targetLevel->populateChunk($cx + $dx, $cz + $dz);
+		$chunkRadius = $toNether ? 1 : 2;
+		for($dx = -$chunkRadius; $dx <= $chunkRadius; ++$dx){
+			for($dz = -$chunkRadius; $dz <= $chunkRadius; ++$dz){
+				$targetLevel->populateChunkSync($cx + $dx, $cz + $dz);
 			}
 		}
 
-		// Re-check newly loaded 3x3 chunk area once before constructing a brand new gate
-		$bestPortal = self::findNearestPortalAcrossChunks($targetLevel, $targetX, $targetZ, 24, (int) round($from->y));
+		// Re-check newly generated/populated area using exact vanilla search radius before constructing a new portal.
+		$bestPortal = self::findNearestPortalAcrossChunks($targetLevel, $targetX, $targetZ, $searchRadius, $refY);
 		if($bestPortal !== null){
 			return $bestPortal;
 		}
 
-		// 2. Find safe terrain for constructing a new 4x5 portal gate
+		// Construct a new 4x5 Obsidian Nether Portal cleanly anchored around the scaled target coords.
 		$basePos = self::findSafePortalFloor($targetLevel, $targetX, $targetZ, $toNether);
 		$px = (int) $basePos->x;
 		$py = (int) $basePos->y;
@@ -71,32 +60,6 @@ final class PortalLinker{
 
 		self::buildObsidianPortalFrame($targetLevel, $px, $py, $pz);
 		return new Position($px + 1.5, (float) ($py + 1), $pz + 0.5, $targetLevel);
-	}
-
-	private static function findNearestPortalInRange(Level $level, int $centerX, int $centerZ, int $radius, int $minY, int $maxY, int $refY) : ?Position{
-		$bestPos = null;
-		$bestDist = PHP_INT_MAX;
-		for($dx = -$radius; $dx <= $radius; ++$dx){
-			for($dz = -$radius; $dz <= $radius; ++$dz){
-				$wx = $centerX + $dx;
-				$wz = $centerZ + $dz;
-				for($y = $minY; $y <= $maxY; ++$y){
-					if($level->getBlockIdAt($wx, $y, $wz) === Block::PORTAL){
-						$py = $y;
-						while($py > 2 && $level->getBlockIdAt($wx, $py - 1, $wz) === Block::PORTAL){
-							--$py;
-						}
-						$dist = ($dx * $dx) + ($dz * $dz) + (($py - $refY) * ($py - $refY));
-						if($dist < $bestDist){
-							$bestDist = $dist;
-							$bestPos = new Position($wx + 0.5, (float) $py, $wz + 0.5, $level);
-						}
-						break;
-					}
-				}
-			}
-		}
-		return $bestPos;
 	}
 
 	private static function findNearestPortalAcrossChunks(Level $level, int $targetX, int $targetZ, int $searchRadius, int $refY) : ?Position{
@@ -121,7 +84,8 @@ final class PortalLinker{
 						continue;
 					}
 				}
-				for($sy = 0; $sy < 8; ++$sy){
+				$maxSub = min(16, $level->getWorldHeight() >> 4);
+				for($sy = 0; $sy < $maxSub; ++$sy){
 					$sub = $chunk->getSubChunk($sy);
 					if($sub->isEmpty(false)){
 						continue;
@@ -187,8 +151,7 @@ final class PortalLinker{
 		$cz = $tz >> 4;
 		for($dx = -2; $dx <= 2; ++$dx){
 			for($dz = -2; $dz <= 2; ++$dz){
-				$targetLevel->loadChunk($cx + $dx, $cz + $dz, true);
-				$targetLevel->populateChunk($cx + $dx, $cz + $dz);
+				$targetLevel->populateChunkSync($cx + $dx, $cz + $dz);
 			}
 		}
 
@@ -243,8 +206,7 @@ final class PortalLinker{
 		$cz = $targetZ >> 4;
 		for($dx = -2; $dx <= 2; ++$dx){
 			for($dz = -2; $dz <= 2; ++$dz){
-				$enderLevel->loadChunk($cx + $dx, $cz + $dz, true);
-				$enderLevel->populateChunk($cx + $dx, $cz + $dz);
+				$enderLevel->populateChunkSync($cx + $dx, $cz + $dz);
 			}
 		}
 
@@ -320,7 +282,7 @@ final class PortalLinker{
 								continue;
 							}
 							if(!isset($skipTop[$id])){
-								return new Position($wx, $y, $wz, $level);
+								return new Position($wx - 1, $y, $wz, $level);
 							}
 							break;
 						}
@@ -329,14 +291,14 @@ final class PortalLinker{
 			}
 			// Fallback over water/forest: stay at highest surface block above sea level
 			$topY = max(64, $level->getHighestBlockAt($tx, $tz));
-			return new Position($tx, $topY, $tz, $level);
+			return new Position($tx - 1, $topY, $tz, $level);
 		}
 
-		// Nether portal placement inside safe cavern range
-		$yMin = 35;
-		$yMax = 92;
+		// Ensure Nether portal sits cleanly between safe cavern bounds and never clips bedrock roof
+		$yMin = 33;
+		$yMax = 110;
 
-		for($r = 0; $r <= 14; $r += 2){
+		for($r = 0; $r <= 12; $r += 2){
 			for($dx = -$r; $dx <= $r; $dx += 2){
 				for($dz = -$r; $dz <= $r; $dz += 2){
 					$wx = $tx + $dx;
@@ -353,20 +315,23 @@ final class PortalLinker{
 							$ground !== Block::FIRE &&
 							$level->getBlockIdAt($wx, $y + 1, $wz) === Block::AIR &&
 							$level->getBlockIdAt($wx, $y + 2, $wz) === Block::AIR &&
-							$level->getBlockIdAt($wx, $y + 3, $wz) === Block::AIR
+							$level->getBlockIdAt($wx, $y + 3, $wz) === Block::AIR &&
+							$level->getBlockIdAt($wx, $y + 4, $wz) === Block::AIR
 						){
-							return new Position($wx, $y, $wz, $level);
+							return new Position($wx - 1, $y, $wz, $level);
 						}
 					}
 				}
 			}
 		}
 
-		return new Position($tx, 50, $tz, $level);
+		return new Position($tx - 1, 60, $tz, $level);
 	}
 
 	private static function buildObsidianPortalFrame(Level $level, int $ox, int $oy, int $oz) : void{
+		$oy = max(5, min(116, $oy));
 		// Solid 4x3 obsidian landing pad beneath and around portal
+		$touchedChunks = [];
 		for($dx = 0; $dx <= 3; ++$dx){
 			for($dz = -1; $dz <= 1; ++$dz){
 				$level->setBlockIdAt($ox + $dx, $oy, $oz + $dz, Block::OBSIDIAN);
@@ -376,19 +341,38 @@ final class PortalLinker{
 					$level->setBlockIdAt($ox + $dx, $oy + $dy, $oz + $dz, Block::AIR);
 					$level->setBlockDataAt($ox + $dx, $oy + $dy, $oz + $dz, 0);
 				}
+				// Seal overhead lava/gravel so it cannot pour onto arriving players
+				$roofId = $level->getBlockIdAt($ox + $dx, $oy + 5, $oz + $dz);
+				if($roofId === Block::STILL_LAVA || $roofId === Block::FLOWING_LAVA || $roofId === Block::GRAVEL){
+					$level->setBlockIdAt($ox + $dx, $oy + 5, $oz + $dz, Block::NETHERRACK);
+					$level->setBlockDataAt($ox + $dx, $oy + 5, $oz + $dz, 0);
+				}
+				$cx = ($ox + $dx) >> 4;
+				$cz = ($oz + $dz) >> 4;
+				$touchedChunks["$cx:$cz"] = [$cx, $cz];
 			}
 		}
-		// 4x5 Obsidian Frame on oz (meta 0 = X-aligned portal)
+		// 4x5 Obsidian Frame on oz (meta 1 = X-aligned portal)
 		for($dx = 0; $dx <= 3; ++$dx){
 			$level->setBlockIdAt($ox + $dx, $oy + 4, $oz, Block::OBSIDIAN);
+			$level->setBlockDataAt($ox + $dx, $oy + 4, $oz, 0);
 		}
 		for($dy = 1; $dy <= 3; ++$dy){
 			$level->setBlockIdAt($ox, $oy + $dy, $oz, Block::OBSIDIAN);
+			$level->setBlockDataAt($ox, $oy + $dy, $oz, 0);
 			$level->setBlockIdAt($ox + 3, $oy + $dy, $oz, Block::OBSIDIAN);
+			$level->setBlockDataAt($ox + 3, $oy + $dy, $oz, 0);
 			$level->setBlockIdAt($ox + 1, $oy + $dy, $oz, Block::PORTAL);
 			$level->setBlockDataAt($ox + 1, $oy + $dy, $oz, 1);
 			$level->setBlockIdAt($ox + 2, $oy + $dy, $oz, Block::PORTAL);
 			$level->setBlockDataAt($ox + 2, $oy + $dy, $oz, 1);
+		}
+		foreach($touchedChunks as [$cx, $cz]){
+			$c = $level->getChunk($cx, $cz, false);
+			if($c !== null){
+				$c->setChanged(true);
+			}
+			$level->clearChunkCache($cx, $cz);
 		}
 	}
 }

@@ -1435,7 +1435,12 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 				$this->propertyManager->setVector3(self::DATA_RIDER_SEAT_POSITION, $entity->getRiderSeatPosition($seatNumber)->add(0, $this->getMountedYOffset(), 0));
 				$this->propertyManager->setByte(self::DATA_CONTROLLING_RIDER_SEAT_NUMBER, $seatNumber);
 
-				$entity->sendLink($entity->getViewers(), $this->getId(), EntityLink::TYPE_RIDER, $causedByRider);
+				$viewers = $entity->getViewers();
+				if($this instanceof Player && !isset($viewers[$this->getLoaderId()])){
+					$viewers[$this->getLoaderId()] = $this;
+				}
+				$this->sendData($viewers);
+				$entity->sendLink($viewers, $this->getId(), EntityLink::TYPE_RIDER, $causedByRider);
 
 				$entity->onRiderMount($this);
 

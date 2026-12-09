@@ -52,13 +52,14 @@ class EnderStructurePopulator extends Populator{
 
 	public function populate(ChunkManager $level, int $chunkX, int $chunkZ, Random $random) : void{
 		$seed = $level->getSeed();
+		$enderGen = Ender::forSeed($seed);
 		$out = new ClippedChunkManager($level, $chunkX, $chunkZ);
 
-		$this->tryExitPortal($out, $level, $chunkX, $chunkZ);
+		$this->tryExitPortal($out, $enderGen, $chunkX, $chunkZ);
 		$this->tryObsidianPillars($out, $chunkX, $chunkZ, $seed);
-		$this->tryGatewayShrine($out, $level, $chunkX, $chunkZ, 72, 0);
-		$this->tryGatewayShrine($out, $level, $chunkX, $chunkZ, 1024, 0);
-		$this->tryOuterEndCities($out, $chunkX, $chunkZ, $seed);
+		$this->tryGatewayShrine($out, $enderGen, $chunkX, $chunkZ, 72, 0);
+		$this->tryGatewayShrine($out, $enderGen, $chunkX, $chunkZ, 1024, 0);
+		$this->tryOuterEndCities($out, $chunkX, $chunkZ, $seed, $enderGen);
 		$this->tryChorusGroves($out, $chunkX, $chunkZ, $seed);
 	}
 
@@ -99,37 +100,48 @@ class EnderStructurePopulator extends Populator{
 		return -1;
 	}
 
-	private function tryExitPortal(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ) : void{
-		if(!$this->overlapsChunk(-4, -4, 4, 4, $chunkX, $chunkZ)){
+	private function tryExitPortal(ClippedChunkManager $out, Ender $enderGen, int $chunkX, int $chunkZ) : void{
+		if(!$this->overlapsChunk(-5, -5, 5, 5, $chunkX, $chunkZ)){
 			return;
 		}
-		$baseY = $this->findTopEndStone($level, 0, 0, 46, 85);
-		if($baseY < 0){
+		// Deterministic baseY across all 4 chunks meeting at (0, 0) so exit portal is 100% symmetrical
+		$baseY = $enderGen->sampleSurfaceTop(0, 0);
+		if($baseY < 50){
 			$baseY = 64;
 		}
 		for($dx = -3; $dx <= 3; ++$dx){
 			for($dz = -3; $dz <= 3; ++$dz){
-				$d2 = ($dx * $dx) + ($dz * $dz);
-				if($d2 <= 10){
-					$this->set($out, $dx, $baseY, $dz, Block::BEDROCK);
-					$this->fillBox($out, $dx, $baseY + 1, $dz, $dx, $baseY + 6, $dz, Block::AIR);
-					if($d2 >= 7){
-						$this->set($out, $dx, $baseY + 1, $dz, Block::BEDROCK);
-					}elseif($d2 >= 1 && $d2 <= 5){
-						$this->set($out, $dx, $baseY + 1, $dz, Block::END_BRICKS);
+				$ax = abs($dx);
+				$az = abs($dz);
+				if(($ax + $az) > 4){
+					continue;
+				}
+				// Ground basin on End Stone slopes without leaving floating gaps
+				for($gy = $baseY - 3; $gy < $baseY; ++$gy){
+					if($out->contains($dx, $dz) && $out->getBlockIdAt($dx, $gy, $dz) === Block::AIR){
+						$this->set($out, $dx, $gy, $dz, Block::END_STONE);
 					}
+				}
+				$this->set($out, $dx, $baseY, $dz, Block::BEDROCK);
+				$this->fillBox($out, $dx, $baseY + 1, $dz, $dx, $baseY + 8, $dz, Block::AIR);
+
+				$isRim = (($ax === 3 && $az <= 1) || ($az === 3 && $ax <= 1) || ($ax === 2 && $az === 2));
+				if($isRim){
+					$this->set($out, $dx, $baseY + 1, $dz, Block::BEDROCK);
+				}elseif($dx !== 0 || $dz !== 0){
+					$this->set($out, $dx, $baseY + 1, $dz, Block::END_PORTAL);
 				}
 			}
 		}
-		// Central bedrock column topped by Dragon Egg + 4 End Rod lanterns
+		// Central symmetrical Bedrock column topped by Dragon Egg & 4 wall torches
 		for($dy = 1; $dy <= 4; ++$dy){
 			$this->set($out, 0, $baseY + $dy, 0, Block::BEDROCK);
 		}
 		$this->set($out, 0, $baseY + 5, 0, Block::DRAGON_EGG);
-		$this->set($out, 1, $baseY + 3, 0, Block::END_ROD, 1);
-		$this->set($out, -1, $baseY + 3, 0, Block::END_ROD, 1);
-		$this->set($out, 0, $baseY + 3, 1, Block::END_ROD, 1);
-		$this->set($out, 0, $baseY + 3, -1, Block::END_ROD, 1);
+		$this->set($out, 1, $baseY + 3, 0, Block::TORCH, 1);
+		$this->set($out, -1, $baseY + 3, 0, Block::TORCH, 2);
+		$this->set($out, 0, $baseY + 3, 1, Block::TORCH, 3);
+		$this->set($out, 0, $baseY + 3, -1, Block::TORCH, 4);
 	}
 
 	private function tryObsidianPillars(ClippedChunkManager $out, int $chunkX, int $chunkZ, int $seed) : void{
@@ -149,23 +161,19 @@ class EnderStructurePopulator extends Populator{
 			$topY = $heights[$i];
 			$caged = ($i === 1 || $i === 6);
 
-			// Solidify a neat End Stone & Obsidian footing down to Y=46, cylinder cleanly to $topY
 			for($dx = -$radius; $dx <= $radius; ++$dx){
 				for($dz = -$radius; $dz <= $radius; ++$dz){
 					if(($dx * $dx + $dz * $dz) <= $rSq){
-						for($y = 46; $y <= $topY; ++$y){
+						for($y = 44; $y <= $topY; ++$y){
 							$this->set($out, $px + $dx, $y, $pz + $dz, Block::OBSIDIAN);
 						}
+						$this->fillBox($out, $px + $dx, $topY + 1, $pz + $dz, $px + $dx, $topY + 6, $pz + $dz, Block::AIR);
 					}
 				}
 			}
-			// Symmetrical Bedrock altar + End Rod / Glowstone beacon cap (NO Ender Dragon)
+			// Clean Vanilla Bedrock altar cap (no stray End Bricks ears)
 			$this->set($out, $px, $topY + 1, $pz, Block::BEDROCK);
 			$this->set($out, $px, $topY + 2, $pz, Block::END_ROD, 1);
-			$this->set($out, $px + 1, $topY + 1, $pz, Block::END_BRICKS);
-			$this->set($out, $px - 1, $topY + 1, $pz, Block::END_BRICKS);
-			$this->set($out, $px, $topY + 1, $pz + 1, Block::END_BRICKS);
-			$this->set($out, $px, $topY + 1, $pz - 1, Block::END_BRICKS);
 
 			if($caged){
 				for($dy = 1; $dy <= 3; ++$dy){
@@ -181,60 +189,46 @@ class EnderStructurePopulator extends Populator{
 		}
 	}
 
-	private function tryGatewayShrine(ClippedChunkManager $out, ChunkManager $level, int $chunkX, int $chunkZ, int $gx, int $gz) : void{
+	private function tryGatewayShrine(ClippedChunkManager $out, Ender $enderGen, int $chunkX, int $chunkZ, int $gx, int $gz) : void{
 		if(!$this->overlapsChunk($gx - 4, $gz - 4, $gx + 4, $gz + 4, $chunkX, $chunkZ)){
 			return;
 		}
 
-		$floorY = $this->findTopEndStone($level, $gx, $gz, 48, 80);
-		if($floorY < 0){
+		// Deterministic floorY across adjacent chunks (critical at (72, 0) and (1024, 0) chunk borders!)
+		$floorY = $enderGen->sampleSurfaceTop($gx, $gz);
+		if($floorY < 50){
 			$floorY = 63;
 		}
-		// Ensure tidy End Bricks & End Stone landing platform
+		// Symmetrical circular End Stone Bricks & End Stone landing platform
 		for($dx = -3; $dx <= 3; ++$dx){
 			for($dz = -3; $dz <= 3; ++$dz){
 				$d2 = ($dx * $dx) + ($dz * $dz);
 				if($d2 <= 10){
 					$this->set($out, $gx + $dx, $floorY - 1, $gz + $dz, Block::END_STONE);
-					$this->set($out, $gx + $dx, $floorY, $gz + $dz, ($d2 <= 4) ? Block::END_BRICKS : Block::END_STONE);
+					$this->set($out, $gx + $dx, $floorY, $gz + $dz, ($d2 <= 5) ? Block::END_BRICKS : Block::END_STONE);
 					$this->fillBox($out, $gx + $dx, $floorY + 1, $gz + $dz, $gx + $dx, $floorY + 8, $gz + $dz, Block::AIR);
 				}
 			}
 		}
 
-		// Vanilla-style suspended Bedrock diamond cage holding Block::END_GATEWAY core at floorY + 3
-		$centerY = $floorY + 3;
-		for($dy = -2; $dy <= 2; ++$dy){
-			$layerY = $centerY + $dy;
-			if(abs($dy) === 2){
-				foreach([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as [$bx, $bz]){
-					$this->set($out, $gx + $bx, $layerY, $gz + $bz, Block::BEDROCK);
-				}
-			}elseif(abs($dy) === 1){
-				foreach([[1, 0], [-1, 0], [0, 1], [0, -1]] as [$bx, $bz]){
-					$this->set($out, $gx + $bx, $layerY, $gz + $bz, Block::BEDROCK);
-				}
-				$this->set($out, $gx, $layerY, $gz, Block::AIR);
-			}else{
-				// Core walk-in End Gateway block (accessible from all 4 cardinal sides)
-				$this->set($out, $gx, $layerY, $gz, Block::END_GATEWAY);
-				$this->set($out, $gx + 1, $layerY, $gz, Block::AIR);
-				$this->set($out, $gx - 1, $layerY, $gz, Block::AIR);
-				$this->set($out, $gx, $layerY, $gz + 1, Block::AIR);
-				$this->set($out, $gx, $layerY, $gz - 1, Block::AIR);
-			}
+		// Symmetrical 4-way walk-in Vanilla-style Bedrock cage holding End Gateway core at floorY + 2
+		$coreY = $floorY + 2;
+		foreach([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]] as [$bx, $bz]){
+			$this->set($out, $gx + $bx, $floorY, $gz + $bz, Block::BEDROCK);
+			$this->set($out, $gx + $bx, $coreY + 2, $gz + $bz, Block::BEDROCK);
 		}
-		// Walk-up step & End Rod beacons so players can walk straight into floorY+3 or see it afar
-		$this->set($out, $gx + 2, $floorY + 1, $gz, Block::END_BRICKS);
-		$this->set($out, $gx + 1, $floorY + 1, $gz, Block::PURPUR_BLOCK);
-		$this->set($out, $gx + 2, $floorY + 1, $gz + 2, Block::END_ROD, 1);
-		$this->set($out, $gx + 2, $floorY + 1, $gz - 2, Block::END_ROD, 1);
-		$this->set($out, $gx - 2, $floorY + 1, $gz + 2, Block::END_ROD, 1);
-		$this->set($out, $gx - 2, $floorY + 1, $gz - 2, Block::END_ROD, 1);
+		foreach([[1, 0], [-1, 0], [0, 1], [0, -1]] as [$bx, $bz]){
+			$this->set($out, $gx + $bx, $coreY + 1, $gz + $bz, Block::BEDROCK);
+		}
+		$this->set($out, $gx, $coreY + 1, $gz, Block::AIR);
+		$this->set($out, $gx, $coreY, $gz, Block::END_GATEWAY);
+		// Symmetrical End Rod corner posts
+		foreach([[2, 2], [2, -2], [-2, 2], [-2, -2]] as [$rx, $rz]){
+			$this->set($out, $gx + $rx, $floorY + 1, $gz + $rz, Block::END_ROD, 1);
+		}
 	}
 
-	private function tryOuterEndCities(ClippedChunkManager $out, int $chunkX, int $chunkZ, int $seed) : void{
-		$enderGen = Ender::forSeed($seed);
+	private function tryOuterEndCities(ClippedChunkManager $out, int $chunkX, int $chunkZ, int $seed, Ender $enderGen) : void{
 
 		// Fixed showcase End City + End Ship next to the Outer End Return Gateway (1024, 0)
 		$this->tryBuildEndCityCluster($out, $chunkX, $chunkZ, 1052, 8, $seed ^ 0x1024, true, $enderGen, true);
@@ -323,37 +317,43 @@ class EnderStructurePopulator extends Populator{
 		$rot = ($hash >> 4) & 3;
 		VanillaNbtStructure::place($out, "end_city/base_floor", $ox, $baseY, $oz, $rot, true, $hash);
 
-		// Level 2: second_floor_1 / second_floor_2 (12x8x12)
+		// Clear base interior ceiling center & stack second_floor flush at $baseY (y=1..3 stairwell, y=4..7 room)
 		$secondName = ($hash & 1) === 0 ? "end_city/second_floor_1" : "end_city/second_floor_2";
-		VanillaNbtStructure::place($out, $secondName, $cx - 6, $baseY + 4, $cz - 6, $rot, true, $hash >> 1);
+		VanillaNbtStructure::place($out, $secondName, $cx - 6, $baseY, $cz - 6, $rot, false, $hash >> 1);
 
-		// Level 3: third_floor_1 / third_floor_2 (14x8x14)
+		// Stack third_floor flush at $baseY + 4 (y=1..3 stairwell, y=4..7 room = $baseY + 8 .. $baseY + 11)
 		$thirdName = (($hash >> 1) & 1) === 0 ? "end_city/third_floor_1" : "end_city/third_floor_2";
-		VanillaNbtStructure::place($out, $thirdName, $cx - 7, $baseY + 12, $cz - 7, $rot, true, $hash >> 2);
+		VanillaNbtStructure::place($out, $thirdName, $cx - 7, $baseY + 4, $cz - 7, $rot, false, $hash >> 2);
 
-		// Roof or upper vanilla tower spire
-		if(($hash & 3) !== 0 && $baseY <= 72){
-			VanillaNbtStructure::place($out, "end_city/tower_base", $cx - 3, $baseY + 20, $cz - 3, $rot, true, $hash >> 3);
-			VanillaNbtStructure::place($out, "end_city/tower_piece", $cx - 3, $baseY + 27, $cz - 3, $rot, true, $hash >> 4);
-			VanillaNbtStructure::place($out, "end_city/tower_floor", $cx - 3, $baseY + 31, $cz - 3, $rot, true, $hash >> 5);
-			VanillaNbtStructure::place($out, "end_city/tower_top", $cx - 4, $baseY + 35, $cz - 4, $rot, true, $hash >> 6);
-		}else{
-			VanillaNbtStructure::place($out, "end_city/third_roof", $cx - 8, $baseY + 20, $cz - 8, $rot, true, $hash >> 3);
+		// Roof over third_floor ($baseY + 12) + optional upper spire tower cleanly anchored on top
+		VanillaNbtStructure::place($out, "end_city/third_roof", $cx - 8, $baseY + 12, $cz - 8, $rot, false, $hash >> 3);
+		if(($hash & 3) !== 0 && $baseY <= 76){
+			VanillaNbtStructure::place($out, "end_city/tower_base", $cx - 3, $baseY + 9, $cz - 3, $rot, false, $hash >> 3);
+			VanillaNbtStructure::place($out, "end_city/tower_piece", $cx - 3, $baseY + 16, $cz - 3, $rot, false, $hash >> 4);
+			VanillaNbtStructure::place($out, "end_city/tower_floor", $cx - 3, $baseY + 20, $cz - 3, $rot, false, $hash >> 5);
+			VanillaNbtStructure::place($out, "end_city/tower_top", $cx - 4, $baseY + 24, $cz - 4, $rot, false, $hash >> 6);
 		}
 
-		// East bridge wing leading either to Mojang End Ship or Fat Tower
-		$bridgeY = min(90, $baseY + 13);
+		// East bridge wing flush with third_floor floor ($baseY + 8 = bridge y=1) + open doorway on East wall
+		$bridgeY = min(90, $baseY + 7);
+		$doorFloorY = $bridgeY + 1;
+		for($dy = $doorFloorY; $dy <= $doorFloorY + 2; ++$dy){
+			for($dz = -1; $dz <= 1; ++$dz){
+				$this->set($out, $cx + 5, $dy, $cz + $dz, Block::AIR);
+				$this->set($out, $cx + 6, $dy, $cz + $dz, Block::AIR);
+			}
+		}
 		VanillaNbtStructure::place($out, "end_city/bridge_piece", $cx + 7, $bridgeY, $cz - 2, 1, true, $hash);
 		VanillaNbtStructure::place($out, "end_city/bridge_piece", $cx + 11, $bridgeY, $cz - 2, 1, true, $hash);
 		VanillaNbtStructure::place($out, "end_city/bridge_end", $cx + 15, $bridgeY, $cz - 2, 1, true, $hash);
 
 		if($withShip){
-			// Mojang end_city/ship.nbt (13x24x29) rotated 90 deg CW (29x24x13) stern at cx+18 facing East bow
-			VanillaNbtStructure::place($out, "end_city/ship", $cx + 18, min(88, $bridgeY - 2), $cz - 6, 1, true, $hash);
+			// Mojang end_city/ship.nbt (13x24x29) stern deck y=7 aligns flush at $bridgeY + 1 ($bridgeY - 6)
+			VanillaNbtStructure::place($out, "end_city/ship", $cx + 17, $bridgeY - 6, $cz - 6, 1, false, $hash);
 		}else{
-			VanillaNbtStructure::place($out, "end_city/fat_tower_base", $cx + 17, $bridgeY - 2, $cz - 6, 1, true, $hash);
-			VanillaNbtStructure::place($out, "end_city/fat_tower_middle", $cx + 17, $bridgeY + 2, $cz - 6, 1, true, $hash >> 2);
-			VanillaNbtStructure::place($out, "end_city/fat_tower_top", $cx + 15, $bridgeY + 10, $cz - 8, 1, true, $hash >> 3);
+			VanillaNbtStructure::place($out, "end_city/fat_tower_base", $cx + 17, $bridgeY, $cz - 6, 1, false, $hash);
+			VanillaNbtStructure::place($out, "end_city/fat_tower_middle", $cx + 17, $bridgeY + 4, $cz - 6, 1, false, $hash >> 2);
+			VanillaNbtStructure::place($out, "end_city/fat_tower_top", $cx + 15, $bridgeY + 12, $cz - 8, 1, false, $hash >> 3);
 		}
 	}
 
@@ -366,12 +366,19 @@ class EnderStructurePopulator extends Populator{
 		if((($wxCenter * $wxCenter) + ($wzCenter * $wzCenter)) < (900 * 900)){
 			return;
 		}
+		if(abs($wxCenter - 1068) <= 44 && abs($wzCenter - 8) <= 24){
+			return;
+		}
 		$attempts = $r->nextBoundedInt(3);
 		for($i = 0; $i < $attempts; ++$i){
 			$wx = $baseX + 3 + $r->nextBoundedInt(10);
 			$wz = $baseZ + 3 + $r->nextBoundedInt(10);
 			$top = $this->findTopEndStone($out, $wx, $wz, 46, 86);
 			if($top < 0){
+				continue;
+			}
+			// Never grow Chorus inside an End City footprint (only bare natural End Stone)
+			if($out->getBlockIdAt($wx, $top + 1, $wz) !== Block::AIR || $out->getBlockIdAt($wx, $top + 2, $wz) !== Block::AIR){
 				continue;
 			}
 			// Fractal branching Chorus Plant + Chorus Flower tree (safely clipped inside chunk)

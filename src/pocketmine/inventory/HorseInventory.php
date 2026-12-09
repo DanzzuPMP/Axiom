@@ -58,8 +58,15 @@ class HorseInventory extends AbstractHorseInventory{
 		parent::onSlotChange($index, $before, $send);
 
 		if($index === 1){
-			foreach($this->viewers as $player){
+			$sent = [];
+			foreach($this->holder->getViewers() as $player){
+				$sent[$player->getId()] = true;
 				$this->sendArmor($player);
+			}
+			foreach($this->viewers as $player){
+				if(!isset($sent[$player->getId()])){
+					$this->sendArmor($player);
+				}
 			}
 
 			$this->holder->level->broadcastLevelSoundEvent($this->holder, LevelSoundEventPacket::SOUND_ARMOR, -1, EntityIds::HORSE);
@@ -79,7 +86,7 @@ class HorseInventory extends AbstractHorseInventory{
 		$pk->chest = $this->getItem(1);
 		$pk->legs = $air;
 		$pk->feet = $air;
-        $pk->body = $air;
+		$pk->body = $this->getItem(1);
 
 		$player->sendDataPacket($pk);
 	}
@@ -87,14 +94,16 @@ class HorseInventory extends AbstractHorseInventory{
 	public function onOpen(Player $who) : void{
 		parent::onOpen($who);
 
-		$pk = new UpdateEquipPacket();
-		$pk->entityUniqueId = $this->holder->getId();
-		$pk->windowSlotCount = 0;
-		$pk->windowType = $this->getNetworkType();
-		$pk->windowId = $who->getWindowId($this);
-		$pk->namedtag = (new NetworkLittleEndianNBTStream())->write($this->getNamedtag($who->getProtocol()));
+		if($who->getProtocol() >= ProtocolInfo::PROTOCOL_90 && !$who->isJavaClient()){
+			$pk = new UpdateEquipPacket();
+			$pk->entityUniqueId = $this->holder->getId();
+			$pk->windowSlotCount = 0;
+			$pk->windowType = $this->getNetworkType();
+			$pk->windowId = $who->getWindowId($this);
+			$pk->namedtag = (new NetworkLittleEndianNBTStream())->write($this->getNamedtag($who->getProtocol()));
 
-		$who->sendDataPacket($pk);
+			$who->sendDataPacket($pk);
+		}
 
 	    $this->sendArmor($who);
 		$this->sendContents($who);

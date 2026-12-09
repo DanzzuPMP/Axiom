@@ -22,10 +22,16 @@ use pocketmine\entity\behavior\TemptBehavior;
 use pocketmine\inventory\HorseInventory;
 use pocketmine\inventory\InventoryHolder;
 use pocketmine\item\Item;
+use pocketmine\item\ItemFactory;
+use pocketmine\item\Saddle;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
+use pocketmine\nbt\tag\FloatTag;
 use pocketmine\nbt\tag\IntTag;
+use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
+use pocketmine\network\mcpe\protocol\types\WindowTypes;
 use pocketmine\Player;
+use function mt_rand;
 
 class Horse extends AbstractHorse implements InventoryHolder{
 
@@ -71,17 +77,26 @@ class Horse extends AbstractHorse implements InventoryHolder{
 	}
 
 	protected function initEntity() : void{
-		$this->setMaxHealth($this->getModifiedMaxHealth());
-		$this->setMovementSpeed($this->getModifiedMovementSpeed());
-		$this->setJumpStrength($this->getModifiedJumpStrength());
+		parent::initEntity();
+
+		$maxHp = $this->namedtag->hasTag("MaxHealth") ? max(15, (int) $this->namedtag->getShort("MaxHealth", 20)) : $this->getModifiedMaxHealth();
+		$speed = $this->namedtag->hasTag("HorseMovementSpeed", FloatTag::class) ? $this->namedtag->getFloat("HorseMovementSpeed") : $this->getModifiedMovementSpeed();
+		$jump = $this->namedtag->hasTag("HorseJumpStrength", FloatTag::class) ? $this->namedtag->getFloat("HorseJumpStrength") : $this->getModifiedJumpStrength();
+
+		$this->setMaxHealth($maxHp);
+		if(!$this->namedtag->hasTag("Health")){
+			$this->setHealth($maxHp);
+		}
+		$this->setMovementSpeed($speed);
+		$this->setJumpStrength($jump);
 		$this->setFollowRange(35);
 
 		if($this->namedtag->hasTag("Variant", IntTag::class) and $this->namedtag->hasTag("MarkVariant", IntTag::class)){
 			$this->setVariant($this->namedtag->getInt("Variant"));
 			$this->setMarkVariant($this->namedtag->getInt("MarkVariant"));
 		}else{
-			$this->setVariant(mt_rand(0, 7));
-			$this->setMarkVariant(mt_rand(0, 5));
+			$this->setVariant(mt_rand(0, 6));
+			$this->setMarkVariant(mt_rand(0, 4));
 		}
 
 		$this->inventory = new HorseInventory($this);
@@ -93,8 +108,9 @@ class Horse extends AbstractHorse implements InventoryHolder{
 		if($this->namedtag->hasTag("SaddleItem", CompoundTag::class)){
 			$this->inventory->setSaddle(Item::nbtDeserialize($this->namedtag->getCompoundTag("SaddleItem")));
 		}
-
-		parent::initEntity();
+		if($this->isSaddled() && $this->inventory->getSaddle()->isNull()){
+			$this->inventory->setSaddle(ItemFactory::get(Item::SADDLE));
+		}
 	}
 
 	public function addAttributes() : void{
@@ -114,18 +130,39 @@ class Horse extends AbstractHorse implements InventoryHolder{
 	}
 
 	public function onInteract(Player $player, Item $item, Vector3 $clickPos) : bool{
-		if(!$this->isImmobile()){
-			
-
-			if($player->isSneaking()){
-				if($this->isTamed()){
-					$player->addWindow($this->inventory);
-				}else{
-					$this->rearUp();
+		if($this->tryFeedFood($player, $item)){
+			return true;
+		}
+		if(!$this->isBaby() && $this->isTamed()){
+			if(($item instanceof Saddle || $item->getId() === Item::SADDLE) && !$this->isSaddled()){
+				$this->inventory->setSaddle(ItemFactory::get(Item::SADDLE));
+				$this->setSaddled(true);
+				if(!$player->isCreative()){
+					$item->pop();
 				}
-
+				$this->level->broadcastLevelSoundEvent($this, LevelSoundEventPacket::SOUND_SADDLE);
 				return true;
 			}
+			$id = $item->getId();
+			if($id >= Item::HORSE_ARMOR_LEATHER && $id <= Item::HORSE_ARMOR_DIAMOND && $this->inventory->getArmor()->isNull()){
+				$equipped = clone $item;
+				$equipped->setCount(1);
+				$this->inventory->setArmor($equipped);
+				if(!$player->isCreative()){
+					$item->pop();
+				}
+				$this->level->broadcastLevelSoundEvent($this, LevelSoundEventPacket::SOUND_ARMOR);
+				return true;
+			}
+		}
+		if($player->isSneaking()){
+			if($this->isTamed()){
+				$player->setCurrentWindowType(WindowTypes::HORSE);
+				$player->addWindow($this->inventory);
+			}else{
+				$this->rearUp();
+			}
+			return true;
 		}
 		return parent::onInteract($player, $item, $clickPos);
 	}

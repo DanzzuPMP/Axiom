@@ -1003,12 +1003,14 @@ class Server{
 
 		foreach($order as $index => $distance) {
             Level::getXZ($index, $chunkX, $chunkZ);
-            $level->populateChunk($chunkX, $chunkZ, true);
+            if($chunkX === $centerX and $chunkZ === $centerZ){
+                $level->populateChunkSync($chunkX, $chunkZ);
+            }else{
+                $level->populateChunk($chunkX, $chunkZ, true);
+            }
         }
 
-		if(is_a($generator, \pocketmine\level\generator\ender\Ender::class, true) || is_a($generator, \pocketmine\level\generator\hell\Nether::class, true)){
-			$level->setSpawnLocation($level->getSafeSpawn());
-		}
+		$level->setSpawnLocation($level->getSafeSpawn());
 
 		return true;
 	}
@@ -1738,6 +1740,7 @@ class Server{
 		$this->resourcePackChunkSize = max(65536, min(1048576, (int) $this->getAdvancedProperty("resource-packs.chunk-size", 524288)));
 
 		\Axiom\Security\ShieldManager::getInstance()?->reloadFromConfig();
+		\Axiom\Security\AntiCheatManager::loadConfig($this);
 		\Axiom\World\TpsGuardManager::loadConfig($this);
 		\Axiom\Backup\BackupManager::loadConfig($this);
 	}

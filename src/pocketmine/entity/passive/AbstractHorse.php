@@ -17,13 +17,21 @@ use pocketmine\entity\Tamable;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\item\Item;
 use pocketmine\item\ItemFactory;
+use pocketmine\level\particle\HappyVillagerParticle;
+use pocketmine\level\particle\HeartParticle;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\protocol\ActorEventPacket;
 use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
 use pocketmine\network\mcpe\protocol\UpdateAttributesPacket;
 use pocketmine\Player;
 use function boolval;
 use function intval;
+use function max;
+use function min;
 use function mt_rand;
+use function sin;
+use function cos;
+use const M_PI;
 
 abstract class AbstractHorse extends Tamable{
 
@@ -32,6 +40,8 @@ abstract class AbstractHorse extends Tamable{
 	protected $rearingCounter = 0;
 
 	protected $horseJumping = false;
+	protected int $temper = 0;
+	protected int $wildRideTicks = 0;
 
 	public function getJumpPower() : float{
 		return $this->jumpPower;
@@ -65,6 +75,7 @@ abstract class AbstractHorse extends Tamable{
 	protected function initEntity() : void{
 		$this->setSaddled(boolval($this->namedtag->getByte("Saddled", 0)));
 		$this->setChested(boolval($this->namedtag->getByte("Chested", 0)));
+		$this->temper = max(0, min(100, $this->namedtag->getInt("Temper", mt_rand(0, 35))));
 
 		$this->propertyManager->setByte(self::DATA_CONTAINER_TYPE, 12);
 		$this->propertyManager->setInt(self::DATA_CONTAINER_BASE_SIZE, 2);
@@ -72,16 +83,35 @@ abstract class AbstractHorse extends Tamable{
 		parent::initEntity();
 	}
 
+	public function getTemper() : int{
+		return $this->temper;
+	}
+
+	public function setTemper(int $temper) : void{
+		$this->temper = max(0, min(100, $temper));
+	}
+
+	public function increaseTemper(int $amount) : int{
+		$this->temper = max(0, min(100, $this->temper + $amount));
+		return $this->temper;
+	}
+
 	protected function getModifiedMaxHealth() : int{
-		return 15 + $this->random->nextBoundedInt(8) + $this->random->nextBoundedInt(9);
+		return 15 + mt_rand(0, 7) + mt_rand(0, 8);
 	}
 
 	protected function getModifiedJumpStrength() : float{
-		return 0.4 + $this->random->nextFloat() * 0.2 + $this->random->nextFloat() * 0.2 + $this->random->nextFloat() * 0.2;
+		$r1 = mt_rand(0, 1000000) / 1000000.0;
+		$r2 = mt_rand(0, 1000000) / 1000000.0;
+		$r3 = mt_rand(0, 1000000) / 1000000.0;
+		return 0.4 + $r1 * 0.2 + $r2 * 0.2 + $r3 * 0.2;
 	}
 
 	protected function getModifiedMovementSpeed() : float{
-		return (0.45 + $this->random->nextFloat() * 0.3 + $this->random->nextFloat() * 0.3 + $this->random->nextFloat() * 0.3) * 0.25;
+		$r1 = mt_rand(0, 1000000) / 1000000.0;
+		$r2 = mt_rand(0, 1000000) / 1000000.0;
+		$r3 = mt_rand(0, 1000000) / 1000000.0;
+		return (0.45 + $r1 * 0.3 + $r2 * 0.3 + $r3 * 0.3) * 0.25;
 	}
 
 	public function fall(float $fallDistance) : void{
@@ -96,6 +126,9 @@ abstract class AbstractHorse extends Tamable{
 	}
 
 	public function onUpdate(int $currentTick) : bool{
+		if($this->closed){
+			return false;
+		}
 		if($this->clientMoveTicks > 0){
 			$this->setPositionAndRotation($this->clientPos, $this->clientYaw, $this->clientPitch);
 
@@ -111,7 +144,56 @@ abstract class AbstractHorse extends Tamable{
 			$this->isJumpRearing = false;
 		}
 
-		return parent::onUpdate($currentTick);
+		$rider = $this->getRiddenByEntity();
+		$drivenUpdate = false;
+		if($rider instanceof Player){
+			if(!$rider->isAlive() || $rider->closed || $rider->getLevelNonNull() !== $this->getLevelNonNull()){
+				$rider->dismountEntity();
+			}elseif(!$this->isTamed()){
+				++$this->wildRideTicks;
+				if($this->wildRideTicks >= 45){
+					$this->wildRideTicks = 0;
+					$chance = $this->increaseTemper(10);
+					if(mt_rand(0, 99) < $chance){
+						$this->tameWithPlayer($rider);
+					}else{
+						$this->broadcastEntityEvent(ActorEventPacket::TAME_FAIL);
+						$this->rearUp(true);
+						$this->throwRider();
+					}
+				}
+			}elseif($this->isImmobile() || !($this->server->mobAiEnabled ?? false) || (($currentTick + $this->id) % max(1, (int) ($this->server->mobAiTickInterval ?? 2))) !== 0){
+				// Drive ridden horse smoothly even when generic ambient Mob AI is disabled in axiom.yml
+				$this->moveWithHeading($rider->getMoveStrafing(), $rider->getMoveForward());
+				$this->sendAttributes();
+				$rider->resetFallDistance();
+				if($rider->isUnderwater()){
+					$this->throwRider();
+				}
+				$drivenUpdate = true;
+			}
+			if($this->getRiddenByEntity() !== null){
+				$this->updateRiderPosition();
+			}
+		}else{
+			$this->wildRideTicks = 0;
+		}
+
+		return parent::onUpdate($currentTick) || $drivenUpdate;
+	}
+
+	public function tameWithPlayer(Player $player) : void{
+		$this->setTamed(true);
+		$this->setOwningEntity($player);
+		$this->setTemper(100);
+		$this->wildRideTicks = 0;
+		$this->setRearing(false);
+		$this->broadcastEntityEvent(ActorEventPacket::TAME_SUCCESS);
+		for($i = 0; $i < 7; ++$i){
+			$this->level->addParticle(new HeartParticle($this->add(mt_rand(-8, 8) / 10.0, 1.3 + mt_rand(0, 6) / 10.0, mt_rand(-8, 8) / 10.0)));
+		}
+		$this->level->broadcastLevelSoundEvent($this, LevelSoundEventPacket::SOUND_MAD, -1, EntityIds::HORSE);
+		$this->sendAttributes(true);
 	}
 
 	public function onBehaviorUpdate() : bool{
@@ -132,13 +214,61 @@ abstract class AbstractHorse extends Tamable{
 	}
 
 	public function onInteract(Player $player, Item $item, Vector3 $clickPos) : bool{
-		if(!$this->isImmobile()){
-			if(!$this->isBaby() and $this->getRiddenByEntity() === null){
-				$player->mountEntity($this);
-				return true;
-			}
+		if($this->tryFeedFood($player, $item)){
+			return true;
+		}
+		if(!$this->isBaby() and $this->getRiddenByEntity() === null){
+			$player->mountEntity($this);
+			return true;
 		}
 		return parent::onInteract($player, $item, $clickPos);
+	}
+
+	public function tryFeedFood(?Player $player, Item $item) : bool{
+		static $foods = [
+			Item::SUGAR => [1, 3],
+			Item::WHEAT => [2, 3],
+			Item::APPLE => [3, 3],
+			Item::GOLDEN_CARROT => [4, 5],
+			Item::GOLDEN_APPLE => [10, 10],
+			Item::ENCHANTED_GOLDEN_APPLE => [10, 10],
+			Item::HAY_BALE => [20, 3],
+		];
+		$id = $item->getId();
+		if(!isset($foods[$id])){
+			return false;
+		}
+		[$heal, $temperBoost] = $foods[$id];
+		$didSomething = false;
+		if($this->getHealth() < $this->getMaxHealth()){
+			$this->setHealth(min($this->getMaxHealth(), $this->getHealth() + $heal));
+			$didSomething = true;
+		}
+		if(!$this->isTamed()){
+			$newTemper = $this->increaseTemper($temperBoost);
+			$didSomething = true;
+			if($newTemper >= 100 || mt_rand(0, 99) < ($temperBoost * 3 + (int) ($newTemper / 3))){
+				if($player !== null){
+					$this->tameWithPlayer($player);
+				}else{
+					$this->setTamed(true);
+					$this->setTemper(100);
+				}
+			}
+		}elseif($this->isBaby()){
+			$didSomething = true;
+		}
+		if(!$didSomething){
+			return false;
+		}
+		if($player !== null && !$player->isCreative()){
+			$item->pop();
+		}
+		$this->level->broadcastLevelSoundEvent($this, LevelSoundEventPacket::SOUND_EAT, -1, EntityIds::HORSE);
+		for($i = 0; $i < 4; ++$i){
+			$this->level->addParticle(new HappyVillagerParticle($this->add(mt_rand(-6, 6) / 10.0, 1.2 + mt_rand(0, 5) / 10.0, mt_rand(-6, 6) / 10.0)));
+		}
+		return true;
 	}
 
 	public function getXpDropAmount() : int{
@@ -172,8 +302,10 @@ abstract class AbstractHorse extends Tamable{
 
 		$this->namedtag->setByte("Saddled", intval($this->isSaddled()));
 		$this->namedtag->setByte("Chested", intval($this->isChested()));
+		$this->namedtag->setInt("Temper", $this->temper);
+		$this->namedtag->setFloat("HorseMovementSpeed", $this->getMovementSpeed());
+		$this->namedtag->setFloat("HorseJumpStrength", $this->getJumpStrength());
 
-		
 		$this->namedtag->setInt("Variant", $this->getVariant());
 		$this->namedtag->setInt("MarkVariant", $this->getMarkVariant());
 	}
@@ -217,7 +349,7 @@ abstract class AbstractHorse extends Tamable{
 			$this->pitch = $riddenByEntity->pitch / 2;
 			$this->headYaw = $this->yawOffset = $this->yaw;
 
-			$strafe = $riddenByEntity->getMoveStrafing() / 2;
+			$strafe = $riddenByEntity->getMoveStrafing() * 0.5;
 			$forward = $riddenByEntity->getMoveForward();
 
 			if($forward <= 0){
@@ -252,12 +384,14 @@ abstract class AbstractHorse extends Tamable{
 			}
 
 			$this->stepHeight = 1.0;
-			$this->jumpMovementFactor = $this->getAIMoveSpeed() * 0.1;
+			$this->jumpMovementFactor = $this->getMovementSpeed() * 0.12;
 
-			$this->setAIMoveSpeed($j = $this->getMovementSpeed());
-			$this->setMoveForward($j);
+			$this->setAIMoveSpeed($this->getMovementSpeed());
+			$prevForward = $this->moveForward;
+			$this->moveForward = $forward;
 
 			parent::moveWithHeading($strafe, $forward);
+			$this->moveForward = $prevForward;
 
 			if($this->onGround){
 				$this->jumpPower = 0;

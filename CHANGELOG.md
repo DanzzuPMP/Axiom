@@ -2,6 +2,34 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.1
+
+End Exit Portal & Gateway symmetry + classic gateway beam particles, End City stitching, Minecart rail physics/seat offset, vanilla Horse riding/taming/variety, irregular Lighthouse footpaths, and Borneo-adapted subterranean/ocean worldgen release.
+
+### Fixed & Improved
+
+- **The End Exit Portal, End Gateway Symmetry, Block Fallbacks & Classic Beam (`EnderStructurePopulator`, `EndPortal`, `DragonEgg`, `BlockFactory`, `StoneSlab2`, `DoubleStoneSlab2`, `ChunkConverter`, `Player`):**
+  - Switched `tryExitPortal()` and `tryGatewayShrine()` from live mutated chunk-column height scans to deterministic `Ender::forSeed($seed)->sampleSurfaceTop($wx, $wz)` so chunk-border generation order never introduces 1–3 block asymmetry or stray side blocks.
+  - Replaced Exit Portal with an 8-way symmetrical 7x7 octagonal Bedrock rim, `END_PORTAL` basin, central Bedrock pillar with `DRAGON_EGG` (`122`), and 4 cardinal torches; cleaned `tryGatewayShrine()` to a symmetrical walk-in 4-cardinal Bedrock cage with corner `END_ROD`s and removed asymmetric ears on obsidian pillars.
+  - Registered `Block::END_PORTAL` (`119`) and `Block::DRAGON_EGG` (`122`) in `BlockFactory`, added `< 90` fallback translations (`119`/`209 -> AIR`, `122 -> COAL_BLOCK`, `StoneSlab2` Purpur -> `STONE_SLAB`), and updated `Player::emitLegacyEndGatewayParticles()` to render a 1x1x1 purple/violet particle cube with a vertical beacon beam on MCPE `< 90` clients.
+- **End City Anti-Split Stacking (`EnderStructurePopulator`):**
+  - Aligned `second_floor`, `third_floor`, `third_roof`, `tower_base`, `bridge`, and East-docked `end_city/ship` (`cx + 17`) with `$placeAir = false` floor stacking and East bridge doorway cutouts to eliminate split upper floors/floating ship gaps, and prevented Chorus trees from spawning inside End Cities.
+- **Minecart Seat Height & Rail Movement Physics (`entity\vehicle\Minecart`, `Entity`, `Player`, `InboundTranslator`):**
+  - Set `getRiderSeatPosition()` to `(0, 0.25, 0)` and applied the `+0.35` Y visual offset selectively to classic `< PROTOCOL_90` viewers while keeping modern Bedrock and Java aligned.
+  - Preserved server-side velocity against modern client position/rotation resyncs and added rail-following physics across flat, curved, sloped, and `PoweredRail` tracks alongside entity bumping and rider forward steering across Bedrock, `0.14/0.15`, and Java.
+- **Vanilla Horse Taming, Riding, Saddles, Armor & Attribute Variance (`AbstractHorse`, `Horse`, `MountPathingBehavior`, `HorseInventory`, `Saddle`, `Player`, `InboundTranslator`):**
+  - Implemented per-horse `mt_rand` vanilla bell-curve health (`15..30`), speed, and jump variance persisted to NBT (`HorseMovementSpeed`, `HorseJumpStrength`, `Temper`).
+  - Enabled taming via food (`Sugar`, `Wheat`, `Apple`, `Golden Carrot`, `Golden Apple`, `Enchanted Golden Apple`, `Hay Bale`) and wild ride bucking/temper even when `mobs.enable-mob-ai` is `false` or entities are immobile, direct right-click Saddle and Horse Armor equipping, Sneak/inventory `HorseInventory` GUI guards (`UpdateEquipPacket` `>= 90` only), viewer armor broadcast, and riding steering/jumping across MCPE `0.14/0.15`, modern Bedrock, and Java.
+- **Asymmetric Coastal Lighthouse Footpath & Axiom-Mode Subterranean/Reef Worldgen (`OverworldStructuresExtension`, `RavineCarver`, `CaveTypeCarver`, `OceanReef`, `Normal`):**
+  - Changed Lighthouse footpaths to use deterministic organic width modulation and sparse irregular sand/gravel/cobblestone mixing instead of uniform symmetrical bands.
+  - Integrated `RavineCarver`, `CaveTypeCarver`, and `OceanReef` (built with cross-edition native underwater blocks) into `Normal` when `worldgen.mode` is `"axiom"`.
+- **Sky-Exposed Safe Initial Spawn & Synchronous Nether Portal Linking (`Level`, `PortalLinker`, `Server`, `Player`):**
+  - Added `Level::populateChunkSync()` and `findOverworldSurfaceSpawn()` so Overworld/Nether world generation settles spawn terrain synchronously, stopping initial joins from spawning inside dirt, stone, or underground caves (`Player::doFirstSpawn()`).
+  - Updated `PortalLinker` to populate arrival chunks synchronously before building Obsidian + Portal frames (preventing async `PopulationTask` overwrites from erasing portals on arrival), sealed overhead gravel/lava above new gates, and enforced exact vanilla `1:8` scaling (`16` block Nether / `128` block Overworld search radius across full chunk height).
+- **Server-Side Anti-Cheat & Cross-Edition Anti-XRay (`AntiCheatManager`, `ChunkRequestTask`, `JavaChunkEncoder`, `Player`, `axiom.yml`):**
+  - Added `Axiom\Security\AntiCheatManager` (`anti-cheat.*` in `axiom.yml`) protecting against client `.so` modifications including Fly/AirJump/Hover, HighJump, Speed/Timer, Phase/NoClip, FastBreak/InstaMine/Nuke, FastEat/InstantConsume, and Reach/CPS with TPS/ping/grace protection.
+  - Enabled `anti-xray` (`mode: 2` by default on `world` & `nether`) across both Bedrock (`ChunkRequestTask`) and Java (`JavaChunkEncoder`), hiding buried ores behind cover stone/netherrack while seeding deterministic decoy veins and revealing real neighbors when mined.
+
 ## AV1.3.0-7
 
 Gameplay parity, fishing/crop mechanics, Overworld `.nbt`-only structures cleanup, and container anti-dupe security release.

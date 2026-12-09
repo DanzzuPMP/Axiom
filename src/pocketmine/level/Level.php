@@ -191,6 +191,12 @@ class Level implements ChunkManager, Metadatable{
 	private $chunkPopulationLock = [];
 	private $chunkPopulationQueueSize = 2;
 	private $generatorRegisteredWorkers = [];
+	/** @var Generator|null */
+	private $syncGenerator = null;
+	/** @var SimpleChunkManager|null */
+	private $syncChunkManager = null;
+	/** @var array<int|string, bool> */
+	private $syncPopulatedChunks = [];
 
     public $obfuscateChunks = false;
 
@@ -362,8 +368,8 @@ class Level implements ChunkManager, Metadatable{
 
 		$this->weather = new Weather($this, 0);
 
-        if($this->server->getAdvancedProperty("anti-xray.enabled", false)){
-            $this->obfuscateChunks = in_array($this->getFolderName(), (array) $this->server->getAdvancedProperty("anti-xray.worlds", ["world"]));
+        if($this->server->getAdvancedProperty("anti-xray.enabled", true)){
+            $this->obfuscateChunks = in_array($this->getFolderName(), (array) $this->server->getAdvancedProperty("anti-xray.worlds", ["world", "nether"]));
         }
 
         if($this->server->netherEnabled and $this->server->netherName == $this->folderName)
@@ -2009,7 +2015,18 @@ class Level implements ChunkManager, Metadatable{
 
 	public function generateChunkCallback(int $x, int $z, ?Chunk $chunk){
 		Timings::$generationCallbackTimer->startTiming();
-		if(isset($this->chunkPopulationQueue[$index = Level::chunkHash($x, $z)])){
+		$index = Level::chunkHash($x, $z);
+		if(isset($this->syncPopulatedChunks[$index])){
+			for($xx = -1; $xx <= 1; ++$xx){
+				for($zz = -1; $zz <= 1; ++$zz){
+					unset($this->chunkPopulationLock[Level::chunkHash($x + $xx, $z + $zz)]);
+				}
+			}
+			unset($this->chunkPopulationQueue[$index]);
+			Timings::$generationCallbackTimer->stopTiming();
+			return;
+		}
+		if(isset($this->chunkPopulationQueue[$index])){
 			for($xx = -1; $xx <= 1; ++$xx){
 				for($zz = -1; $zz <= 1; ++$zz){
 					unset($this->chunkPopulationLock[Level::chunkHash($x + $xx, $z + $zz)]);
@@ -2435,7 +2452,6 @@ class Level implements ChunkManager, Metadatable{
 
 		$max = $this->worldHeight;
 		$v = $spawn->floor();
-		$chunk = $this->getChunkAtPosition($v, false);
 		$x = (int) $v->x;
 		$z = (int) $v->z;
 		$isEndWorld = $this->dimensionId === DimensionIds::THE_END || is_a($this->generator, \pocketmine\level\generator\ender\Ender::class, true);
@@ -2447,9 +2463,75 @@ class Level implements ChunkManager, Metadatable{
 			return $safe;
 		}
 
+		$chunk = $this->populateChunkSync($x >> 4, $z >> 4);
+		if($chunk === null){
+			$chunk = $this->getChunkAtPosition($v, false);
+		}
+
 		if($chunk !== null and $chunk->isGenerated()){
+			if($isWorldSpawn && $isNetherWorld){
+				$groundId = $this->getBlockIdAt($x, max(0, (int) $v->y - 1), $z);
+				if($v->y >= 118 || $v->y <= 5 || $groundId === Block::STILL_LAVA || $groundId === Block::FLOWING_LAVA || $groundId === Block::BEDROCK || $groundId === Block::AIR || $this->isFullBlock($this->getBlockAt($x, (int) $v->y, $z)) || $this->isFullBlock($this->getBlockAt($x, (int) $v->y + 1, $z))){
+					$safe = $this->findSafeNetherCavernSpawn();
+					$this->setSpawnLocation($safe);
+					return $safe;
+				}
+			}
+
+			if(!$isNetherWorld && !$isEndWorld){
+				$startY = max(1, min($max - 3, (int) $v->y));
+				$feetFull = $this->isFullBlock($this->getBlockAt($x, $startY, $z));
+				$headFull = $this->isFullBlock($this->getBlockAt($x, $startY + 1, $z));
+				$groundId = $this->getBlockIdAt($x, $startY - 1, $z);
+				$hasBadFloor = ($groundId === Block::AIR || $groundId === Block::WATER || $groundId === Block::STILL_WATER || $groundId === Block::FLOWING_WATER || $groundId === Block::STILL_LAVA || $groundId === Block::FLOWING_LAVA);
+
+				if(!$isWorldSpawn && !$feetFull && !$headFull && !$hasBadFloor){
+					return new Position($spawn->x, $spawn->y, $spawn->z, $this);
+				}
+
+				if(!$isWorldSpawn && ($feetFull || $headFull)){
+					// Non-world spawn (e.g. home/tp inside enclosed structure): step up cleanly first if airspace exists overhead
+					for($upY = $startY; $upY <= min($max - 3, $startY + 12); ++$upY){
+						$upGround = $this->getBlockIdAt($x, $upY - 1, $z);
+						if(
+							$upGround !== Block::AIR &&
+							$upGround !== Block::STILL_WATER &&
+							$upGround !== Block::FLOWING_WATER &&
+							$upGround !== Block::STILL_LAVA &&
+							$upGround !== Block::FLOWING_LAVA &&
+							!$this->isFullBlock($this->getBlockAt($x, $upY, $z)) &&
+							!$this->isFullBlock($this->getBlockAt($x, $upY + 1, $z))
+						){
+							return new Position($x + 0.5, (float) $upY, $z + 0.5, $this);
+						}
+					}
+				}
+
+				$surface = $this->findOverworldSurfaceSpawn($x, $z, $isWorldSpawn);
+				if($surface !== null){
+					if($isWorldSpawn){
+						$this->setSpawnLocation($surface);
+					}
+					return $surface;
+				}
+
+				if($isWorldSpawn && is_a($this->generator, \pocketmine\level\generator\normal\Normal::class, true)){
+					$genOpts = $this->provider->getGeneratorOptions();
+					$genOpts["axiomStructures"] = $this->server->getStructureGenerationConfig();
+					$genOpts["worldgenMode"] = $this->server->getWorldgenMode();
+					$genClass = $this->generator;
+					$genInstance = new $genClass($genOpts);
+					$genInstance->init(new SimpleChunkManager($this->getSeed()), new Random($this->getSeed()));
+					$dry = $genInstance->getSpawn();
+					$this->populateChunkSync($dry->getFloorX() >> 4, $dry->getFloorZ() >> 4);
+					$drySafe = $this->findOverworldSurfaceSpawn($dry->getFloorX(), $dry->getFloorZ(), true) ?? new Position($dry->x, $dry->y, $dry->z, $this);
+					$this->setSpawnLocation($drySafe);
+					return $drySafe;
+				}
+			}
+
 			$y = (int) min($max - 2, $v->y);
-			$wasAir = ($chunk->getBlockId($x & 0x0f, $y - 1, $z & 0x0f) === 0);
+			$wasAir = ($chunk->getBlockId($x & 0x0f, max(0, $y - 1), $z & 0x0f) === 0);
 			for(; $y > 0; --$y){
 				if($this->isFullBlock($this->getBlockAt($x, $y, $z))){
 					if($wasAir){
@@ -2464,30 +2546,11 @@ class Level implements ChunkManager, Metadatable{
 			for(; $y >= 0 and $y < $max; ++$y){
 				if(!$this->isFullBlock($this->getBlockAt($x, $y + 1, $z))){
 					if(!$this->isFullBlock($this->getBlockAt($x, $y, $z))){
-						// Relocate accidental ocean/liquid default world spawn onto continental dry land
 						$groundId = $this->getBlockIdAt($x, max(0, $y - 1), $z);
-						$feetId = $this->getBlockIdAt($x, $y, $z);
 						if($isWorldSpawn && $isEndWorld && ($y <= 2 || $groundId === Block::AIR || (($x * $x) + ($z * $z)) > (96 * 96))){
 							$safe = \Axiom\World\PortalLinker::resolveEndDestination($this, true);
 							$this->setSpawnLocation($safe);
 							return $safe;
-						}
-						if($isWorldSpawn && $isNetherWorld && ($y >= 118 || $y <= 5 || $groundId === Block::STILL_LAVA || $groundId === Block::FLOWING_LAVA || $groundId === Block::BEDROCK || $groundId === Block::AIR)){
-							$safe = $this->findSafeNetherCavernSpawn();
-							$this->setSpawnLocation($safe);
-							return $safe;
-						}
-						if($isWorldSpawn and $this->dimensionId === DimensionIds::OVERWORLD and is_a($this->generator, \pocketmine\level\generator\normal\Normal::class, true) and ($groundId === Block::WATER or $groundId === Block::STILL_WATER or $feetId === Block::WATER or $feetId === Block::STILL_WATER)){
-							$genOpts = $this->provider->getGeneratorOptions();
-							$genOpts["axiomStructures"] = $this->server->getStructureGenerationConfig();
-							$genOpts["worldgenMode"] = $this->server->getWorldgenMode();
-							$genClass = $this->generator;
-							$genInstance = new $genClass($genOpts);
-							$genInstance->init(new SimpleChunkManager($this->getSeed()), new Random($this->getSeed()));
-							$dry = $genInstance->getSpawn();
-							$this->setSpawnLocation($dry);
-							$this->populateChunk($dry->getFloorX() >> 4, $dry->getFloorZ() >> 4, true);
-							return new Position($dry->x, $dry->y, $dry->z, $this);
 						}
 						return new Position($spawn->x, $y === (int) $spawn->y ? $spawn->y : $y, $spawn->z, $this);
 					}
@@ -2510,6 +2573,84 @@ class Level implements ChunkManager, Metadatable{
 		return new Position($spawn->x, $v->y, $spawn->z, $this);
 	}
 
+	private function findOverworldSurfaceSpawn(int $centerX, int $centerZ, bool $requireDryGround) : ?Position{
+		static $softSurfaceSkip = [
+			Block::AIR => true,
+			Block::SNOW_LAYER => true,
+			Block::TALL_GRASS => true,
+			Block::DOUBLE_PLANT => true,
+			Block::DANDELION => true,
+			Block::POPPY => true,
+			Block::BROWN_MUSHROOM => true,
+			Block::RED_MUSHROOM => true,
+			Block::VINE => true,
+			Block::LEAVES => true,
+			Block::LEAVES2 => true,
+			Block::LOG => true,
+			Block::LOG2 => true,
+			Block::SUGARCANE_BLOCK => true,
+			Block::CACTUS => true,
+		];
+		static $hazardousFloor = [
+			Block::AIR => true,
+			Block::WATER => true,
+			Block::STILL_WATER => true,
+			Block::FLOWING_WATER => true,
+			Block::LAVA => true,
+			Block::STILL_LAVA => true,
+			Block::FLOWING_LAVA => true,
+			Block::FIRE => true,
+			Block::CACTUS => true,
+			Block::MAGMA => true,
+		];
+
+		$maxR = $requireDryGround ? 12 : 4;
+		for($r = 0; $r <= $maxR; $r += 2){
+			for($dx = -$r; $dx <= $r; $dx += 2){
+				for($dz = -$r; $dz <= $r; $dz += 2){
+					if($r > 0 && abs($dx) < $r && abs($dz) < $r){
+						continue;
+					}
+					$wx = $centerX + $dx;
+					$wz = $centerZ + $dz;
+					$chunk = $this->populateChunkSync($wx >> 4, $wz >> 4);
+					if($chunk === null){
+						continue;
+					}
+					$topScan = min($this->worldHeight - 4, max(128, $chunk->getHighestBlockAt($wx & 0x0f, $wz & 0x0f) + 4));
+					for($y = $topScan; $y >= 40; --$y){
+						$id = $this->getBlockIdAt($wx, $y, $wz);
+						if(isset($softSurfaceSkip[$id])){
+							continue;
+						}
+						if($requireDryGround && isset($hazardousFloor[$id])){
+							break;
+						}
+						if(isset($hazardousFloor[$id])){
+							break;
+						}
+						if(
+							$this->isFullBlock($this->getBlockAt($wx, $y, $wz)) &&
+							!$this->isFullBlock($this->getBlockAt($wx, $y + 1, $wz)) &&
+							!$this->isFullBlock($this->getBlockAt($wx, $y + 2, $wz))
+						){
+							$feetId = $this->getBlockIdAt($wx, $y + 1, $wz);
+							$headId = $this->getBlockIdAt($wx, $y + 2, $wz);
+							if(!isset($hazardousFloor[$feetId]) || $feetId === Block::AIR){
+								if(!isset($hazardousFloor[$headId]) || $headId === Block::AIR){
+									return new Position($wx + 0.5, (float) ($y + 1), $wz + 0.5, $this);
+								}
+							}
+						}
+						break;
+					}
+				}
+			}
+		}
+
+		return null;
+	}
+
 	private function findSafeNetherCavernSpawn() : Position{
 		$tx = 127;
 		$tz = 127;
@@ -2517,8 +2658,7 @@ class Level implements ChunkManager, Metadatable{
 		$cz = $tz >> 4;
 		for($dx = -1; $dx <= 1; ++$dx){
 			for($dz = -1; $dz <= 1; ++$dz){
-				$this->loadChunk($cx + $dx, $cz + $dz, true);
-				$this->populateChunk($cx + $dx, $cz + $dz);
+				$this->populateChunkSync($cx + $dx, $cz + $dz);
 			}
 		}
 		for($r = 0; $r <= 16; $r += 2){
@@ -2616,6 +2756,88 @@ class Level implements ChunkManager, Metadatable{
 		$pk = new SetDifficultyPacket();
 		$pk->difficulty = $this->getDifficulty();
 		$this->server->broadcastPacket($targets, $pk);
+	}
+
+	public function populateChunkSync(int $x, int $z) : ?Chunk{
+		$chunk = $this->getChunk($x, $z, true);
+		if($chunk === null){
+			return null;
+		}
+		if($chunk->isPopulated()){
+			return $chunk;
+		}
+
+		if($this->syncGenerator === null || $this->syncChunkManager === null){
+			$genOpts = $this->provider->getGeneratorOptions();
+			$genOpts["axiomStructures"] = $this->server->getStructureGenerationConfig();
+			$genOpts["worldgenMode"] = $this->server->getWorldgenMode();
+			$genClass = $this->generator;
+			$this->syncChunkManager = new SimpleChunkManager($this->getSeed());
+			$this->syncGenerator = new $genClass($genOpts);
+			$this->syncGenerator->init($this->syncChunkManager, new Random($this->getSeed()));
+		}
+
+		$manager = $this->syncChunkManager;
+		$generator = $this->syncGenerator;
+
+		$neighbors = [];
+		for($xx = -1; $xx <= 1; ++$xx){
+			for($zz = -1; $zz <= 1; ++$zz){
+				$nx = $x + $xx;
+				$nz = $z + $zz;
+				$nc = $this->getChunk($nx, $nz, true) ?? new Chunk($nx, $nz);
+				$manager->setChunk($nx, $nz, $nc);
+				if(!$nc->isGenerated()){
+					$generator->generateChunk($nx, $nz);
+					$nc = $manager->getChunk($nx, $nz);
+					$nc->setGenerated();
+					$nc->setChanged();
+				}
+				if($xx !== 0 || $zz !== 0){
+					$neighbors[] = [$nx, $nz];
+				}
+			}
+		}
+
+		$generator->populateChunk($x, $z);
+
+		$center = $manager->getChunk($x, $z);
+		if($center !== null){
+			$center->recalculateHeightMap();
+			$center->populateSkyLight();
+			$center->setLightPopulated();
+			$center->setPopulated();
+			$center->setChanged();
+			$this->setChunk($x, $z, $center, false);
+		}
+		foreach($neighbors as [$nx, $nz]){
+			$nc = $manager->getChunk($nx, $nz);
+			if($nc !== null && $nc->hasChanged()){
+				$nc->recalculateHeightMap();
+				$this->setChunk($nx, $nz, $nc, false);
+			}
+		}
+		$manager->cleanChunks();
+
+		$index = Level::chunkHash($x, $z);
+		$this->syncPopulatedChunks[$index] = true;
+		unset($this->chunkPopulationQueue[$index]);
+		for($xx = -1; $xx <= 1; ++$xx){
+			for($zz = -1; $zz <= 1; ++$zz){
+				unset($this->chunkPopulationLock[Level::chunkHash($x + $xx, $z + $zz)]);
+			}
+		}
+
+		$finalChunk = $this->getChunk($x, $z, false);
+		if($finalChunk !== null){
+			StructureLootHelper::hydrateChunk($this, $finalChunk);
+			(new ChunkPopulateEvent($this, $finalChunk))->call();
+			foreach($this->getChunkLoaders($x, $z) as $loader){
+				$loader->onChunkPopulated($finalChunk);
+			}
+		}
+
+		return $finalChunk;
 	}
 
 	public function populateChunk(int $x, int $z, bool $force = false) : bool{

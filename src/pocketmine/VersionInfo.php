@@ -14,9 +14,9 @@ const _VERSION_INFO_INCLUDED = true;
 
 const NAME = "Axiom";
 const WEBSITE = "axiommc.bond";
-const BASE_VERSION = "1.3.0-7";
+const BASE_VERSION = "1.3.1";
 const IS_DEVELOPMENT_BUILD = false;
-const BUILD_NUMBER = 46;
+const BUILD_NUMBER = 47;
 
 if(NAME !== "Axiom" || WEBSITE !== "axiommc.bond"){
 	throw new \RuntimeException("Invalid Axiom version metadata.");

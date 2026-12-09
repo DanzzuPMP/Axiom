@@ -27,8 +27,8 @@ final class ChunkConverter{
 			// Pre-1.0 clients (0.14 - 0.15.10) do not support blocks added in 1.0+ or IDs > 255.
 			// Map to the closest visual equivalent so worlds never crash or show green update! blocks.
 			return match($legacyId){
-				119 => [90, 0],  // END_PORTAL -> PORTAL
-				122 => [49, 0],  // DRAGON_EGG -> OBSIDIAN
+				119 => [0, 0],   // END_PORTAL -> AIR + portal particles
+				122 => [173, 0], // DRAGON_EGG -> COAL_BLOCK
 				160 => [102, 0], // STAINED_GLASS_PANE -> GLASS_PANE
 				166 => [20, 0],  // BARRIER -> GLASS
 				137, 188, 189 => [159, 0], // COMMAND_BLOCK variants -> TERRACOTTA
@@ -38,7 +38,7 @@ final class ChunkConverter{
 				205, 218 => [54, $legacyMeta & 0x07], // SHULKER_BOX -> CHEST
 				206 => [24, 2],  // END_BRICKS -> SMOOTH SANDSTONE
 				208 => [50, 5],  // END_ROD -> TORCH
-				209 => [90, 0],  // END_GATEWAY -> PORTAL
+				209 => [0, 0],   // END_GATEWAY -> AIR + 1x1x1 star/beam particles
 				213 => [87, 0],  // MAGMA -> NETHERRACK
 				214, 215 => [112, 0], // NETHER_WART_BLOCK / RED_NETHER_BRICK -> NETHER_BRICK_BLOCK
 				216 => [155, 2], // BONE_BLOCK -> QUARTZ PILLAR

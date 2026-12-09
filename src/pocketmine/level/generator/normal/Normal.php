@@ -25,8 +25,11 @@ use pocketmine\level\generator\Generator;
 use pocketmine\level\generator\noise\Simplex;
 use pocketmine\level\generator\object\OreType;
 use pocketmine\level\generator\populator\Cave;
+use pocketmine\level\generator\populator\CaveTypeCarver;
+use pocketmine\level\generator\populator\OceanReef;
 use pocketmine\level\generator\populator\Ore;
 use pocketmine\level\generator\populator\Populator;
+use pocketmine\level\generator\populator\RavineCarver;
 use pocketmine\level\generator\populator\StructurePopulator;
 use pocketmine\level\generator\populator\VanillaDetailPopulator;
 use pocketmine\level\generator\populator\VillagePopulator;
@@ -175,6 +178,12 @@ class Normal extends Generator{
 
 		$cave = new Cave();
 		$this->populators[] = $cave;
+
+		if($this->worldgenMode === "axiom"){
+			$this->populators[] = new RavineCarver();
+			$this->populators[] = new CaveTypeCarver();
+			$this->populators[] = new OceanReef();
+		}
 
 		$detail = new VanillaDetailPopulator();
 		$this->populators[] = $detail;

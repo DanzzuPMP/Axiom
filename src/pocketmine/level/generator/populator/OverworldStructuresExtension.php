@@ -1078,7 +1078,7 @@ trait OverworldStructuresExtension{
 			}
 		);
 
-		// Build meandering Sand + Gravel footpath from entrance inland onto beach/meadow
+		// Organic, irregular and sparse footpath leading inland toward beach/meadow (non-symmetrical stepping stones)
 		$dirs = [0 => [0, -1], 1 => [1, 0], 2 => [0, 1], 3 => [-1, 0]];
 		[$fdx, $fdz] = $dirs[$landDir];
 		$perpX = -$fdz;
@@ -1086,14 +1086,19 @@ trait OverworldStructuresExtension{
 		$cxMid = $ox + 9;
 		$czMid = $oz + 9;
 
-		for($t = 0; $t <= 22; ++$t){
+		for($t = 0; $t <= 24; ++$t){
 			$dist = 10 + $t;
-			$curve = (int) round(sin($t * 0.34 + (($h & 7) * 0.4)) * 1.8);
+			$wave = sin($t * 0.29 + (($h & 15) * 0.41)) * 2.2 + cos($t * 0.63 + (($h >> 4) & 7)) * 1.1;
+			$curve = (int) round($wave);
 			$pathX = $cxMid + $fdx * $dist + $perpX * $curve;
 			$pathZ = $czMid + $fdz * $dist + $perpZ * $curve;
-			$halfW = ($t < 3) ? 2 : 1;
 
-			for($wOff = -$halfW; $wOff <= $halfW; ++$wOff){
+			// Asymmetric width envelope seeded per step so edges never form uniform rows
+			$stepHash = abs(($h * 31) ^ ($t * 73856093) ^ ($pathX * 19349663) ^ ($pathZ * 83492791));
+			$leftW = -1 - (($stepHash & 3) === 0 && $t < 10 ? 1 : 0);
+			$rightW = 1 + ((($stepHash >> 2) & 3) === 0 && $t < 10 ? 1 : 0);
+
+			for($wOff = $leftW; $wOff <= $rightW; ++$wOff){
 				$wx = $pathX + $perpX * $wOff;
 				$wz = $pathZ + $perpZ * $wOff;
 				if(!$out->contains($wx, $wz)){
@@ -1103,7 +1108,13 @@ trait OverworldStructuresExtension{
 				if($sy < 63 || $sy > 84 || $sb === Biome::OCEAN || $sb === Biome::RIVER){
 					continue;
 				}
-				// Clear grass/flowers/snow above footpath tile
+				$mix = abs($wx * 73856093 ^ $wz * 19349663 ^ ($h + $t * 2654435));
+				$edgeDist = abs($wOff);
+				// Sparse scatter: center stones ~65% early tapering to ~30% far out; outer margins leave natural grass/sand
+				$keepPct = $t < 4 ? ($edgeDist <= 1 ? 80 : 45) : ($edgeDist === 0 ? max(38, 72 - ($t * 2)) : max(18, 42 - ($t * 2)));
+				if(($mix % 100) >= $keepPct){
+					continue;
+				}
 				for($ay = 1; $ay <= 3; ++$ay){
 					$aboveId = $out->getBlockIdAt($wx, $sy + $ay, $wz);
 					if(
@@ -1114,11 +1125,17 @@ trait OverworldStructuresExtension{
 						$out->setBlockIdAt($wx, $sy + $ay, $wz, Block::AIR);
 					}
 				}
-				$mix = abs($wx * 31 + $wz * 17 + $h + $t);
-				$tileId = ($t === 0 && abs($wOff) <= 1 && ($mix % 3) === 0)
-					? Block::COBBLESTONE
-					: (($mix % 5) < 2 ? Block::GRAVEL : Block::SAND);
-				$this->groundColumn($out, $wx, $sy, $wz, Block::SANDSTONE, 0, 2);
+				$tileRoll = ($mix >> 7) % 10;
+				if($t <= 2 && $tileRoll < 2){
+					$tileId = Block::COBBLESTONE;
+				}elseif($tileRoll < 5){
+					$tileId = Block::GRAVEL;
+				}elseif($tileRoll < 8){
+					$tileId = Block::SAND;
+				}else{
+					$tileId = Block::GRASS;
+				}
+				$this->groundColumn($out, $wx, $sy, $wz, Block::DIRT, 0, 1);
 				$this->setBlock($out, $wx, $sy, $wz, $tileId, 0);
 			}
 		}

@@ -996,6 +996,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 	public function setUsingItem(bool $value){
 		$this->startAction = $value ? $this->server->getTick() : -1;
+		if($value){
+			\Axiom\Security\AntiCheatManager::onStartUsingItem($this);
+		}
 		$this->setGenericFlag(self::DATA_FLAG_ACTION, $value);
 	}
 
@@ -1229,6 +1232,13 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		if(!$this->javaClient){
 			\Axiom\Security\ShieldManager::getInstance()?->markPlayerVerified($this->ip, $this->username);
 		}
+		if(!$this->playedBefore || $this->isInsideOfSolid()){
+			$safe = $this->level->getSafeSpawn($this->playedBefore ? $this : null);
+			if($safe->distanceSquared($this) > 0.25 || $this->isInsideOfSolid()){
+				$this->teleport($safe);
+			}
+		}
+		\Axiom\Security\AntiCheatManager::onPlayerJoin($this);
 		$this->setImmobile(false);
 
 		$this->sanitizeDisallowedItems();
@@ -1939,6 +1949,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			if(\Axiom\World\WorldBorder::enforce($this, $to)){
 				return;
 			}
+			if(($acRevert = \Axiom\Security\AntiCheatManager::checkMovement($this, $from, $to)) !== null){
+				$this->revertMovement($acRevert);
+				return;
+			}
 
 			$this->lastX = $to->x;
 			$this->lastY = $to->y;
@@ -2145,7 +2159,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				$this->endGatewayCooldownTick = $this->server->getTick() + 60;
 				$this->teleport($this->shouldResPos = \Axiom\World\PortalLinker::resolveEndGatewayDestination($this->getPosition(), $this->getLevelNonNull()));
 			}
-			if($this->server->enderEnabled && !$this->javaClient && $this->getProtocol() < ProtocolInfo::PROTOCOL_90 && ($this->server->getTick() % 10) === 0){
+			if($this->server->enderEnabled && !$this->javaClient && $this->getProtocol() < ProtocolInfo::PROTOCOL_90 && ($this->server->getTick() % 4) === 0){
 				$this->emitLegacyEndGatewayParticles();
 			}
 			if($this->getInventory() !== null){
@@ -3087,8 +3101,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 		$item = $this->inventory->getItemInHand();
 		$oldItem = clone $item;
+		$target = $this->level->getBlock($blockVector);
 
-		if($this->canInteract($blockVector->add(0.5, 0.5, 0.5), $this->isCreative() ? 13 : 7) and $this->level->useBreakOn($blockVector, $item, $this, true)){
+		if(\Axiom\Security\AntiCheatManager::checkBreakBlock($this, $blockVector, $target, $item) and $this->canInteract($blockVector->add(0.5, 0.5, 0.5), $this->isCreative() ? 13 : 7) and $this->level->useBreakOn($blockVector, $item, $this, true)){
 			if($this->isSurvival()){
 				if(!$item->equalsExact($oldItem)){
 					$this->inventory->setItemInHand($item);
@@ -3123,6 +3138,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		if($pos->distanceSquared($this) > 10000){
 			return false;
 		}
+		\Axiom\Security\AntiCheatManager::recordStartBreak($this, $pos);
 
 		$target = $this->level->getBlock($pos);
 
@@ -3168,10 +3184,26 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		if($level->getDimensionId() !== 2 && strtolower($level->getFolderName()) !== "ender"){
 			return;
 		}
+		// Classic 0.14 - 0.15.10 swirling portal particles on Exit Portal (0, y, 0)
+		if((($this->x * $this->x) + ($this->z * $this->z)) <= (34.0 * 34.0)){
+			for($y = 55; $y <= 82; ++$y){
+				if($level->getBlockIdAt(1, $y, 0) === Block::END_PORTAL){
+					for($k = 0; $k < 6; ++$k){
+						$px = mt_rand(-20, 20) / 10.0;
+						$pz = mt_rand(-20, 20) / 10.0;
+						if(($px * $px + $pz * $pz) <= 4.2 && ($px * $px + $pz * $pz) >= 0.7){
+							$level->addParticle(new PortalParticle(new Vector3($px + 0.5, $y + 0.45, $pz + 0.5)), [$this]);
+						}
+					}
+					break;
+				}
+			}
+		}
+
 		foreach([[72, 0], [1024, 0]] as [$gx, $gz]){
 			$dx = $this->x - ($gx + 0.5);
 			$dz = $this->z - ($gz + 0.5);
-			if(($dx * $dx + $dz * $dz) > (32.0 * 32.0)){
+			if(($dx * $dx + $dz * $dz) > (44.0 * 44.0)){
 				continue;
 			}
 			for($y = 55; $y <= 82; ++$y){
@@ -3179,14 +3211,34 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 					$cx = $gx + 0.5;
 					$cy = $y + 0.5;
 					$cz = $gz + 0.5;
+					// Dense 1x1x1 glowing star-void cube inside the gateway block
+					for($sx = -1; $sx <= 1; $sx += 2){
+						for($sy = -1; $sy <= 1; $sy += 2){
+							for($sz = -1; $sz <= 1; $sz += 2){
+								$level->addParticle(new DustParticle(new Vector3($cx + $sx * 0.42, $cy + $sy * 0.42, $cz + $sz * 0.42), 95, 20, 175), [$this]);
+							}
+						}
+					}
 					for($i = 0; $i < 6; ++$i){
-						$ox = (mt_rand(-38, 38) / 100.0);
-						$oy = (mt_rand(-38, 38) / 100.0);
-						$oz = (mt_rand(-38, 38) / 100.0);
-						$level->addParticle(new DustParticle(new Vector3($cx + $ox, $cy + $oy, $cz + $oz), 36, 10, 68), [$this]);
+						$ox = mt_rand(-40, 40) / 100.0;
+						$oy = mt_rand(-40, 40) / 100.0;
+						$oz = mt_rand(-40, 40) / 100.0;
+						$level->addParticle(new DustParticle(new Vector3($cx + $ox, $cy + $oy, $cz + $oz), 140, 40, 225), [$this]);
 						if(($i & 1) === 0){
 							$level->addParticle(new PortalParticle(new Vector3($cx + $ox, $cy + $oy, $cz + $oz)), [$this]);
 						}
+					}
+					// Vanilla-style vertical magenta/violet beacon beam upward & downward from the 1x1x1 gateway
+					$phase = ($this->server->getTick() >> 2) % 3;
+					for($by = 1.2 + ($phase * 0.4); $by <= 22.0; $by += 1.2){
+						$bright = ((int) $by % 2 === 0);
+						$r = $bright ? 225 : 175;
+						$g = $bright ? 120 : 50;
+						$b = 255;
+						$level->addParticle(new DustParticle(new Vector3($cx, $cy + $by, $cz), $r, $g, $b), [$this]);
+					}
+					for($by = 1.2; $by <= 4.0; $by += 1.4){
+						$level->addParticle(new DustParticle(new Vector3($cx, $cy - $by, $cz), 185, 65, 245), [$this]);
 					}
 					break;
 				}
@@ -3257,7 +3309,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 		if($this->isSpectator()){
 			$cancelled = true;
-		}elseif(!$this->canInteractEntity($target, $effectiveReach)){
+		}elseif(!$this->canInteractEntity($target, $effectiveReach) || !\Axiom\Security\AntiCheatManager::checkCombat($this, $target, $effectiveReach)){
 			$cancelled = true;
 		}elseif($target instanceof Player){
 			if(!$this->server->getConfigBool("pvp") || $target->isCreative()){
@@ -3401,6 +3453,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
         $rawPos = $packet->getPosition();
         $rawYaw = $packet->getYaw();
         $rawPitch = $packet->getPitch();
+        $this->setMoveStrafing($packet->getMoveVecX());
+        $this->setMoveForward($packet->getMoveVecZ());
 
         $hasMoved =
             $this->lastPlayerAuthInputPosition === null ||
@@ -3460,7 +3514,12 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
             }
 
             if($packet->hasFlag(PlayerAuthInputFlags::START_JUMPING)){
-                $this->jump();
+                $riding = $this->getRidingEntity();
+                if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isSaddled()){
+                    $riding->setJumpPower(90.0);
+                }else{
+                    $this->jump();
+                }
             }
             if($packet->hasFlag(PlayerAuthInputFlags::MISSED_SWING)){
                 $this->missSwing();
@@ -4008,6 +4067,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 								}
 							}
 						}
+					}elseif(!$item->equalsExact($oldItem) and !$this->isCreative()){
+						$this->inventory->setItemInHand($ev->getItem());
 					}elseif(!$item->equalsExact($oldItem)){
 						$this->inventory->setItemInHand($ev->getItem());
 					}
@@ -4031,7 +4092,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 
 		$ev = new PlayerItemConsumeEvent($this, $slot);
-		if($this->hasItemCooldown($slot)){
+		if($this->hasItemCooldown($slot) || !\Axiom\Security\AntiCheatManager::checkFastConsume($this, $slot)){
 			$ev->setCancelled();
 		}
 		$ev->call();
@@ -4364,6 +4425,12 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				}
 				break;
 		    case InteractPacket::ACTION_OPEN_INVENTORY:
+				$riding = $this->getRidingEntity();
+				if($target === $this && $riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isTamed() && $riding instanceof InventoryHolder){
+					$this->setCurrentWindowType(WindowTypes::HORSE);
+					$this->addWindow($riding->getInventory());
+					return true;
+				}
 				if($this->getProtocol() >= ProtocolInfo::PROTOCOL_392 && $target === $this && !array_key_exists($windowId = self::HARDCODED_INVENTORY_WINDOW_ID, $this->openHardcodedWindows)){
 					
 					
@@ -4415,6 +4482,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 								}
 							}
 						}
+					}elseif(!$item->equalsExact($oldItem) and !$this->isCreative()){
+						$this->inventory->setItemInHand($ev->getItem());
 					}elseif(!$item->equalsExact($oldItem)){
 						$this->inventory->setItemInHand($ev->getItem());
 					}
@@ -5674,6 +5743,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				$age = $this->creationTime > 0 ? (microtime(true) - $this->creationTime) : 0.0;
 				\Axiom\Security\ShieldManager::getInstance()?->onPlayerDisconnect($this->ip, $age, $this->spawned);
 			}
+			\Axiom\Security\AntiCheatManager::removePlayer($this);
 			$this->interface->close($this, $notify ? $reason : "");
 			$this->sessionAdapter = null;
 			$this->axiomBossEid = null;
@@ -6063,6 +6133,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 		parent::attack($source);
 		if(!$source->isCancelled() && $this->spawned){
+			\Axiom\Security\AntiCheatManager::grantGrace($this, 1.5);
 			$this->sendAttributes();
 		}
 	}
@@ -6141,6 +6212,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			$this->stopSleep();
 
 			$this->forceMoveSync = $pos->asVector3();
+			\Axiom\Security\AntiCheatManager::grantGrace($this, 2.5);
 
 			
 			

@@ -9,8 +9,10 @@ declare(strict_types=1);
 
 namespace pocketmine\level\format\io;
 
+use Axiom\Security\AntiCheatManager;
 use pocketmine\block\Block;
 use pocketmine\block\BlockIds;
+use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use pocketmine\math\Vector3;
 use pocketmine\thread\NonThreadSafeValue;
 use pocketmine\level\format\Chunk;
@@ -43,21 +45,14 @@ class ChunkRequestTask extends AsyncTask{
 	protected $protocol;
 	protected $levelChunkPacketId;
 	protected $obfuscate;
-
-    const REPLACE_WITH = [
-        BlockIds::GOLD_ORE, BlockIds::GOLD_BLOCK,
-        BlockIds::IRON_ORE, BlockIds::IRON_BLOCK,
-        BlockIds::LAPIS_ORE, BlockIds::LAPIS_BLOCK,
-        BlockIds::DIAMOND_ORE, BlockIds::DIAMOND_BLOCK,
-        BlockIds::REDSTONE_ORE, BlockIds::REDSTONE_BLOCK,
-        BlockIds::EMERALD_ORE, BlockIds::EMERALD_BLOCK,
-    ];
+	protected int $antiXrayMode;
 
 	public function __construct(Level $level, int $chunkX, int $chunkZ, int $dimensionId, Chunk $chunk, int $protocol, $obfuscate){
 		$this->levelId = $level->getId();
 		$this->compressionLevel = $level->getServer()->networkCompressionLevel;
 
         $this->obfuscate = $obfuscate;
+		$this->antiXrayMode = AntiCheatManager::getAntiXrayMode();
 		$this->chunkX = $chunkX;
 		$this->chunkZ = $chunkZ;
 		$this->dimensionId = $dimensionId;
@@ -90,7 +85,7 @@ class ChunkRequestTask extends AsyncTask{
         $protocol = $this->protocol;
 
         if($this->obfuscate){
-            self::obfuscateChunk($chunk);
+            self::obfuscateChunk($chunk, $dimensionId, $this->antiXrayMode);
         }
 
 		if(($palette = $this->palette->deserialize()) !== null){
@@ -148,24 +143,46 @@ class ChunkRequestTask extends AsyncTask{
 		}
 	}
 
-    public static function obfuscateChunk(Chunk $chunk): void{
-        for($yy = 0; $yy <= 8; $yy++){
+    public static function obfuscateChunk(Chunk $chunk, int $dimensionId = DimensionIds::OVERWORLD, int $mode = 2): void{
+        $maxSub = $dimensionId === DimensionIds::NETHER ? 7 : 8;
+        $coverId = $dimensionId === DimensionIds::NETHER ? BlockIds::NETHERRACK : BlockIds::STONE;
+        $chunkX = $chunk->getX();
+        $chunkZ = $chunk->getZ();
+        for($yy = 0; $yy <= $maxSub; $yy++){
             $subchunk = $chunk->getSubChunk($yy);
+            if($subchunk->isEmpty(false)){
+                continue;
+            }
             for($x = 1; $x < 15; $x++){
+                $wx = ($chunkX << 4) + $x;
                 for($z = 1; $z < 15; $z++){
+                    $wz = ($chunkZ << 4) + $z;
                     for($y = 1; $y < 15; $y++){
-                        if($subchunk->getBlockId($x, $y, $z) !== 1){
+                        $wy = ($yy << 4) + $y;
+                        $id = $subchunk->getBlockId($x, $y, $z);
+                        $isTargetOre = isset(AntiCheatManager::HIDDEN_ORES[$id]);
+                        $isCoverRock = ($id === $coverId);
+                        if(!$isTargetOre && (!$isCoverRock || $mode < 2)){
                             continue;
                         }
-                        $vector = new Vector3($chunk->getX() * 16 + $x, $yy * 16 + $y, $chunk->getZ() * 16 + $z);
-                        foreach([Vector3::SIDE_DOWN, Vector3::SIDE_UP, Vector3::SIDE_NORTH, Vector3::SIDE_SOUTH, Vector3::SIDE_WEST, Vector3::SIDE_EAST] as $side){
-                            $side = $vector->getSide($side);
-                            $blockId = $chunk->getBlockId($side->x & 0x0f, $side->y, $side->z & 0x0f);
-                            if($blockId !== Block::STONE){
-                                continue 2;
+                        if(
+                            !isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$subchunk->getBlockId($x - 1, $y, $z)]) ||
+                            !isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$subchunk->getBlockId($x + 1, $y, $z)]) ||
+                            !isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$subchunk->getBlockId($x, $y - 1, $z)]) ||
+                            !isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$subchunk->getBlockId($x, $y + 1, $z)]) ||
+                            !isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$subchunk->getBlockId($x, $y, $z - 1)]) ||
+                            !isset(AntiCheatManager::OPAQUE_COVER_ROCKS[$subchunk->getBlockId($x, $y, $z + 1)])
+                        ){
+                            continue;
+                        }
+                        if($isTargetOre){
+                            $subchunk->setBlock($x, $y, $z, $coverId, 0);
+                        }elseif(((($wx * 73856093) ^ ($wy * 19349663) ^ ($wz * 83492791)) & 7) === 0){
+                            $decoy = AntiCheatManager::pickDecoyOre($wx, $wy, $wz, $dimensionId);
+                            if($decoy !== $coverId){
+                                $subchunk->setBlock($x, $y, $z, $decoy, 0);
                             }
                         }
-                        $subchunk->setBlockId($x, $y, $z, self::REPLACE_WITH[array_rand(self::REPLACE_WITH)]);
                     }
                 }
             }

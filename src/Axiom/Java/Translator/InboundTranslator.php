@@ -131,12 +131,23 @@ final class InboundTranslator{
 
 			case "player_input":
 				$inputs = $stream->readByte();
+				$fwd = (($inputs & 0x01) !== 0 ? 1.0 : 0.0) - (($inputs & 0x02) !== 0 ? 1.0 : 0.0);
+				$str = (($inputs & 0x04) !== 0 ? 1.0 : 0.0) - (($inputs & 0x08) !== 0 ? 1.0 : 0.0);
+				$jumping = ($inputs & 0x10) !== 0;
 				$sneaking = ($inputs & 0x20) !== 0;
 				$wasSneaking = $player->isSneaking();
+				$player->setMoveForward($fwd);
+				$player->setMoveStrafing($str);
 				if($protocol >= JavaProtocol::PROTOCOL_26_1){
 					$player->setSneaking($sneaking);
 				}
 				if($player->isAlive()){
+					if($jumping && $player->isRiding()){
+						$riding = $player->getRidingEntity();
+						if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isSaddled()){
+							$riding->setJumpPower(90.0);
+						}
+					}
 					if($sneaking && $player->isRiding()){
 						$player->dismountEntity();
 					}
@@ -165,7 +176,7 @@ final class InboundTranslator{
 				$pitch = $stream->readFloat();
 				$stream->readBool();
 				$riding = $player->getRidingEntity();
-				if($riding instanceof Vehicle && $player->isAlive() && $player->spawned){
+				if(($riding instanceof Vehicle || $riding instanceof \pocketmine\entity\passive\AbstractHorse) && $player->isAlive() && $player->spawned){
 					$riding->setClientPositionAndRotation(new Vector3($x, $y, $z), $yaw, $pitch, 3, false);
 				}
 				break;
@@ -338,6 +349,7 @@ final class InboundTranslator{
 		$pos = new Vector3($bx, $by, $bz);
 
 		if($status === 0){
+			\Axiom\Security\AntiCheatManager::recordStartBreak($player, $pos);
 			$item = $player->getInventory()->getItemInHand();
 			$block = $player->getLevelNonNull()->getBlock($pos);
 			$ev = new PlayerInteractEvent($player, $item, $block, null, $face, PlayerInteractEvent::LEFT_CLICK_BLOCK);

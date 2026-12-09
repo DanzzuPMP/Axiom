@@ -61,11 +61,14 @@ ender:
  level-name: "ender"
 
 anti-xray:
- #Выберите, включен ли anti-xray
- enabled: false
+ #Выберите, включен ли anti-xray (скрывает руды от X-Ray читов .so на Bedrock и Java)
+ enabled: true
+ #Режим: 1 = скрывать скрытые руды под камнем, 2 = скрывать руды + фальшивая руда
+ mode: 2
  #Миры где будет включен anti-xray
  worlds:
   - world
+  - nether
 mobs:
  # [EXPERIMENTAL] Ограниченный ИИ мобов (поиск пути, прыжки и поворот головы пока работают базово)
  enable-mob-ai: false
@@ -284,3 +287,19 @@ backups:
  max-keep: 5
  worlds: []
  exclude-logs: true
+
+anti-cheat:
+ # Серверный анти-чит от .so модов (Fly, HighJump, Speed, Timer, Phase, FastBreak, FastEat, Reach)
+ enabled: true
+ notify-ops: true
+ kick-threshold: 15
+ vl-decay-seconds: 25
+ checks:
+  fly: true
+  high-jump: true
+  speed: true
+  timer: true
+  phase: true
+  fast-break: true
+  fast-eat: true
+  reach: true
