@@ -7,9 +7,11 @@ nethernet.key
 server.properties
 server.properties.example
 
-# Local build scripts and host configs
+# Local build scripts, internal notes, and host configs
 /build_phar.php
 /build_security.php
+/ROADMAP.md
+/CHECKLIST_*.md
 /start.sh
 /axiom.yml
 /pocketmine.yml
