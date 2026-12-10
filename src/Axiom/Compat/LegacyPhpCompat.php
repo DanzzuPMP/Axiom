@@ -256,4 +256,8 @@ final class LegacyPhpCompat{
 	public static function iterable($value) : iterable{
 		return is_iterable($value) ? $value : [];
 	}
+
+	public static function pharRunning(string $pharUrl, bool $returnPhar = true) : string{
+		return $returnPhar ? $pharUrl : php_substr($pharUrl, 7);
+	}
 }

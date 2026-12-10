@@ -257,11 +257,18 @@ class ThreadSafeClassLoader extends ThreadSafe{
 		if(!$changed){
 			return $path;
 		}
+		$pharUrl = self::extractPharUrl($path);
+		if($pharUrl !== null && stripos($rewritten, "Phar") !== false){
+			$pharRes = self::rewriteLegacyPharRunning($rewritten, $pharUrl);
+			if($pharRes !== null){
+				$rewritten = $pharRes;
+			}
+		}
 		$cacheDir = rtrim(sys_get_temp_dir(), "\\/") . DIRECTORY_SEPARATOR . "axiom_phpcompat";
 		if(!is_dir($cacheDir)){
 			@mkdir($cacheDir, 0777, true);
 		}
-		$cacheFile = $cacheDir . DIRECTORY_SEPARATOR . sha1("v3\0" . $path . "\0" . $code) . ".php";
+		$cacheFile = $cacheDir . DIRECTORY_SEPARATOR . sha1("v4\0" . $path . "\0" . $code) . ".php";
 		if(!is_file($cacheFile)){
 			$tmpFile = $cacheFile . "." . getmypid() . "." . mt_rand() . ".tmp";
 			if(@file_put_contents($tmpFile, $rewritten) !== false){
@@ -269,6 +276,60 @@ class ThreadSafeClassLoader extends ThreadSafe{
 			}
 		}
 		return is_file($cacheFile) ? $cacheFile : $path;
+	}
+
+	private static function extractPharUrl(string $origPath) : ?string{
+		if(stripos($origPath, "phar://") === 0 && preg_match('#^(phar://.+?\.phar)(?:/|$)#i', $origPath, $m) === 1){
+			return $m[1];
+		}
+		return null;
+	}
+
+	private static function rewriteLegacyPharRunning(string $code, string $pharUrl) : ?string{
+		$tokens = @token_get_all($code);
+		if(!is_array($tokens)){
+			return null;
+		}
+		$count = count($tokens);
+		$changed = false;
+		$out = [];
+		$nextSig = static function(int $idx) use ($tokens, $count) : ?int{
+			for($j = $idx + 1; $j < $count; $j++){
+				$t = $tokens[$j];
+				if(!is_array($t) || ($t[0] !== T_WHITESPACE && $t[0] !== T_COMMENT && $t[0] !== T_DOC_COMMENT)){
+					return $j;
+				}
+			}
+			return null;
+		};
+		$pharLiteral = var_export($pharUrl, true);
+		for($i = 0; $i < $count; $i++){
+			$tok = $tokens[$i];
+			$text = is_array($tok) ? $tok[1] : $tok;
+			$id = is_array($tok) ? $tok[0] : null;
+			if(($id === T_STRING && strcasecmp($text, "Phar") === 0) || ($id === T_NAME_FULLY_QUALIFIED && strcasecmp($text, "\\Phar") === 0)){
+				$iColon = $nextSig($i);
+				$iMethod = $iColon !== null ? $nextSig($iColon) : null;
+				$iOpen = $iMethod !== null ? $nextSig($iMethod) : null;
+				if(
+					$iColon !== null && is_array($tokens[$iColon]) && $tokens[$iColon][0] === T_DOUBLE_COLON &&
+					$iMethod !== null && is_array($tokens[$iMethod]) && $tokens[$iMethod][0] === T_STRING && strcasecmp($tokens[$iMethod][1], "running") === 0 &&
+					$iOpen !== null && $tokens[$iOpen] === "("
+				){
+					// Preserve Phar::running() / Phar::running(false) for phar plugins cached in axiom_phpcompat
+					$afterOpen = $nextSig($iOpen);
+					$out[] = "\\Axiom\\Compat\\LegacyPhpCompat::pharRunning(" . $pharLiteral;
+					if($afterOpen !== null && $tokens[$afterOpen] !== ")"){
+						$out[] = ", ";
+					}
+					$i = $iOpen;
+					$changed = true;
+					continue;
+				}
+			}
+			$out[] = $text;
+		}
+		return $changed ? implode("", $out) : null;
 	}
 
 	/**

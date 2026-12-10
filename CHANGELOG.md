@@ -2,6 +2,15 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.1-3
+
+PHP 7-to-8 legacy plugin PHAR runtime compatibility improvement.
+
+### Fixed & Improved
+
+- **PHAR Plugin Compatibility Loader (`ThreadSafeClassLoader`, `LegacyPhpCompat`):**
+  - Preserved `Phar::running()` return values for `.phar` plugin files rewritten through Axiom's runtime PHP 7 compatibility cache (`v4` cache key) via `LegacyPhpCompat::pharRunning()`, preventing false-positive unpacked execution checks in packaged plugins.
+
 ## AV1.3.1-2
 
 Undefined sound constant crash fixes, full MCPE `0.15` & modern Bedrock Horse parity (tamed inventory opening, hold-to-charge Horse jump bar on XP HUD, coat/marking variants, and head/neck rotation alignment).
