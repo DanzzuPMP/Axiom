@@ -103,6 +103,10 @@ class PopulationTask extends AsyncTask{
 				$c = $chunks[$i] = $manager->getChunk($c->getX(), $c->getZ());
 				if(!$c->hasChanged()){
 					$chunks[$i] = null;
+				}else{
+					$c->recalculateHeightMap();
+					$c->populateSkyLight();
+					$c->setLightPopulated();
 				}
 			}else{
 				

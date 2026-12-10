@@ -313,34 +313,39 @@ class Minecart extends Vehicle{
 					$this->z += ($tileCz - $this->z) * 0.4;
 				}
 			}else{
-				// Curved rail: choose the endpoint closest to travel direction
-				$dot1 = $this->motion->x * $e1x + $this->motion->z * $e1z;
-				$dot2 = $this->motion->x * $e2x + $this->motion->z * $e2z;
+				// Curved corner rail: align smoothly from incoming endpoint into outgoing endpoint without overshooting
 				$speed = sqrt($this->motion->x * $this->motion->x + $this->motion->z * $this->motion->z);
 				if($speed > 0.002){
-					// Determine which end we are heading OUT toward
-					$outX = ($dot1 >= $dot2) ? $e1x : $e2x;
-					$outZ = ($dot1 >= $dot2) ? $e1z : $e2z;
 					$relX = $this->x - $tileCx;
 					$relZ = $this->z - $tileCz;
-					// Guide smoothly along diagonal chord inside the curve tile
-					$tx = ($e2x - $e1x);
-					$tz = ($e2z - $e1z);
-					$tLen = sqrt((float) ($tx * $tx + $tz * $tz));
-					if($tLen > 0){
-						$ux = $tx / $tLen;
-						$uz = $tz / $tLen;
-						if(($ux * $this->motion->x + $uz * $this->motion->z) < 0){
-							$ux = -$ux;
-							$uz = -$uz;
-						}
-						$this->motion->x = $ux * $speed;
-						$this->motion->z = $uz * $speed;
-						if(abs($relX) > 0.45 && $outX === 0){
-							$this->x += ($tileCx - $this->x) * 0.35;
-						}
-						if(abs($relZ) > 0.45 && $outZ === 0){
-							$this->z += ($tileCz - $this->z) * 0.35;
+					$dot1 = $this->motion->x * $e1x + $this->motion->z * $e1z;
+					$dot2 = $this->motion->x * $e2x + $this->motion->z * $e2z;
+					if(abs($dot1 - $dot2) > 0.0005){
+						[$inX, $inZ, $outX, $outZ] = ($dot2 > $dot1) ? [$e1x, $e1z, $e2x, $e2z] : [$e2x, $e2z, $e1x, $e1z];
+					}else{
+						$d1 = $relX * $e1x + $relZ * $e1z;
+						$d2 = $relX * $e2x + $relZ * $e2z;
+						[$inX, $inZ, $outX, $outZ] = ($d1 >= $d2) ? [$e1x, $e1z, $e2x, $e2z] : [$e2x, $e2z, $e1x, $e1z];
+					}
+
+					$inDot = $relX * $inX + $relZ * $inZ;
+					$outDot = $relX * $outX + $relZ * $outZ;
+					$t = $inDot > 0.05
+						? max(0.0, min(0.5, 0.5 - $inDot))
+						: min(1.0, 0.5 + max(0.0, $outDot));
+					$tx = (1.0 - $t) * (-$inX) + $t * $outX;
+					$tz = (1.0 - $t) * (-$inZ) + $t * $outZ;
+					$tLen = sqrt($tx * $tx + $tz * $tz);
+					if($tLen > 0.0001){
+						$this->motion->x = ($tx / $tLen) * $speed;
+						$this->motion->z = ($tz / $tLen) * $speed;
+					}
+					// Clamp off-axis drift inside corner tile so cart stays centered on rails
+					if($inDot <= 0.0){
+						if($inX !== 0){
+							$this->x += ($tileCx - $this->x) * 0.55;
+						}else{
+							$this->z += ($tileCz - $this->z) * 0.55;
 						}
 					}
 				}
@@ -352,35 +357,75 @@ class Minecart extends Vehicle{
 				$scale = self::MAX_RAIL_SPEED / $hSpeed;
 				$this->motion->x *= $scale;
 				$this->motion->z *= $scale;
+				$hSpeed = self::MAX_RAIL_SPEED;
 			}
 
-			// Compute next XZ & lock Y to rail elevation (flat vs ascending slope)
-			$nextX = $this->x + $this->motion->x;
-			$nextZ = $this->z + $this->motion->z;
-			$targetY = $rail->y + 0.0625;
-			if($meta === BaseRail::ASCENDING_EAST){
-				$targetY = $rail->y + 0.0625 + max(0.0, min(1.0, $nextX - $rail->x));
-			}elseif($meta === BaseRail::ASCENDING_WEST){
-				$targetY = $rail->y + 0.0625 + max(0.0, min(1.0, 1.0 - ($nextX - $rail->x)));
-			}elseif($meta === BaseRail::ASCENDING_SOUTH){
-				$targetY = $rail->y + 0.0625 + max(0.0, min(1.0, $nextZ - $rail->z));
-			}elseif($meta === BaseRail::ASCENDING_NORTH){
-				$targetY = $rail->y + 0.0625 + max(0.0, min(1.0, 1.0 - ($nextZ - $rail->z)));
+			// Sub-step horizontal move (<= 0.20 blocks/step) so curved corners and tile transitions never overshoot
+			$steps = max(1, (int) ceil($hSpeed / 0.20));
+			$stepX = $this->motion->x / $steps;
+			$stepZ = $this->motion->z / $steps;
+			$nextX = $this->x;
+			$nextZ = $this->z;
+			$targetY = $this->y;
+			for($s = 0; $s < $steps; ++$s){
+				$candX = $nextX + $stepX;
+				$candZ = $nextZ + $stepZ;
+				$curRail = $this->level->getBlockAt((int) floor($candX), (int) floor($targetY), (int) floor($candZ));
+				if(!($curRail instanceof BaseRail)){
+					$belowRail = $this->level->getBlockAt((int) floor($candX), (int) floor($targetY) - 1, (int) floor($candZ));
+					if($belowRail instanceof BaseRail){
+						$curRail = $belowRail;
+					}
+				}
+				if($curRail instanceof BaseRail){
+					$rMeta = $curRail instanceof Rail ? ($curRail->getDamage() & 0x0f) : ($curRail->getDamage() & 0x07);
+					if($rMeta >= 6){
+						[$ce1x, $ce1z, $ce2x, $ce2z] = self::railEndpoints($rMeta);
+						$cCx = $curRail->x + 0.5;
+						$cCz = $curRail->z + 0.5;
+						$cd1 = $stepX * $ce1x + $stepZ * $ce1z;
+						$cd2 = $stepX * $ce2x + $stepZ * $ce2z;
+						[$ciX, $ciZ, $coX, $coZ] = ($cd2 >= $cd1) ? [$ce1x, $ce1z, $ce2x, $ce2z] : [$ce2x, $ce2z, $ce1x, $ce1z];
+						$cInDot = ($candX - $cCx) * $ciX + ($candZ - $cCz) * $ciZ;
+						if($cInDot < -0.05){
+							if($ciX !== 0){
+								$candX = $cCx;
+							}else{
+								$candZ = $cCz;
+							}
+							$sp = sqrt($this->motion->x * $this->motion->x + $this->motion->z * $this->motion->z);
+							$this->motion->x = $coX * $sp;
+							$this->motion->z = $coZ * $sp;
+							$stepX = $this->motion->x / $steps;
+							$stepZ = $this->motion->z / $steps;
+						}
+					}
+					$nextX = $candX;
+					$nextZ = $candZ;
+					$targetY = $curRail->y + 0.0625;
+					if($rMeta === BaseRail::ASCENDING_EAST){
+						$targetY = $curRail->y + 0.0625 + max(0.0, min(1.0, $nextX - $curRail->x));
+					}elseif($rMeta === BaseRail::ASCENDING_WEST){
+						$targetY = $curRail->y + 0.0625 + max(0.0, min(1.0, 1.0 - ($nextX - $curRail->x)));
+					}elseif($rMeta === BaseRail::ASCENDING_SOUTH){
+						$targetY = $curRail->y + 0.0625 + max(0.0, min(1.0, $nextZ - $curRail->z));
+					}elseif($rMeta === BaseRail::ASCENDING_NORTH){
+						$targetY = $curRail->y + 0.0625 + max(0.0, min(1.0, 1.0 - ($nextZ - $curRail->z)));
+					}
+				}else{
+					$aheadBlock = $this->level->getBlockAt((int) floor($candX), (int) floor($targetY), (int) floor($candZ));
+					if($aheadBlock->isSolid()){
+						$this->motion->x = 0.0;
+						$this->motion->z = 0.0;
+						break;
+					}
+					$nextX = $candX;
+					$nextZ = $candZ;
+				}
 			}
 
 			$dy = $targetY - $this->y;
 			$this->motion->y = 0.0;
-
-			// Block stop check horizontally
-			$checkX = (int) floor($nextX);
-			$checkZ = (int) floor($nextZ);
-			$aheadBlock = $this->level->getBlockAt($checkX, (int) floor($targetY), $checkZ);
-			if(!($aheadBlock instanceof BaseRail) && $aheadBlock->isSolid()){
-				$this->motion->x = 0.0;
-				$this->motion->z = 0.0;
-				$nextX = $this->x;
-				$nextZ = $this->z;
-			}
 
 			$dx = $nextX - $this->x;
 			$dz = $nextZ - $this->z;

@@ -283,14 +283,16 @@ class Normal extends Generator{
 			* self::smoothstep(-0.12, 0.02, $continent)
 			* (1.0 - self::smoothstep(0.26, 0.56, $continent));
 
-		// Desert dune factor: arid warm inland zones
-		$desertWeight = self::smoothstep(0.14, 0.32, $temp)
-			* self::smoothstep(0.03, -0.18, $rain)
+		// Desert dune factor: arid warm inland zones (strictly bounded so Temperate biomes separate Cold & Hot)
+		$desertWeight = self::smoothstep(0.30, 0.48, $temp)
+			* self::smoothstep(-0.02, -0.22, $rain)
 			* $inlandMask;
 
-		// 1. Continental shelf -> coastal beach -> rolling plains
-		$oceanFloor   = 40.0 + self::clamp($continent + 0.45, 0.0, 0.5) * 24.0 + $erosion * 3.0 + $detail * 1.4;
-		$coastalShelf = 60.5 + ($continent + 0.09) * 18.0 + $erosion * 2.0 + $detail * 1.1;
+		// 1. Deeper varied Ocean trenches & ridges -> coastal shelf -> rolling plains
+		$deepShelf    = self::clamp($continent + 0.55, 0.0, 0.55);
+		$trenchDip    = self::smoothstep(0.18, -0.35, $continent) * (0.5 + 0.5 * $ridgeShape) * 10.0;
+		$oceanFloor   = 23.0 + $deepShelf * 32.0 - $trenchDip + $erosion * 4.5 + $detail * 2.2;
+		$coastalShelf = 59.5 + ($continent + 0.09) * 18.0 + $erosion * 2.0 + $detail * 1.1;
 		$plainsBase   = 64.4 + self::clamp($continent, 0.0, 0.8) * 5.2 + $erosion * 2.4 + $detail * 1.5;
 
 		$landBlend  = self::smoothstep(-0.22, -0.06, $continent);
@@ -348,42 +350,43 @@ class Normal extends Generator{
 
 		// Only rare extreme tips above 107 taper gently toward 115.5 so 0.15.10 Y<128 is always respected
 		$height = self::softCap($height, self::MOUNTAIN_SOFT_START, self::MOUNTAIN_SOFT_CEILING);
-		$height = self::clamp($height, 36.0, 115.5);
+		$height = self::clamp($height, 20.0, 115.5);
 
-		// Climate-consistent cohesive balanced biome selection
+		// Climate-consistent cohesive balanced biome selection:
+		// Temperate Plains/Forest/Taiga form a wide buffer band between Cold Ice Plains and Arid Desert.
 		if($continent < -0.105){
 			$biomeId = Biome::OCEAN;
 		}elseif($channel > 0.56 and $height < 64.5){
 			$biomeId = Biome::RIVER;
-		}elseif($temp > 0.17 and $rain < 0.01){
-			// Arid warm regions stay Desert even over dunes/mesas
+		}elseif($temp > 0.36 and $rain < -0.10){
+			// Strictly arid hot interior regions become Desert (~8-12% of world instead of dominating land)
 			$biomeId = Biome::DESERT;
-		}elseif($temp < -0.27){
-			// Cold arctic regions stay Ice Plains (even over snowy hills/mountains)
+		}elseif($temp < -0.34 and $rain < 0.18){
+			// Frozen arctic regions never border Desert directly thanks to wide temperate zone (-0.34..+0.36)
 			$biomeId = Biome::ICE_PLAINS;
-		}elseif($mountainWeight > 0.30){
+		}elseif($mountainWeight > 0.32){
 			$biomeId = Biome::MOUNTAINS;
-		}elseif($hillWeight > 0.46 and $upliftMass > 0.32){
+		}elseif($hillWeight > 0.48 and $upliftMass > 0.34){
 			$biomeId = Biome::SMALL_MOUNTAINS;
-		}elseif($swampWeight > 0.12){
+		}elseif($swampWeight > 0.14){
 			$biomeId = Biome::SWAMP;
-		}elseif($temp < 0.00 and $rain > -0.06){
+		}elseif($temp < -0.08 and $rain > -0.15){
 			$biomeId = Biome::TAIGA;
-		}elseif($rain > 0.08 and $temp <= 0.22){
+		}elseif($rain > 0.12 and $temp <= 0.28){
 			$biomeId = Biome::BIRCH_FOREST;
-		}elseif($rain > -0.04){
+		}elseif($rain > -0.02 and $temp <= 0.34){
 			$biomeId = Biome::FOREST;
 		}else{
 			$biomeId = Biome::PLAINS;
 		}
 
-		return [$height, $biomeId, $detail, $floor, $channel, $temp, $rain, $desertWeight];
+		return [$height, $biomeId, $detail, $floor, $channel, $temp, $rain, $desertWeight, $continent];
 	}
 
 	/**
 	 * Classic Vanilla-style Overworld column evaluation (gentle rolling terrain, broader plains/forests, classic hills).
 	 *
-	 * @return array{0:float,1:int,2:float,3:float,4:float,5:float,6:float,7:float}
+	 * @return array{0:float,1:int,2:float,3:float,4:float,5:float,6:float,7:float,8:float}
 	 */
 	private function sampleVanillaColumn(int $wx, int $wz) : array{
 		$continent = $this->noiseContinent->noise2D($wx * 0.85, $wz * 0.85, true) + 0.16 + $this->noiseCoast->noise2D($wx, $wz, true) * 0.12;
@@ -399,9 +402,9 @@ class Normal extends Generator{
 		$channel   = (1.0 - self::smoothstep(0.015, 0.038, $riverVal)) * $inland;
 
 		if($continent < -0.11){
-			$height = 42.0 + self::clamp($continent + 0.45, 0.0, 0.4) * 28.0 + $detail * 1.8;
+			$height = 24.0 + self::clamp($continent + 0.55, 0.0, 0.5) * 34.0 + $erosion * 4.0 + $detail * 2.0;
 			$biomeId = Biome::OCEAN;
-			return [$height, $biomeId, $detail, $floor, $channel, $temp, $rain, 0.0];
+			return [$height, $biomeId, $detail, $floor, $channel, $temp, $rain, 0.0, $continent];
 		}
 
 		$hillFactor = self::smoothstep(0.18, 0.62, $uplift + 0.08) * $inland;
@@ -415,32 +418,32 @@ class Normal extends Generator{
 		if($channel > 0.001){
 			$height = self::lerp($height, 56.0 + $detail * 1.1, $channel * 0.94);
 		}
-		$height = self::clamp($height, 38.0, 108.0);
+		$height = self::clamp($height, 22.0, 108.0);
 
-		$desertWeight = ($temp > 0.16 && $rain < 0.02) ? 1.0 : 0.0;
+		$desertWeight = ($temp > 0.36 && $rain < -0.10) ? 1.0 : 0.0;
 		if($channel > 0.54 and $height < 64.0){
 			$biomeId = Biome::RIVER;
-		}elseif($temp > 0.16 and $rain < 0.02){
+		}elseif($temp > 0.36 and $rain < -0.10){
 			$biomeId = Biome::DESERT;
-		}elseif($temp < -0.26){
+		}elseif($temp < -0.34 and $rain < 0.18){
 			$biomeId = Biome::ICE_PLAINS;
-		}elseif($mountainFactor > 0.32){
+		}elseif($mountainFactor > 0.34){
 			$biomeId = Biome::MOUNTAINS;
-		}elseif($hillFactor > 0.50){
+		}elseif($hillFactor > 0.52){
 			$biomeId = Biome::SMALL_MOUNTAINS;
-		}elseif($rain > 0.14 and $temp > -0.10 and $uplift < 0.15){
+		}elseif($rain > 0.16 and $temp > -0.10 and $uplift < 0.15){
 			$biomeId = Biome::SWAMP;
-		}elseif($temp < 0.00 and $rain > -0.05){
+		}elseif($temp < -0.08 and $rain > -0.15){
 			$biomeId = Biome::TAIGA;
-		}elseif($rain > 0.08 and $temp <= 0.22){
+		}elseif($rain > 0.12 and $temp <= 0.28){
 			$biomeId = Biome::BIRCH_FOREST;
-		}elseif($rain > -0.04){
+		}elseif($rain > -0.02 and $temp <= 0.34){
 			$biomeId = Biome::FOREST;
 		}else{
 			$biomeId = Biome::PLAINS;
 		}
 
-		return [$height, $biomeId, $detail, $floor, $channel, $temp, $rain, $desertWeight];
+		return [$height, $biomeId, $detail, $floor, $channel, $temp, $rain, $desertWeight, $continent];
 	}
 
 	public function generateChunk(int $chunkX, int $chunkZ) : void{
@@ -469,12 +472,14 @@ class Normal extends Generator{
 				$biomeId      = $center[1];
 				$detail       = $center[2];
 				$floor        = $center[3];
+				$channel      = $center[4];
 				$temp         = $center[5];
 				$rain         = $center[6];
 				$desertWeight = $center[7];
+				$continentVal = $center[8] ?? 0.0;
 
 				$surfaceY = (int) round($hFloat);
-				$surfaceY = max(36, min(115, $surfaceY));
+				$surfaceY = max(20, min(115, $surfaceY));
 
 				// Smooth 2D finite-difference gradient across seamless neighbor grid
 				$dx    = ($grid[$gx + 1][$gz][0] - $grid[$gx - 1][$gz][0]) * 0.5;
@@ -501,17 +506,26 @@ class Normal extends Generator{
 				$snowCap    = false;
 
 				$snowThreshold = 95.0 + $detail * 4.0 - max(0.0, $rain) * 2.5;
-				$beachTop      = $this->waterHeight + 2.2 + $detail * 1.1;
+				$beachTop      = $this->waterHeight + 1.1 + $detail * 0.7;
+				$isCoastalBand = ($continentVal < 0.03 || $channel > 0.25);
 
 				if($surfaceY < $this->waterHeight - 1){
-					// Underwater ocean / lake / riverbeds: cohesive patches of sand, gravel, and clay
+					// Varied deep ocean / lake / riverbeds: gravel trenches, clay basins, smooth stone shelves, sand bars
 					$coverDepth = 3;
 					$subBlock   = Block::SANDSTONE;
-					if($floor > 0.36){
+					if($surfaceY < 34 && $slope > 0.95){
+						$topBlock = Block::STONE;
+						$topData  = ($floor > 0.15) ? Stone::ANDESITE : 0;
+						$subBlock = Block::STONE;
+						$coverDepth = 1;
+					}elseif($floor > 0.34){
 						$topBlock = Block::CLAY_BLOCK;
 						$subBlock = Block::CLAY_BLOCK;
-					}elseif($slope > 1.35 or $floor < -0.24){
+					}elseif($slope > 1.20 or $floor < -0.18){
 						$topBlock = Block::GRAVEL;
+						$subBlock = Block::STONE;
+					}elseif($surfaceY < 42 && $detail < -0.20){
+						$topBlock = Block::DIRT;
 						$subBlock = Block::STONE;
 					}else{
 						$topBlock = Block::SAND;
@@ -536,13 +550,13 @@ class Normal extends Generator{
 					$topData    = ($strataBand === 0 or $strataBand === 4) ? Stone::ANDESITE : 0;
 					$subBlock   = Block::STONE;
 					$coverDepth = 0;
-				}elseif($surfaceY <= (int) round($beachTop) and $biomeId !== Biome::SWAMP){
-					// Organic beaches & gentle riverbanks (rocky headlands keep grass/gravel on steeper slopes)
-					if($slope < 1.12){
+				}elseif($isCoastalBand and $surfaceY <= (int) round($beachTop) and $biomeId !== Biome::SWAMP and $biomeId !== Biome::ICE_PLAINS){
+					// Sand strictly along true shorelines & riverbanks (never turns inland Plains green meadows into sand)
+					if($slope < 1.05){
 						$topBlock   = Block::SAND;
 						$subBlock   = $floor > 0.40 ? Block::CLAY_BLOCK : Block::SANDSTONE;
 						$coverDepth = 3;
-					}elseif($slope >= 1.50){
+					}elseif($slope >= 1.45){
 						$topBlock   = Block::GRAVEL;
 						$subBlock   = Block::STONE;
 						$coverDepth = 2;

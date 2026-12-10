@@ -20,6 +20,7 @@ use pocketmine\nbt\tag\ListTag;
 use pocketmine\nbt\tag\ShortTag;
 use pocketmine\nbt\tag\StringTag;
 use pocketmine\network\mcpe\protocol\ContainerClosePacket;
+use pocketmine\network\mcpe\protocol\ContainerOpenPacket;
 use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
 use pocketmine\network\mcpe\protocol\MobArmorEquipmentPacket;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
@@ -93,6 +94,18 @@ class HorseInventory extends AbstractHorseInventory{
 
 	public function onOpen(Player $who) : void{
 		parent::onOpen($who);
+
+		if(!$who->isJavaClient()){
+			$openPk = new ContainerOpenPacket();
+			$openPk->windowId = $who->getWindowId($this);
+			$openPk->type = $this->getNetworkType();
+			$openPk->slots = $this->getDefaultSize();
+			$openPk->x = $this->holder->getFloorX();
+			$openPk->y = $this->holder->getFloorY();
+			$openPk->z = $this->holder->getFloorZ();
+			$openPk->entityUniqueId = $this->holder->getId();
+			$who->dataPacket($openPk);
+		}
 
 		if($who->getProtocol() >= ProtocolInfo::PROTOCOL_90 && !$who->isJavaClient()){
 			$pk = new UpdateEquipPacket();

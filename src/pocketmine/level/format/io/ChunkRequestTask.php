@@ -12,6 +12,7 @@ namespace pocketmine\level\format\io;
 use Axiom\Security\AntiCheatManager;
 use pocketmine\block\Block;
 use pocketmine\block\BlockIds;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use pocketmine\math\Vector3;
 use pocketmine\thread\NonThreadSafeValue;
@@ -26,6 +27,9 @@ use pocketmine\network\mcpe\multiversion\block\BlockPalette;
 use pocketmine\network\mcpe\multiversion\block\palettes\Palette;
 use pocketmine\scheduler\AsyncTask;
 use pocketmine\Server;
+use pocketmine\tile\Banner;
+use pocketmine\tile\EnderChest;
+use pocketmine\tile\ShulkerBox;
 use pocketmine\tile\Spawnable;
 use function assert;
 use function strlen;
@@ -61,6 +65,9 @@ class ChunkRequestTask extends AsyncTask{
         $tiles = "";
 		foreach($chunk->getTiles() as $tile){
 			if($tile instanceof Spawnable){
+				if($protocol < ProtocolInfo::PROTOCOL_90 && ($tile instanceof Banner || $tile instanceof EnderChest || $tile instanceof ShulkerBox)){
+					continue;
+				}
 				$tiles .= $tile->getProtocolSerializedSpawnCompound($protocol);
 			}
 		}

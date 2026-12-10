@@ -4426,7 +4426,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				break;
 		    case InteractPacket::ACTION_OPEN_INVENTORY:
 				$riding = $this->getRidingEntity();
-				if($target === $this && $riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isTamed() && $riding instanceof InventoryHolder){
+				if(($target === $this || $target === $riding) && $riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isTamed() && $riding instanceof InventoryHolder){
 					$this->setCurrentWindowType(WindowTypes::HORSE);
 					$this->addWindow($riding->getInventory());
 					return true;
@@ -4776,6 +4776,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	}
 
 	public function toggleSneak(bool $sneak) : void{
+		if($sneak && $this->isRiding()){
+			$this->dismountEntity();
+		}
 		$ev = new PlayerToggleSneakEvent($this, $sneak);
 		$ev->call();
 		if($ev->isCancelled()){

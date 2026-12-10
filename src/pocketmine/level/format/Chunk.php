@@ -252,10 +252,20 @@ class Chunk{
 		$maxY = $this->getMaxY();
 
 		$this->setAllBlockSkyLight(0);
+		$this->setAllBlockLight(0);
+
+		$minActiveY = $maxY;
+		$maxActiveY = 0;
 
 		for($x = 0; $x < 16; ++$x){
 			for($z = 0; $z < 16; ++$z){
 				$heightMap = $this->getHeightMap($x, $z);
+				if($heightMap > $maxActiveY){
+					$maxActiveY = $heightMap;
+				}
+				if($heightMap < $minActiveY){
+					$minActiveY = $heightMap;
+				}
 
 				for($y = $maxY; $y >= $heightMap; --$y){
 					$this->setBlockSkyLight($x, $y, $z, 15);
@@ -270,6 +280,139 @@ class Chunk{
 						}
 					}
 					$this->setBlockSkyLight($x, $y, $z, $light);
+				}
+			}
+		}
+
+		// Diffuse daylight horizontally into overhangs, arches, doorways, and beneath tree canopies
+		$bandBottom = max(1, $minActiveY - 12);
+		$bandTop = min($maxY - 1, $maxActiveY + 2);
+		$skyGrid = [];
+		$filterGrid = [];
+		for($x = 0; $x < 16; ++$x){
+			for($z = 0; $z < 16; ++$z){
+				for($y = $bandBottom; $y <= $bandTop; ++$y){
+					$id = $this->getBlockId($x, $y, $z);
+					$filterGrid[$x][$z][$y] = BlockFactory::$lightFilter[$id];
+					$skyGrid[$x][$z][$y] = $this->getBlockSkyLight($x, $y, $z);
+				}
+			}
+		}
+		for($pass = 0; $pass < 5; ++$pass){
+			for($x = 0; $x < 16; ++$x){
+				for($z = 0; $z < 16; ++$z){
+					for($y = $bandBottom; $y <= $bandTop; ++$y){
+						$f = $filterGrid[$x][$z][$y];
+						if($f >= 15){
+							continue;
+						}
+						$best = $skyGrid[$x][$z][$y];
+						if($x > 0 && $skyGrid[$x - 1][$z][$y] - $f > $best) $best = $skyGrid[$x - 1][$z][$y] - $f;
+						if($x < 15 && $skyGrid[$x + 1][$z][$y] - $f > $best) $best = $skyGrid[$x + 1][$z][$y] - $f;
+						if($z > 0 && $skyGrid[$x][$z - 1][$y] - $f > $best) $best = $skyGrid[$x][$z - 1][$y] - $f;
+						if($z < 15 && $skyGrid[$x][$z + 1][$y] - $f > $best) $best = $skyGrid[$x][$z + 1][$y] - $f;
+						if($y < $bandTop && $skyGrid[$x][$z][$y + 1] - $f > $best) $best = $skyGrid[$x][$z][$y + 1] - $f;
+						if($y > $bandBottom && $skyGrid[$x][$z][$y - 1] - $f > $best) $best = $skyGrid[$x][$z][$y - 1] - $f;
+						if($best > $skyGrid[$x][$z][$y]){
+							$skyGrid[$x][$z][$y] = $best;
+						}
+					}
+				}
+			}
+		}
+		for($x = 0; $x < 16; ++$x){
+			for($z = 0; $z < 16; ++$z){
+				for($y = $bandBottom; $y <= $bandTop; ++$y){
+					$v = $skyGrid[$x][$z][$y];
+					if($v > 0){
+						$this->setBlockSkyLight($x, $y, $z, $v);
+					}
+				}
+			}
+		}
+
+		// Populate initial block light from exposed placed emitters (torches, lanterns, glowstone, end rods, lava surface)
+		$blockLights = [];
+		$visited = [];
+		$subCount = min(16, count($this->subChunks));
+		for($sy = 0; $sy < $subCount; ++$sy){
+			$sub = $this->subChunks[$sy];
+			if($sub->isEmpty(false)){
+				continue;
+			}
+			$layers = $sub->getBlockLayers();
+			if(!isset($layers[0])){
+				continue;
+			}
+			$hasEmitter = false;
+			foreach($layers[0]->getPalette() as $entry){
+				$eid = $entry >> Block::INTERNAL_METADATA_BITS;
+				if((BlockFactory::$light[$eid] ?? 0) > 0){
+					$hasEmitter = true;
+					break;
+				}
+			}
+			if(!$hasEmitter){
+				continue;
+			}
+			$baseY = $sy << 4;
+			for($x = 0; $x < 16; ++$x){
+				for($z = 0; $z < 16; ++$z){
+					for($ly = 0; $ly < 16; ++$ly){
+						$id = $sub->getBlockId($x, $ly, $z);
+						$em = BlockFactory::$light[$id] ?? 0;
+						if($em <= 0){
+							continue;
+						}
+						$wy = $baseY + $ly;
+						$this->setBlockLight($x, $wy, $z, $em);
+						// Only propagate BFS outward when adjacent to non-opaque block with lower light
+						$hasTransparentNeighbor =
+							($x > 0 && (BlockFactory::$lightFilter[$sub->getBlockId($x - 1, $ly, $z)] ?? 15) < 15 && (BlockFactory::$light[$sub->getBlockId($x - 1, $ly, $z)] ?? 0) < $em) ||
+							($x < 15 && (BlockFactory::$lightFilter[$sub->getBlockId($x + 1, $ly, $z)] ?? 15) < 15 && (BlockFactory::$light[$sub->getBlockId($x + 1, $ly, $z)] ?? 0) < $em) ||
+							($z > 0 && (BlockFactory::$lightFilter[$sub->getBlockId($x, $ly, $z - 1)] ?? 15) < 15 && (BlockFactory::$light[$sub->getBlockId($x, $ly, $z - 1)] ?? 0) < $em) ||
+							($z < 15 && (BlockFactory::$lightFilter[$sub->getBlockId($x, $ly, $z + 1)] ?? 15) < 15 && (BlockFactory::$light[$sub->getBlockId($x, $ly, $z + 1)] ?? 0) < $em) ||
+							($wy < $maxY && (BlockFactory::$lightFilter[$this->getBlockId($x, $wy + 1, $z)] ?? 15) < 15 && (BlockFactory::$light[$this->getBlockId($x, $wy + 1, $z)] ?? 0) < $em) ||
+							($wy > 0 && (BlockFactory::$lightFilter[$this->getBlockId($x, $wy - 1, $z)] ?? 15) < 15 && (BlockFactory::$light[$this->getBlockId($x, $wy - 1, $z)] ?? 0) < $em);
+						if($hasTransparentNeighbor){
+							$visited[($x << 12) | ($z << 8) | $wy] = $em;
+							$blockLights[] = [$x, $wy, $z, $em];
+						}
+					}
+				}
+			}
+		}
+		if(!empty($blockLights)){
+			$queue = $blockLights;
+			$head = 0;
+			while($head < count($queue)){
+				[$lx, $ly, $lz, $lvl] = $queue[$head++];
+				if($lvl <= 1){
+					continue;
+				}
+				foreach([[-1, 0, 0], [1, 0, 0], [0, -1, 0], [0, 1, 0], [0, 0, -1], [0, 0, 1]] as [$dx, $dy, $dz]){
+					$nx = $lx + $dx;
+					$ny = $ly + $dy;
+					$nz = $lz + $dz;
+					if($nx < 0 || $nx > 15 || $nz < 0 || $nz > 15 || $ny < 0 || $ny > $maxY){
+						continue;
+					}
+					$nf = BlockFactory::$lightFilter[$this->getBlockId($nx, $ny, $nz)] ?? 1;
+					$nextLvl = $lvl - max(1, $nf);
+					if($nextLvl <= 0){
+						continue;
+					}
+					$key = ($nx << 12) | ($nz << 8) | $ny;
+					if(($visited[$key] ?? 0) >= $nextLvl){
+						continue;
+					}
+					if($this->getBlockLight($nx, $ny, $nz) < $nextLvl){
+						$this->setBlockLight($nx, $ny, $nz, $nextLvl);
+					}
+					$visited[$key] = $nextLvl;
+					if($nextLvl > 1){
+						$queue[] = [$nx, $ny, $nz, $nextLvl];
+					}
 				}
 			}
 		}

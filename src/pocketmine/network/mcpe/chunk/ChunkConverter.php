@@ -29,14 +29,19 @@ final class ChunkConverter{
 			return match($legacyId){
 				119 => [0, 0],   // END_PORTAL -> AIR + portal particles
 				122 => [173, 0], // DRAGON_EGG -> COAL_BLOCK
+				130 => [54, $legacyMeta & 0x07], // ENDER_CHEST -> CHEST (1.0+ block crashes 0.15)
 				160 => [102, 0], // STAINED_GLASS_PANE -> GLASS_PANE
 				166 => [20, 0],  // BARRIER -> GLASS
+				176, 177 => [0, 0], // BANNER -> AIR (1.2+ block/tile crashes 0.15)
 				137, 188, 189 => [159, 0], // COMMAND_BLOCK variants -> TERRACOTTA
 				200 => [35, 2],  // CHORUS_FLOWER -> MAGENTA WOOL
 				201 => [159, 10], // PURPUR_BLOCK -> PURPLE TERRACOTTA
+				202 => [155, 2], // PURPUR_PILLAR -> QUARTZ PILLAR
 				203 => [109, $legacyMeta & 0x07], // PURPUR_STAIRS -> STONE_BRICK_STAIRS
+				204 => [43, 7],  // DOUBLE_PURPUR_SLAB -> DOUBLE QUARTZ SLAB
 				205, 218 => [54, $legacyMeta & 0x07], // SHULKER_BOX -> CHEST
 				206 => [24, 2],  // END_BRICKS -> SMOOTH SANDSTONE
+				207 => [59, $legacyMeta & 0x07], // BEETROOT_BLOCK -> WHEAT
 				208 => [50, 5],  // END_ROD -> TORCH
 				209 => [0, 0],   // END_GATEWAY -> AIR + 1x1x1 star/beam particles
 				213 => [87, 0],  // MAGMA -> NETHERRACK
@@ -47,7 +52,7 @@ final class ChunkConverter{
 				410 => [86, $legacyMeta & 0x03], // CARVED_PUMPKIN -> PUMPKIN
 				525, 544 => [49, 0], // NETHERITE / CRYING_OBSIDIAN -> OBSIDIAN
 				541 => [101, 0], // CHAIN_BLOCK -> IRON_BARS
-				202, 204, 207, 210, 211, 212, 217, 230, 238, 239, 242, 250, 251, 252, 253, 254 => [248, 0],
+				210, 211, 212, 217, 230, 238, 239, 242, 250, 251, 252, 253, 254 => [1, 0],
 				default => $legacyId > 255 ? [1, 0] : [$legacyId, $legacyMeta]
 			};
 		}

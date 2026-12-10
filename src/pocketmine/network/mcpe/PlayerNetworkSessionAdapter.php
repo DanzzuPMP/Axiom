@@ -318,6 +318,15 @@ class PlayerNetworkSessionAdapter extends NetworkSession{
 	public function handlePlayerInput(PlayerInputPacket $packet) : bool{
 		$this->player->setMoveForward($packet->motionY);
 		$this->player->setMoveStrafing($packet->motionX);
+		if($packet->sneaking && $this->player->isRiding()){
+			$this->player->dismountEntity();
+		}
+		if($packet->jumping && $this->player->isRiding()){
+			$riding = $this->player->getRidingEntity();
+			if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isSaddled()){
+				$riding->setJumpPower(90.0);
+			}
+		}
 
 		return true;
 	}

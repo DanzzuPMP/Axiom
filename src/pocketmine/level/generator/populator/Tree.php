@@ -13,6 +13,7 @@ use pocketmine\block\Block;
 use pocketmine\block\Sapling;
 use pocketmine\level\biome\Biome;
 use pocketmine\level\ChunkManager;
+use pocketmine\level\generator\object\BigTree;
 use pocketmine\level\generator\object\BirchTree;
 use pocketmine\level\generator\object\JungleTree;
 use pocketmine\level\generator\object\OakTree;
@@ -55,6 +56,16 @@ class Tree extends Populator{
 				}
 				$nr = new Random(self::chunkTreeSeed($nx, $nz, $seed, (int) $this->type));
 				$amount = $nr->nextRange(0, $this->randomAmount) + $this->baseAmount;
+				$centerBiome = $nChunk->getBiomeId(8, 8);
+				if($centerBiome === Biome::PLAINS && $this->type === Sapling::OAK){
+					// Alternate between open green meadows (~60%) and denser medieval oak copses (~40%)
+					$groveHash = self::chunkTreeSeed($nx >> 1, $nz >> 1, $seed, 0x5A3F);
+					if(($groveHash % 5) >= 2){
+						$amount = ($groveHash % 10 === 0) ? 1 : 0;
+					}else{
+						$amount = $nr->nextRange(2, max(2, $this->randomAmount + 1));
+					}
+				}
 				$placed = [];
 
 				for($i = 0; $i < $amount; ++$i){
@@ -62,8 +73,8 @@ class Tree extends Populator{
 					$z = $nr->nextRange($nz << 4, ($nz << 4) + 15);
 					// Skip trees far outside this chunk's possible canopy radius
 					if(
-						$x < ($chunkX << 4) - 4 or $x > (($chunkX << 4) + 19) or
-						$z < ($chunkZ << 4) - 4 or $z > (($chunkZ << 4) + 19)
+						$x < ($chunkX << 4) - 5 or $x > (($chunkX << 4) + 20) or
+						$z < ($chunkZ << 4) - 5 or $z > (($chunkZ << 4) + 20)
 					){
 						continue;
 					}
@@ -73,9 +84,11 @@ class Tree extends Populator{
 						continue;
 					}
 
+					// Allow tighter natural clustering inside groves while preventing overlapping trunks
+					$minGap = ($colBiome === Biome::PLAINS || $colBiome === Biome::FOREST) ? 2 : 3;
 					$tooClose = false;
 					foreach($placed as [$px, $pz]){
-						if(abs($x - $px) <= 2 and abs($z - $pz) <= 2){
+						if(abs($x - $px) <= $minGap and abs($z - $pz) <= $minGap){
 							$tooClose = true;
 							break;
 						}
@@ -85,7 +98,7 @@ class Tree extends Populator{
 					}
 
 					$y = $this->getHighestWorkableBlock($x, $z);
-					if($y === -1 or $y >= min(113, $level->getWorldHeight() - 13)){
+					if($y === -1 or $y >= min(110, $level->getWorldHeight() - 16)){
 						continue;
 					}
 					if(!$this->hasTerrainClearance($x, $y, $z)){
@@ -94,13 +107,13 @@ class Tree extends Populator{
 
 					$placed[] = [$x, $z];
 					$tr = new Random(self::chunkTreeSeed($x, $z, $seed, 0x71 + $i));
-					$this->placeTreeObject($clipped, $x, $y, $z, $tr);
+					$this->placeTreeObject($clipped, $x, $y, $z, $tr, $colBiome);
 				}
 			}
 		}
 	}
 
-	private function placeTreeObject(ChunkManager $target, int $x, int $y, int $z, Random $random) : void{
+	private function placeTreeObject(ChunkManager $target, int $x, int $y, int $z, Random $random, int $biomeId = Biome::FOREST) : void{
 		switch($this->type){
 			case Sapling::SPRUCE:
 				$tree = new SpruceTree();
@@ -115,10 +128,17 @@ class Tree extends Populator{
 			case Sapling::DARK_OAK:
 				return;
 			default:
-				$tree = new OakTree();
+				$bigChance = ($biomeId === Biome::PLAINS) ? ($random->nextBoundedInt(100) < 62) : ($random->nextBoundedInt(100) < 28);
+				if($bigChance){
+					$big = new BigTree();
+					$big->treeHeight = $random->nextRange(8, 12);
+					$tree = $big;
+				}else{
+					$tree = new OakTree();
+				}
 				break;
 		}
-		if($y + $tree->treeHeight + 3 >= $target->getWorldHeight()){
+		if($y + $tree->treeHeight + 4 >= $target->getWorldHeight()){
 			return;
 		}
 		$tree->placeObject($target, $x, $y, $z, $random);

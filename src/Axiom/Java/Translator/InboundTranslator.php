@@ -125,6 +125,12 @@ final class InboundTranslator{
 						}
 					}elseif($action === 4){
 						$player->setSprinting(false);
+					}elseif($action === 7 && $player->isRiding()){
+						$riding = $player->getRidingEntity();
+						if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isTamed() && $riding instanceof \pocketmine\inventory\InventoryHolder){
+							$player->setCurrentWindowType(\pocketmine\network\mcpe\protocol\types\WindowTypes::HORSE);
+							$player->addWindow($riding->getInventory());
+						}
 					}
 				}
 				break;

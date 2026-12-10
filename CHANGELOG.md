@@ -2,6 +2,26 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.1-1
+
+Horse dismount & inventory opening, Minecart curve rail tracking, Fishing casting/loot polish, balanced climate & deeper natural oceans, Medieval Plains oak groves, sky/block lighting under structures/trees, and MCPE 0.15 End/End City crash fixes.
+
+### Fixed & Improved
+
+- **Horse Dismount & Inventory (`PlayerNetworkSessionAdapter`, `Player`, `HorseInventory`, `InboundTranslator`):**
+  - Fixed crouching/sneaking failing to dismount Horses/Minecarts (`PlayerInputPacket::$sneaking` for `0.14/0.15` & `Player::toggleSneak()` for modern Bedrock) and added `ContainerOpenPacket` (`WindowTypes::HORSE`) + riding-target support in `HorseInventory::onOpen()` / `ACTION_OPEN_INVENTORY` (plus Java `action === 7`).
+- **Minecart Curved Corner Rail Tracking (`entity\vehicle\Minecart`):**
+  - Fixed curved corner rail entry/exit vector math and added sub-stepped rail traversal so carts follow curved corners smoothly without derailing off tracks.
+- **Fishing Casting & Catch Polish (`FishingRod`, `FishingHook`):**
+  - Added `FishingRod::onActivate()` for shoreline/block-aimed casting & reeling, prevented `FishingHook::onHitBlock()` from locking bobbers on submerged blocks, tuned bite timing (`60..220` ticks), and lifted caught item trajectories so catches reach the player cleanly.
+- **Climate Balance, Deep Natural Oceans & Medieval Plains Groves (`Normal`, `OceanReef`, `PlainBiome`, `Tree`):**
+  - Balanced `Normal` Overworld climate thresholds (temperate `Plains`/`Forest`/`Taiga` buffer separating `Ice Plains` from `Desert`, coastal-only sand shorelines, deeper `Y = 20..56` ocean basins) and replaced circular reef rings in `OceanReef` with natural underwater kelp-like foliage stalks, mossy outcrops, and rare deep trench vents.
+  - Added clustered Medieval oak groves mixing branching `BigTree` and `OakTree` alternating with open meadows in `PlainBiome` / `Tree`.
+- **Sky & Block Light Diffusion Under Structures/Trees (`Chunk`, `PopulationTask`, `Level`):**
+  - Added multi-pass horizontal skylight diffusion under canopies/overhangs + initial exposed emitter block-light propagation in `Chunk::populateSkyLight()`, and relit changed neighbor chunks in `PopulationTask` and `Level::populateChunkSync()`.
+- **MCPE `0.15` (`proto=81`) End & End City Stability (`ChunkConverter`, `ChunkRequestTask`, `Spawnable`):**
+  - Downgraded `Purpur Pillar` (`202` -> `155:2`), `Double Purpur Slab` (`204` -> `43:7`), `Ender Chest` (`130` -> `54`), `Banner` (`176`/`177` -> `0`), and `Beetroot` (`207` -> `59`) in `ChunkConverter`, and skipped unsupported `Banner` / `EnderChest` / `ShulkerBox` tile entities for `< PROTOCOL_90` clients.
+
 ## AV1.3.1
 
 End Exit Portal & Gateway symmetry + classic gateway beam particles, End City stitching, Minecart rail physics/seat offset, vanilla Horse riding/taming/variety, irregular Lighthouse footpaths, and Borneo-adapted subterranean/ocean worldgen release.

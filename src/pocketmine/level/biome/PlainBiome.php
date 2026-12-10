@@ -11,14 +11,22 @@ namespace pocketmine\level\biome;
 
 use pocketmine\block\BlockIds;
 use pocketmine\block\Flower as FlowerBlock;
+use pocketmine\block\Sapling;
 use pocketmine\entity\passive\Horse;
 use pocketmine\level\generator\populator\Flower;
 use pocketmine\level\generator\populator\TallGrass;
+use pocketmine\level\generator\populator\Tree;
 
 class PlainBiome extends GrassyBiome{
 
 	public function __construct(){
 		parent::__construct();
+
+		// Medieval Plains oak groves (open meadows alternated with natural multi-branch oak clusters)
+		$trees = new Tree(Sapling::OAK);
+		$trees->setBaseAmount(0);
+		$trees->setRandomAmount(4);
+		$this->addPopulator($trees);
 
 		$tallGrass = new TallGrass();
 		$tallGrass->setBaseAmount(12);

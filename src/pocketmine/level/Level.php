@@ -2814,6 +2814,8 @@ class Level implements ChunkManager, Metadatable{
 			$nc = $manager->getChunk($nx, $nz);
 			if($nc !== null && $nc->hasChanged()){
 				$nc->recalculateHeightMap();
+				$nc->populateSkyLight();
+				$nc->setLightPopulated();
 				$this->setChunk($nx, $nz, $nc, false);
 			}
 		}

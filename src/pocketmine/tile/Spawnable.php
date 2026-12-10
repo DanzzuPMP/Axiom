@@ -40,6 +40,9 @@ abstract class Spawnable extends Tile{
 		if($this->closed){
 			return false;
 		}
+		if($player->getProtocol() < ProtocolInfo::PROTOCOL_90 && ($this instanceof Banner || $this instanceof EnderChest || $this instanceof ShulkerBox)){
+			return false;
+		}
 
 		$pk = new BlockActorDataPacket();
 		$pk->x = $this->x;

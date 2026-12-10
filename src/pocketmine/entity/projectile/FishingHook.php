@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace pocketmine\entity\projectile;
 
+use pocketmine\block\Block;
 use pocketmine\block\Water;
 use pocketmine\entity\Entity;
 use pocketmine\entity\object\ItemEntity;
@@ -91,6 +92,17 @@ class FishingHook extends Projectile{
 		$this->motion->x = $x * $f1;
 		$this->motion->y = $y * $f1;
 		$this->motion->z = $z * $f1;
+	}
+
+	protected function onHitBlock(Block $blockHit, RayTraceResult $hitResult) : void{
+		$bAbove = $this->level->getBlockAt($blockHit->x, $blockHit->y + 1, $blockHit->z);
+		if($bAbove instanceof Water || $this->level->getBlock($this) instanceof Water){
+			// Never lock hook into seafloor/shore blocks while immersed in water
+			$this->blockHit = null;
+			$this->motion->y = max($this->motion->y, 0.08);
+			return;
+		}
+		parent::onHitBlock($blockHit, $hitResult);
 	}
 
 	public function onUpdate(int $currentTick) : bool{
@@ -213,11 +225,11 @@ class FishingHook extends Projectile{
 						}
 
 						if($this->ticksCaughtDelay <= 0){
-							$this->ticksCatchableDelay = mt_rand(20, 60);
+							$this->ticksCatchableDelay = mt_rand(20, 48);
 							$this->fishApproachAngle = mt_rand(0, 360);
 						}
 					}else{
-						$this->ticksCaughtDelay = mt_rand(100, 420);
+						$this->ticksCaughtDelay = mt_rand(60, 220);
 					}
 
 					if($this->ticksCatchable > 0){
@@ -304,7 +316,7 @@ class FishingHook extends Projectile{
 					$d4 = $angler->z - $this->z;
 					$d6 = sqrt($d0 * $d0 + $d2 * $d2 + $d4 * $d4);
 					$d8 = 0.1;
-					$entityitem->setMotion(new Vector3($d0 * $d8, $d2 * $d8 + sqrt($d6) * 0.08, $d4 * $d8));
+					$entityitem->setMotion(new Vector3($d0 * $d8, $d2 * $d8 + sqrt($d6) * 0.12 + 0.25, $d4 * $d8));
 					$entityitem->spawnToAll();
 					if($name !== null){
 					    $entityitem->getItem()->setCustomName($name);

@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace pocketmine\item;
 
+use pocketmine\block\Block;
 use pocketmine\entity\Entity;
 use pocketmine\entity\projectile\FishingHook;
 use pocketmine\event\player\PlayerFishEvent;
@@ -30,6 +31,10 @@ class FishingRod extends Tool{
 
 	public function getMaxDurability() : int{
 		return 65;
+	}
+
+	public function onActivate(Player $player, Block $blockReplace, Block $blockClicked, int $face, Vector3 $clickVector) : bool{
+		return $this->onClickAir($player, $player->getDirectionVector());
 	}
 
 	public function onClickAir(Player $player, Vector3 $directionVector) : bool{
