@@ -156,7 +156,7 @@
       var addr = escHtml(srv.address || "");
       var bPort = Number(srv.bedrock_port || 19132);
       var jPort = Number(srv.java_port || 0);
-      var ver = escHtml(srv.axiom_version || "AV1.3.1-1");
+      var ver = escHtml(srv.axiom_version || "AV1.3.1-2");
       var online = Number(srv.online_players || 0);
       var maxP = Math.max(1, Number(srv.max_players || 20));
       var desc = srv.description

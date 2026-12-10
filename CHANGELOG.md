@@ -2,6 +2,21 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.1-2
+
+Undefined sound constant crash fixes, full MCPE `0.15` & modern Bedrock Horse parity (tamed inventory opening, hold-to-charge Horse jump bar on XP HUD, coat/marking variants, and head/neck rotation alignment).
+
+### Fixed & Improved
+
+- **Sound Constant Crash & Event Fixes (`OutboundTranslator`, `Player`, `Furnace`):**
+  - Removed undefined `LevelSoundEventPacket::SOUND_ITEM_BREAK` reference causing fatal crashes when Java and Bedrock clients share sound events, and fixed undefined `SOUND_ANVIL_BREAK` (`Player`) & `SOUND_ORB` (`Furnace`) to use `LevelEventPacket::EVENT_SOUND_ANVIL_BREAK` and `LevelEventPacket::EVENT_SOUND_ORB`.
+- **Tamed Horse Inventory Opening (`Player`, `Horse`, `HorseInventory`, `AbstractHorse`):**
+  - Added legacy `0.15` (`proto=81`) `DATA_HORSE_FLAGS` (`0x02` tamed, `0x04` saddled, `0x08` chested, `0x40` rearing) translation, `ContainerOpenPacket` horse entity ID binding (`x = entityId`) for `< PROTOCOL_90`, sneak-interact priority when tamed, and `InteractPacket::ACTION_OPEN_INVENTORY` handling for `target === 0`, player ID, or riding horse ID.
+- **Hold-to-Charge Horse Jump & XP Bar Meter (`AbstractHorse`, `AttributeNameIds`, `RiderJumpPacket`, `Player`, `PlayerNetworkSessionAdapter`):**
+  - Registered `Attribute::HORSE_JUMP_STRENGTH => "horse.jumpStrength"` for `PROTOCOL_81`, synced `HORSE_JUMP_STRENGTH` on spawn (`< PROTOCOL_90`) and mount (`onRiderMount`), fixed `RiderJumpPacket` `getInt()`/`putInt()` decoding for `< PROTOCOL_90`, and replaced instant max-jump triggers in `PlayerInputPacket` / `PlayerAuthInputPacket` with hold-to-charge release + `RiderJumpPacket` integration.
+- **Horse Variant Variety & Head/Neck Alignment (`AbstractHorse`, `Mob`, `Entity`, `EntityMetadataProperties`):**
+  - Mapped legacy packed Horse variant `color | (markVariant << 8)` to wire ID `20` (`DATA_BOAT_COLOR`) and horse type `0` to wire ID `19` (`DATA_SWELL`) for `0.15`, kept `DATA_VARIANT` + `DATA_MARK_VARIANT` for `>= PROTOCOL_90`, sent initial `headYaw` via `MoveActorAbsolutePacket` on mob spawn for `< PROTOCOL_273`, and clamped horse pitch while ridden/idle/AI-looking so the head no longer clips into the torso.
+
 ## AV1.3.1-1
 
 Horse dismount & inventory opening, Minecart curve rail tracking, Fishing casting/loot polish, balanced climate & deeper natural oceans, Medieval Plains oak groves, sky/block lighting under structures/trees, and MCPE 0.15 End/End City crash fixes.

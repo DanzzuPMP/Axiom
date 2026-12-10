@@ -11,6 +11,7 @@ namespace pocketmine\entity\passive;
 
 use pocketmine\entity\Attribute;
 use pocketmine\entity\Effect;
+use pocketmine\entity\Entity;
 use pocketmine\entity\EntityIds;
 use pocketmine\entity\Living;
 use pocketmine\entity\Tamable;
@@ -22,13 +23,19 @@ use pocketmine\level\particle\HeartParticle;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\ActorEventPacket;
 use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
+use pocketmine\network\mcpe\protocol\SetActorDataPacket;
+use pocketmine\network\mcpe\protocol\types\entity\PropertySyncData;
 use pocketmine\network\mcpe\protocol\UpdateAttributesPacket;
 use pocketmine\Player;
 use function boolval;
+use function count;
 use function intval;
+use function is_array;
 use function max;
 use function min;
 use function mt_rand;
+use function round;
 use function sin;
 use function cos;
 use const M_PI;
@@ -42,6 +49,9 @@ abstract class AbstractHorse extends Tamable{
 	protected $horseJumping = false;
 	protected int $temper = 0;
 	protected int $wildRideTicks = 0;
+	protected int $jumpChargeTicks = 0;
+	protected bool $chargingJump = false;
+	protected int $lastRiderJumpTick = -100;
 
 	public function getJumpPower() : float{
 		return $this->jumpPower;
@@ -49,19 +59,61 @@ abstract class AbstractHorse extends Tamable{
 
 	public function setJumpPower(float $jumpPowerIn) : void{
 		if($this->isSaddled()){
-			if($jumpPowerIn < 0){
-				$jumpPowerIn = 0;
-			}else{
-				$this->isJumpRearing = true;
-				$this->rearUp(false);
+			if($jumpPowerIn <= 0){
+				$this->jumpPower = 0.0;
+				return;
 			}
+			$this->isJumpRearing = true;
+			$this->rearUp(false);
 
 			if($jumpPowerIn >= 90){
 				$this->jumpPower = 1.0;
 			}else{
-				$this->jumpPower = 0.4 + 0.4 * $jumpPowerIn / 90;
+				$this->jumpPower = 0.4 + 0.6 * ($jumpPowerIn / 90.0);
 			}
 		}
+	}
+
+	public function isChargingJump() : bool{
+		return $this->chargingJump;
+	}
+
+	public function beginJumpCharge() : void{
+		if($this->isSaddled() && $this->onGround && !$this->isHorseJumping()){
+			$this->chargingJump = true;
+			$this->jumpChargeTicks = 1;
+		}
+	}
+
+	public function cancelJumpCharge() : void{
+		$this->chargingJump = false;
+		$this->jumpChargeTicks = 0;
+	}
+
+	public function tickJumpCharge(bool $stillHeld) : void{
+		if(!$this->chargingJump){
+			return;
+		}
+		if(!$this->isSaddled() || !$this->onGround || $this->isHorseJumping()){
+			$this->cancelJumpCharge();
+			return;
+		}
+		if($stillHeld){
+			$this->jumpChargeTicks = min(20, $this->jumpChargeTicks + 1);
+			return;
+		}
+		if(($this->server->getTick() - $this->lastRiderJumpTick) > 3){
+			$ticks = max(1, $this->jumpChargeTicks);
+			$strength = $ticks >= 20 ? 100.0 : (25.0 + (($ticks - 1) * 75.0 / 19.0));
+			$this->setJumpPower((float) round($strength));
+		}
+		$this->cancelJumpCharge();
+	}
+
+	public function triggerRiderJump(int $strength) : void{
+		$this->lastRiderJumpTick = $this->server->getTick();
+		$this->cancelJumpCharge();
+		$this->setJumpPower((float) max(0, min(100, $strength)));
 	}
 
 	public function isHorseJumping() : bool{
@@ -131,6 +183,8 @@ abstract class AbstractHorse extends Tamable{
 		}
 		if($this->clientMoveTicks > 0){
 			$this->setPositionAndRotation($this->clientPos, $this->clientYaw, $this->clientPitch);
+			$this->pitch = max(-10.0, min(15.0, $this->pitch));
+			$this->headYaw = $this->yawOffset = $this->yaw;
 
 			$this->clientMoveTicks--;
 		}
@@ -147,9 +201,13 @@ abstract class AbstractHorse extends Tamable{
 		$rider = $this->getRiddenByEntity();
 		$drivenUpdate = false;
 		if($rider instanceof Player){
+			if($this->chargingJump){
+				$this->tickJumpCharge(true);
+			}
 			if(!$rider->isAlive() || $rider->closed || $rider->getLevelNonNull() !== $this->getLevelNonNull()){
 				$rider->dismountEntity();
 			}elseif(!$this->isTamed()){
+				$this->cancelJumpCharge();
 				++$this->wildRideTicks;
 				if($this->wildRideTicks >= 45){
 					$this->wildRideTicks = 0;
@@ -177,6 +235,7 @@ abstract class AbstractHorse extends Tamable{
 			}
 		}else{
 			$this->wildRideTicks = 0;
+			$this->cancelJumpCharge();
 		}
 
 		return parent::onUpdate($currentTick) || $drivenUpdate;
@@ -193,11 +252,15 @@ abstract class AbstractHorse extends Tamable{
 			$this->level->addParticle(new HeartParticle($this->add(mt_rand(-8, 8) / 10.0, 1.3 + mt_rand(0, 6) / 10.0, mt_rand(-8, 8) / 10.0)));
 		}
 		$this->level->broadcastLevelSoundEvent($this, LevelSoundEventPacket::SOUND_MAD, -1, EntityIds::HORSE);
+		if(!empty($this->hasSpawned)){
+			$this->sendData($this->getViewers());
+		}
 		$this->sendAttributes(true);
 	}
 
 	public function onBehaviorUpdate() : bool{
 		$hasUpdate = parent::onBehaviorUpdate();
+		$this->pitch = max(-15.0, min(18.0, $this->pitch));
 
 		$this->sendAttributes();
 
@@ -287,6 +350,9 @@ abstract class AbstractHorse extends Tamable{
 
 	public function setSaddled(bool $value = true) : void{
 		$this->setGenericFlag(self::DATA_FLAG_SADDLED, $value);
+		if(!empty($this->hasSpawned)){
+			$this->sendData($this->getViewers());
+		}
 	}
 
 	public function isChested() : bool{
@@ -295,6 +361,104 @@ abstract class AbstractHorse extends Tamable{
 
 	public function setChested(bool $value = true) : void{
 		$this->setGenericFlag(self::DATA_FLAG_CHESTED, $value);
+		if(!empty($this->hasSpawned)){
+			$this->sendData($this->getViewers());
+		}
+	}
+
+	protected function getLegacyHorseType() : int{
+		return 0;
+	}
+
+	protected function buildLegacyHorseFlags() : int{
+		$flags = 0;
+		if($this->isTamed()){
+			$flags |= 0x02;
+		}
+		if($this->isSaddled()){
+			$flags |= 0x04;
+		}
+		if($this->isChested()){
+			$flags |= 0x08;
+		}
+		if($this->getGenericFlag(self::DATA_FLAG_EATING)){
+			$flags |= 0x20;
+		}
+		if($this->isRearing()){
+			$flags |= 0x40;
+		}
+		return $flags;
+	}
+
+	protected function getMetadataForProtocol(array $metadata, int $protocol) : array{
+		if($protocol >= ProtocolInfo::PROTOCOL_90){
+			return $metadata;
+		}
+		if(isset($metadata[self::DATA_FLAGS]) || isset($metadata[self::DATA_OWNER_EID]) || isset($metadata[self::DATA_CONTAINER_TYPE])){
+			$metadata[self::DATA_PLAYER_FLAGS] = [self::DATA_TYPE_INT, $this->buildLegacyHorseFlags()];
+			$metadata[self::DATA_SWELL] = [self::DATA_TYPE_BYTE, $this->getLegacyHorseType()];
+		}
+		if(isset($metadata[self::DATA_VARIANT]) || isset($metadata[self::DATA_MARK_VARIANT])){
+			$metadata[self::DATA_BOAT_COLOR] = [self::DATA_TYPE_INT, ($this->getVariant() & 0xFF) | (($this->getMarkVariant() & 0xFF) << 8)];
+			unset($metadata[self::DATA_VARIANT], $metadata[self::DATA_MARK_VARIANT]);
+		}
+		return $metadata;
+	}
+
+	protected function sendSpawnPacket(Player $player){
+		parent::sendSpawnPacket($player);
+
+		if($player->getProtocol() < ProtocolInfo::PROTOCOL_90){
+			$this->sendAttributesToTargets([$player], true);
+		}
+	}
+
+	public function sendData($player, ?array $data = null) : void{
+		if(!is_array($player)){
+			$player = [$player];
+		}
+
+		$raw = $data ?? $this->propertyManager->getAll();
+		foreach($player as $p){
+			if($p === $this){
+				continue;
+			}
+			$translated = $this->getMetadataForProtocol($raw, $p->getProtocol());
+			if(empty($translated)){
+				continue;
+			}
+			$pk = new SetActorDataPacket();
+			$pk->entityRuntimeId = $this->getId();
+			$pk->metadata = $translated;
+			$pk->syncedProperties = new PropertySyncData([], []);
+			$p->dataPacket($pk);
+		}
+	}
+
+	public function onRiderMount(Entity $entity) : void{
+		$this->cancelJumpCharge();
+		$this->jumpPower = 0.0;
+		$this->lastRiderJumpTick = -100;
+		$this->pitch = 0.0;
+		$this->headYaw = $this->yawOffset = $this->yaw;
+
+		$targets = $this->getViewers();
+		if($entity instanceof Player && !isset($targets[$entity->getLoaderId()])){
+			$targets[$entity->getLoaderId()] = $entity;
+		}
+		$this->sendData($targets);
+		$this->sendAttributesToTargets($targets, true);
+	}
+
+	public function onRiderLeave(Entity $entity) : void{
+		$this->cancelJumpCharge();
+		$this->jumpPower = 0.0;
+		$this->pitch = 0.0;
+		$this->headYaw = $this->yawOffset = $this->yaw;
+
+		$targets = $this->getViewers();
+		$this->sendData($targets);
+		$this->broadcastMovement();
 	}
 
 	public function saveNBT() : void{
@@ -328,16 +492,28 @@ abstract class AbstractHorse extends Tamable{
 	}
 
 	public function sendAttributes(bool $sendAll = false){
+		$this->sendAttributesToTargets($this->getViewers(), $sendAll);
+	}
+
+	/**
+	 * @param Player[] $targets
+	 */
+	protected function sendAttributesToTargets(array $targets, bool $sendAll = false) : void{
+		if(empty($targets)){
+			return;
+		}
 		$entries = $sendAll ? $this->attributeMap->getAll() : $this->attributeMap->needSend();
 		if(count($entries) > 0){
 			$pk = new UpdateAttributesPacket();
 			$pk->entityRuntimeId = $this->id;
 			$pk->entries = $entries;
 
-			$this->server->broadcastPacket($this->getViewers(), $pk);
+			$this->server->broadcastPacket($targets, $pk);
 
-			foreach($entries as $entry){
-				$entry->markSynchronized();
+			if($targets === $this->getViewers() || count($targets) >= count($this->getViewers())){
+				foreach($entries as $entry){
+					$entry->markSynchronized();
+				}
 			}
 		}
 	}
@@ -346,7 +522,7 @@ abstract class AbstractHorse extends Tamable{
 		$riddenByEntity = $this->getRiddenByEntity();
 		if($riddenByEntity instanceof Living and $this->isSaddled()){
 			$this->yaw = $riddenByEntity->yaw;
-			$this->pitch = $riddenByEntity->pitch / 2;
+			$this->pitch = max(-10.0, min(15.0, $riddenByEntity->pitch * 0.25));
 			$this->headYaw = $this->yawOffset = $this->yaw;
 
 			$strafe = $riddenByEntity->getMoveStrafing() * 0.5;
@@ -376,10 +552,9 @@ abstract class AbstractHorse extends Tamable{
 					$f1 = cos($this->yaw * M_PI / 180);
 					$this->motion->x += (-0.4 * $f * $this->jumpPower);
 					$this->motion->z += (0.4 * $f1 * $this->jumpPower);
-
-					$this->level->broadcastLevelSoundEvent($this, LevelSoundEventPacket::SOUND_JUMP, -1, self::NETWORK_ID);
 				}
 
+				$this->level->broadcastLevelSoundEvent($this, LevelSoundEventPacket::SOUND_JUMP, -1, self::NETWORK_ID);
 				$this->jumpPower = 0;
 			}
 

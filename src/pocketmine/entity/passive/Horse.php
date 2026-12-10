@@ -130,6 +130,15 @@ class Horse extends AbstractHorse implements InventoryHolder{
 	}
 
 	public function onInteract(Player $player, Item $item, Vector3 $clickPos) : bool{
+		if($player->isSneaking()){
+			if($this->isTamed()){
+				$player->setCurrentWindowType(WindowTypes::HORSE);
+				$player->addWindow($this->inventory);
+			}elseif(!$this->isBaby()){
+				$this->rearUp();
+			}
+			return true;
+		}
 		if($this->tryFeedFood($player, $item)){
 			return true;
 		}
@@ -154,15 +163,6 @@ class Horse extends AbstractHorse implements InventoryHolder{
 				$this->level->broadcastLevelSoundEvent($this, LevelSoundEventPacket::SOUND_ARMOR);
 				return true;
 			}
-		}
-		if($player->isSneaking()){
-			if($this->isTamed()){
-				$player->setCurrentWindowType(WindowTypes::HORSE);
-				$player->addWindow($this->inventory);
-			}else{
-				$this->rearUp();
-			}
-			return true;
 		}
 		return parent::onInteract($player, $item, $clickPos);
 	}

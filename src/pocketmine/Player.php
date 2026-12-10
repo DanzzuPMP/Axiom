@@ -3513,13 +3513,15 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
                 $this->sendData([$this]);
             }
 
-            if($packet->hasFlag(PlayerAuthInputFlags::START_JUMPING)){
-                $riding = $this->getRidingEntity();
-                if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isSaddled()){
-                    $riding->setJumpPower(90.0);
-                }else{
-                    $this->jump();
+            $riding = $this->getRidingEntity();
+            if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isSaddled()){
+                if($packet->hasFlag(PlayerAuthInputFlags::START_JUMPING) || $packet->hasFlag(PlayerAuthInputFlags::JUMP_PRESSED_RAW) || ($packet->hasFlag(PlayerAuthInputFlags::JUMP_DOWN) && !$riding->isChargingJump())){
+                    $riding->beginJumpCharge();
+                }elseif($packet->hasFlag(PlayerAuthInputFlags::JUMP_RELEASED_RAW) || (!$packet->hasFlag(PlayerAuthInputFlags::JUMP_DOWN) && !$packet->hasFlag(PlayerAuthInputFlags::JUMP_CURRENT_RAW) && $riding->isChargingJump())){
+                    $riding->tickJumpCharge(false);
                 }
+            }elseif($packet->hasFlag(PlayerAuthInputFlags::START_JUMPING)){
+                $this->jump();
             }
             if($packet->hasFlag(PlayerAuthInputFlags::MISSED_SWING)){
                 $this->missSwing();
@@ -4413,6 +4415,17 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 		$this->doCloseInventory(false);
 
+		if($packet->action === InteractPacket::ACTION_OPEN_INVENTORY){
+			$riding = $this->getRidingEntity();
+			if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isTamed() && $riding instanceof InventoryHolder){
+				if($packet->target === 0 || $packet->target === $this->getId() || $packet->target === $riding->getId()){
+					$this->setCurrentWindowType(WindowTypes::HORSE);
+					$this->addWindow($riding->getInventory());
+					return true;
+				}
+			}
+		}
+
 		$target = $this->level->getEntity($packet->target);
 		if($target === null || $target->isClosed()){
 			return $target === null ? false : true;
@@ -4897,7 +4910,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				$this->level->broadcastLevelSoundEvent($pos, LevelSoundEventPacket::SOUND_RANDOM_ANVIL_USE);
 			}else{
 				$this->level->setBlock($pos, BlockFactory::get(Block::AIR), true, true);
-				$this->level->broadcastLevelSoundEvent($pos, LevelSoundEventPacket::SOUND_ANVIL_BREAK);
+				$this->level->broadcastLevelEvent($pos, LevelEventPacket::EVENT_SOUND_ANVIL_BREAK);
 			}
 		}
 

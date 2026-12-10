@@ -23,11 +23,12 @@ use pocketmine\item\ItemFactory;
 use pocketmine\level\Level;
 use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\protocol\ContainerSetDataPacket;
-use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
+use pocketmine\network\mcpe\protocol\LevelEventPacket;
 use pocketmine\Player;
 use function ceil;
 use function floor;
 use function max;
+use function mt_rand;
 
 class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
 	use NameableTrait {
@@ -110,7 +111,7 @@ class Furnace extends Spawnable implements InventoryHolder, Container, Nameable{
 		}
 		$this->storedXp -= $whole;
 		$player->addXp($whole);
-		$player->getLevelNonNull()->broadcastLevelSoundEvent($this, LevelSoundEventPacket::SOUND_ORB);
+		$player->getLevelNonNull()->broadcastLevelEvent($this, LevelEventPacket::EVENT_SOUND_ORB, mt_rand());
 		return $whole;
 	}
 

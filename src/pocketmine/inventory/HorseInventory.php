@@ -100,9 +100,15 @@ class HorseInventory extends AbstractHorseInventory{
 			$openPk->windowId = $who->getWindowId($this);
 			$openPk->type = $this->getNetworkType();
 			$openPk->slots = $this->getDefaultSize();
-			$openPk->x = $this->holder->getFloorX();
-			$openPk->y = $this->holder->getFloorY();
-			$openPk->z = $this->holder->getFloorZ();
+			if($who->getProtocol() < ProtocolInfo::PROTOCOL_90){
+				$openPk->x = $this->holder->getId();
+				$openPk->y = 0;
+				$openPk->z = 0;
+			}else{
+				$openPk->x = $this->holder->getFloorX();
+				$openPk->y = $this->holder->getFloorY();
+				$openPk->z = $this->holder->getFloorZ();
+			}
 			$openPk->entityUniqueId = $this->holder->getId();
 			$who->dataPacket($openPk);
 		}

@@ -47,7 +47,8 @@ final class AttributeNameIds{
 	        Attribute::HUNGER => "player.hunger",
 	        Attribute::ATTACK_DAMAGE => "generic.attackDamage",
 	        Attribute::EXPERIENCE_LEVEL => "player.level",
-	        Attribute::EXPERIENCE => "player.experience"
+	        Attribute::EXPERIENCE => "player.experience",
+	        Attribute::HORSE_JUMP_STRENGTH => "horse.jumpStrength"
 	    ]
 	];
 }

@@ -321,10 +321,16 @@ class PlayerNetworkSessionAdapter extends NetworkSession{
 		if($packet->sneaking && $this->player->isRiding()){
 			$this->player->dismountEntity();
 		}
-		if($packet->jumping && $this->player->isRiding()){
+		if($this->player->isRiding()){
 			$riding = $this->player->getRidingEntity();
 			if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isSaddled()){
-				$riding->setJumpPower(90.0);
+				if($packet->jumping){
+					if(!$riding->isChargingJump()){
+						$riding->beginJumpCharge();
+					}
+				}elseif($riding->isChargingJump()){
+					$riding->tickJumpCharge(false);
+				}
 			}
 		}
 
@@ -335,7 +341,7 @@ class PlayerNetworkSessionAdapter extends NetworkSession{
 		if($this->player->isRiding()){
 			$horse = $this->player->getRidingEntity();
 			if($horse instanceof AbstractHorse){
-				$horse->setJumpPower($packet->jumpStrength);
+				$horse->triggerRiderJump((int) $packet->jumpStrength);
 
 				return true;
 			}

@@ -2120,7 +2120,7 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		$pk->bodyYaw = $this->yaw;
 		$pk->pitch = $this->pitch;
 		$pk->attributes = $this->attributeMap->getAll();
-		$pk->metadata = $this->propertyManager->getAll();
+		$pk->metadata = $this->getMetadataForProtocol($this->propertyManager->getAll(), $player->getProtocol());
 		$pk->syncedProperties = new PropertySyncData([], []);
 
 		if(!empty($this->passengers)){
@@ -2245,6 +2245,10 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 
 	public function setGenericFlag(int $flagId, bool $value = true) : void{
 		$this->setDataFlag($flagId >= 64 ? self::DATA_FLAGS2 : self::DATA_FLAGS, $flagId % 64, $value, self::DATA_TYPE_LONG);
+	}
+
+	protected function getMetadataForProtocol(array $metadata, int $protocol) : array{
+		return $metadata;
 	}
 
 	public function sendData($player, ?array $data = null) : void{

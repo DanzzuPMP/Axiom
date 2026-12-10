@@ -598,7 +598,6 @@ final class OutboundTranslator{
 			LevelSoundEventPacket::SOUND_DOOR_CLOSE, LevelSoundEventPacket::SOUND_TRAPDOOR_CLOSE, LevelSoundEventPacket::SOUND_FENCE_GATE_CLOSE => "block.wooden_door.close",
 			LevelSoundEventPacket::SOUND_PISTON_OUT => "block.piston.extend",
 			LevelSoundEventPacket::SOUND_PISTON_IN => "block.piston.contract",
-			LevelSoundEventPacket::SOUND_ITEM_BREAK => "entity.item.break",
 			LevelSoundEventPacket::SOUND_TELEPORT => "entity.enderman.teleport",
 			LevelSoundEventPacket::SOUND_PORTAL => "block.portal.travel",
 			LevelSoundEventPacket::SOUND_BOTTLE_FILL => "item.bottle.fill",

@@ -19,6 +19,8 @@ use pocketmine\entity\helper\EntityLookHelper;
 use pocketmine\entity\helper\EntityMoveHelper;
 use pocketmine\entity\pathfinder\EntityNavigator;
 use pocketmine\math\Vector3;
+use pocketmine\network\mcpe\protocol\MoveActorAbsolutePacket;
+use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\Player;
 use pocketmine\Server;
 use pocketmine\timings\Timings;
@@ -428,6 +430,24 @@ abstract class Mob extends Living{
 
 		$this->yaw = EntityLookHelper::updateRotation($this->lastYaw, $this->yaw, $dxz);
 		$this->pitch = EntityLookHelper::updateRotation($this->lastPitch, $this->pitch, $dy);
+	}
+
+	protected function sendSpawnPacket(Player $player){
+		parent::sendSpawnPacket($player);
+
+		if($player->getProtocol() < ProtocolInfo::PROTOCOL_273){
+			// Pre-273 AddActorPacket lacks headYaw, leaving idle mob heads misaligned until the first movement update
+			$pk = new MoveActorAbsolutePacket();
+			$pk->entityRuntimeId = $this->id;
+			$pk->position = $this->getOffsetPosition($this);
+			$pk->pitch = $this->pitch;
+			$pk->yaw = $this->yaw;
+			$pk->headYaw = $this->headYaw ?? $this->yaw;
+			if($this->onGround){
+				$pk->flags |= MoveActorAbsolutePacket::FLAG_GROUND;
+			}
+			$player->dataPacket($pk);
+		}
 	}
 }
 
