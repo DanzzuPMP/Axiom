@@ -21,6 +21,27 @@ class TextPacket extends DataPacket{
 	public const CATEGORY_AUTHORED_MESSAGE = 1;
 	public const CATEGORY_MESSAGE_WITH_PARAMETERS = 2;
 
+	private static array $categoryDummyStrings = [
+		self::CATEGORY_MESSAGE_ONLY => [
+			'raw',
+			'tip',
+			'systemMessage',
+			'textObjectWhisper',
+			'textObjectAnnouncement',
+			'textObject'
+		],
+		self::CATEGORY_AUTHORED_MESSAGE => [
+			'chat',
+			'whisper',
+			'announcement'
+		],
+		self::CATEGORY_MESSAGE_WITH_PARAMETERS => [
+			'translate',
+			'popup',
+			'jukeboxPopup',
+		]
+	];
+
 	public const TYPE_RAW = 0;
 	public const TYPE_CHAT = 1;
 	public const TYPE_TRANSLATION = 2;
@@ -48,10 +69,15 @@ class TextPacket extends DataPacket{
 	public $filteredMessage = null;
 
 	protected function decodePayload(){
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 			$this->needsTranslation = $this->getBool();
 
 			$category = $this->getByte();
+			if($this->getProtocol() < ProtocolInfo::PROTOCOL_924 && isset(self::$categoryDummyStrings[$category])){
+				foreach(self::$categoryDummyStrings[$category] as $dummyString){
+					$this->getString();
+				}
+			}
 			$this->type = $this->getByte();
 			switch($this->type){
 				case self::TYPE_CHAT:
@@ -149,7 +175,7 @@ class TextPacket extends DataPacket{
 	}
 
 	protected function encodePayload(){
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 			$this->putBool($this->needsTranslation);
 
 			$category = match ($this->type) {
@@ -172,6 +198,11 @@ class TextPacket extends DataPacket{
 			};
 
 			$this->putByte($category);
+			if($this->getProtocol() < ProtocolInfo::PROTOCOL_924){
+				foreach(self::$categoryDummyStrings[$category] as $dummyString){
+					$this->putString($dummyString);
+				}
+			}
 			$this->putByte(MultiversionEnums::getMessageTypeId($this->getProtocol(), $this->type));
 			switch($this->type){
 				case self::TYPE_CHAT:

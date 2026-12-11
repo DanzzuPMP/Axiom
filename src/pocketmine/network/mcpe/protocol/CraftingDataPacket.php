@@ -73,7 +73,7 @@ class CraftingDataPacket extends DataPacket{
         for($i = 0; $i < $recipeCount; ++$i){
             $entry = [];
             $entry["type"] = $recipeType = $this->getProtocol() >= ProtocolInfo::PROTOCOL_90 ? $this->getVarInt() : $this->getInt();
-            if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
+            if($this->getProtocol() < ProtocolInfo::PROTOCOL_90){
                 $this->getInt(); 
             }
 
@@ -102,14 +102,14 @@ class CraftingDataPacket extends DataPacket{
                     $entry["uuid"] = $this->getUUID()->toString();
                     if($this->getProtocol() >= ProtocolInfo::PROTOCOL_350){
                         $entry["block"] = $this->getString();
-                        if($this->getProtocol() >= ProtocolInfo::PROTOCOL_360){
+                        if($this->getProtocol() >= ProtocolInfo::PROTOCOL_361){
                             $entry["priority"] = $this->getVarInt();
                             if($this->getProtocol() >= ProtocolInfo::PROTOCOL_685){
                                 $hasUnlockingRequirement = $this->getBool();
                                 if($hasUnlockingRequirement){
                                     $this->getVarInt(); 
                                     if($this->getBool()){ 
-                                        for($i = 0, $count = $this->getUnsignedVarInt(); $i < $count; $i++){
+                                        for($j = 0, $count = $this->getUnsignedVarInt(); $j < $count; $j++){
                                             $this->getRecipeIngredient();
                                         }
                                     }
@@ -152,7 +152,7 @@ class CraftingDataPacket extends DataPacket{
                     $entry["uuid"] = $this->getUUID()->toString();
                     if($this->getProtocol() >= ProtocolInfo::PROTOCOL_350){
                         $entry["block"] = $this->getString();
-                        if($this->getProtocol() >= ProtocolInfo::PROTOCOL_360){
+                        if($this->getProtocol() >= ProtocolInfo::PROTOCOL_361){
                             $entry["priority"] = $this->getVarInt();
                             if($this->getProtocol() >= ProtocolInfo::PROTOCOL_392){
                                 if($this->getProtocol() >= ProtocolInfo::PROTOCOL_671){
@@ -162,7 +162,7 @@ class CraftingDataPacket extends DataPacket{
                                         if($hasUnlockingRequirement){
                                             $this->getVarInt(); 
                                             if($this->getBool()){ 
-                                                for($i = 0, $count = $this->getUnsignedVarInt(); $i < $count; $i++){
+                                                for($j = 0, $count = $this->getUnsignedVarInt(); $j < $count; $j++){
                                                     $this->getRecipeIngredient();
                                                 }
                                             }
@@ -196,7 +196,7 @@ class CraftingDataPacket extends DataPacket{
                             }else{
                                 $value = $this->getInt();
                                 $inputId = $value >> 16;
-                                $damage = $value & 0xFFFF;
+                                $inputData = $value & 0xFFFF;
                             }
                             if($inputData === 0x7fff){
                                 $inputData = -1;

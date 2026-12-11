@@ -31,7 +31,9 @@ class AnimatePacket extends DataPacket{
 
 	public $action;
 	public $entityRuntimeId;
+	public $data = 0.0;
 	public $rowingTime = 0.0; 
+	public $swingSource = null;
 
 	protected function decodePayload(){
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
@@ -42,6 +44,19 @@ class AnimatePacket extends DataPacket{
 				$this->getString(); 
 			}
 			$this->getByte(); 
+		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
+			$this->action = $this->getByte();
+			$this->entityRuntimeId = $this->getEntityRuntimeId();
+			$this->data = $this->getLFloat();
+			$this->rowingTime = $this->data;
+			$this->swingSource = $this->getBool() ? $this->getString() : null;
+		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_859){
+			$this->action = $this->getVarInt();
+			$this->entityRuntimeId = $this->getEntityRuntimeId();
+			$this->data = $this->getLFloat();
+			if($this->action === self::ACTION_ROW_LEFT || $this->action === self::ACTION_ROW_RIGHT){
+				$this->rowingTime = $this->getLFloat();
+			}
 		}else{
 			$this->action = $this->getProtocol() >= ProtocolInfo::PROTOCOL_90 ? $this->getVarInt() : $this->getByte();
 			$this->entityRuntimeId = $this->getEntityRuntimeId();
@@ -60,6 +75,24 @@ class AnimatePacket extends DataPacket{
 			$this->putLFloat($this->rowingTime);
 			$this->putBool(false);
 			$this->putByte(0);
+		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
+			$action = isset(self::MODERN_VALID_ACTIONS[$this->action]) ? $this->action : self::ACTION_SWING_ARM;
+			$this->putByte($action);
+			$this->putEntityRuntimeId($this->entityRuntimeId);
+			$this->putLFloat($this->data ?? $this->rowingTime ?? 0.0);
+			if($this->swingSource !== null){
+				$this->putBool(true);
+				$this->putString($this->swingSource);
+			}else{
+				$this->putBool(false);
+			}
+		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_859){
+			$this->putVarInt($this->action);
+			$this->putEntityRuntimeId($this->entityRuntimeId);
+			$this->putLFloat($this->data ?? 0.0);
+			if($this->action === self::ACTION_ROW_LEFT || $this->action === self::ACTION_ROW_RIGHT){
+				$this->putLFloat($this->rowingTime);
+			}
 		}else{
 			$action = ($this->getProtocol() >= ProtocolInfo::PROTOCOL_419 && !isset(self::MODERN_VALID_ACTIONS[$this->action]))
 				? self::ACTION_SWING_ARM

@@ -17,12 +17,40 @@ abstract class ProtocolConvertor{
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_2220){
 			return ProtocolInfo::PROTOCOL_2225;
 		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_924){
+			return ProtocolInfo::PROTOCOL_924;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_898){
+			return ProtocolInfo::PROTOCOL_898;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_859){
+			return ProtocolInfo::PROTOCOL_859;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_844){
+			return ProtocolInfo::PROTOCOL_844;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_827){
+			return ProtocolInfo::PROTOCOL_827;
+		}
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_824){
 			return ProtocolInfo::PROTOCOL_824;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_818){
+			return ProtocolInfo::PROTOCOL_818;
 		}
 		switch($playerProtocol){
 			case ProtocolInfo::PROTOCOL_2225:
 				return ProtocolInfo::PROTOCOL_2225;
+			case ProtocolInfo::PROTOCOL_924:
+				return ProtocolInfo::PROTOCOL_924;
+			case ProtocolInfo::PROTOCOL_898:
+				return ProtocolInfo::PROTOCOL_898;
+			case ProtocolInfo::PROTOCOL_859:
+				return ProtocolInfo::PROTOCOL_859;
+			case ProtocolInfo::PROTOCOL_844:
+				return ProtocolInfo::PROTOCOL_844;
+			case ProtocolInfo::PROTOCOL_827:
+				return ProtocolInfo::PROTOCOL_827;
 			case ProtocolInfo::PROTOCOL_824:
 				return ProtocolInfo::PROTOCOL_824;
 			case ProtocolInfo::PROTOCOL_818:
@@ -286,12 +314,40 @@ abstract class ProtocolConvertor{
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_2220){
 			return ProtocolInfo::PROTOCOL_2225;
 		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_924){
+			return ProtocolInfo::PROTOCOL_924;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_898){
+			return ProtocolInfo::PROTOCOL_898;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_859){
+			return ProtocolInfo::PROTOCOL_859;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_844){
+			return ProtocolInfo::PROTOCOL_844;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_827){
+			return ProtocolInfo::PROTOCOL_827;
+		}
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_824){
 			return ProtocolInfo::PROTOCOL_824;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_818){
+			return ProtocolInfo::PROTOCOL_818;
 		}
 		switch($playerProtocol){
 			case ProtocolInfo::PROTOCOL_2225:
 				return ProtocolInfo::PROTOCOL_2225;
+			case ProtocolInfo::PROTOCOL_924:
+				return ProtocolInfo::PROTOCOL_924;
+			case ProtocolInfo::PROTOCOL_898:
+				return ProtocolInfo::PROTOCOL_898;
+			case ProtocolInfo::PROTOCOL_859:
+				return ProtocolInfo::PROTOCOL_859;
+			case ProtocolInfo::PROTOCOL_844:
+				return ProtocolInfo::PROTOCOL_844;
+			case ProtocolInfo::PROTOCOL_827:
+				return ProtocolInfo::PROTOCOL_827;
 			case ProtocolInfo::PROTOCOL_824:
 				return ProtocolInfo::PROTOCOL_824;
 			case ProtocolInfo::PROTOCOL_818:
@@ -467,12 +523,40 @@ abstract class ProtocolConvertor{
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_2220){
 			return ProtocolInfo::PROTOCOL_2225;
 		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_924){
+			return ProtocolInfo::PROTOCOL_924;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_898){
+			return ProtocolInfo::PROTOCOL_898;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_859){
+			return ProtocolInfo::PROTOCOL_859;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_844){
+			return ProtocolInfo::PROTOCOL_844;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_827){
+			return ProtocolInfo::PROTOCOL_827;
+		}
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_824){
 			return ProtocolInfo::PROTOCOL_824;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_818){
+			return ProtocolInfo::PROTOCOL_818;
 		}
 		switch($playerProtocol){
 			case ProtocolInfo::PROTOCOL_2225:
 				return ProtocolInfo::PROTOCOL_2225;
+			case ProtocolInfo::PROTOCOL_924:
+				return ProtocolInfo::PROTOCOL_924;
+			case ProtocolInfo::PROTOCOL_898:
+				return ProtocolInfo::PROTOCOL_898;
+			case ProtocolInfo::PROTOCOL_859:
+				return ProtocolInfo::PROTOCOL_859;
+			case ProtocolInfo::PROTOCOL_844:
+				return ProtocolInfo::PROTOCOL_844;
+			case ProtocolInfo::PROTOCOL_827:
+				return ProtocolInfo::PROTOCOL_827;
 			case ProtocolInfo::PROTOCOL_824:
 				return ProtocolInfo::PROTOCOL_824;
 			case ProtocolInfo::PROTOCOL_818:

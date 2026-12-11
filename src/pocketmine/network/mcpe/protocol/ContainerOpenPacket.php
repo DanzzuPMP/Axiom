@@ -26,6 +26,7 @@ class ContainerOpenPacket extends DataPacket{
 	public $entityUniqueId = -1;
 
     private const HARDCODED_WINDOW_SLOTS = [
+		WindowTypes::CONTAINER => 27,
 		WindowTypes::INVENTORY => 36,
 	    WindowTypes::WORKBENCH => 9,
 		WindowTypes::FURNACE => 3,
@@ -60,10 +61,11 @@ class ContainerOpenPacket extends DataPacket{
         $this->putByte($this->windowId);
         $this->putByte($this->type);
 		if($this->getProtocol() < ProtocolInfo::PROTOCOL_110){
+		    $slots = $this->slots ?? (self::HARDCODED_WINDOW_SLOTS[$this->type] ?? 0);
 		    if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
-		    	$this->putVarInt($this->slots ?? self::HARDCODED_WINDOW_SLOTS[$this->type]);
+		    	$this->putVarInt($slots);
 		    }else{
-		        $this->putShort($this->slots ?? self::HARDCODED_WINDOW_SLOTS[$this->type]);
+		        $this->putShort($slots);
 		    }
 		}
 		$this->putBlockPosition($this->x, $this->y, $this->z);

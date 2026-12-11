@@ -123,7 +123,9 @@ final class WorldBorder{
 		return true;
 	}
 
-	public static function forgetPlayer(int $playerId) : void{
-		unset(self::$lastNoticeTick[$playerId], self::$lastDamageTick[$playerId]);
+	public static function forgetPlayer(?int $playerId) : void{
+		if($playerId !== null){
+			unset(self::$lastNoticeTick[$playerId], self::$lastDamageTick[$playerId]);
+		}
 	}
 }

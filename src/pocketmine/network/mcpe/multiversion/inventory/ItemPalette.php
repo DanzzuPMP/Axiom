@@ -70,7 +70,7 @@ class ItemPalette{
             ProtocolInfo::PROTOCOL_534 => new ItemPalette534(),
             ProtocolInfo::PROTOCOL_526 => new ItemPalette526(),
             ProtocolInfo::PROTOCOL_503 => new ItemPalette503(),
-            ProtocolInfo::PROTOCOL_475 => new ItemPalette486(),
+            ProtocolInfo::PROTOCOL_486 => new ItemPalette486(),
 			ProtocolInfo::PROTOCOL_475 => new ItemPalette475(),
 			ProtocolInfo::PROTOCOL_465 => new ItemPalette465(),
             ProtocolInfo::PROTOCOL_448 => new ItemPalette448(),

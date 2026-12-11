@@ -25,11 +25,11 @@ class ResourcePackStackPacket extends DataPacket{
 	public $isExperimental = false;
 	public $baseGameVersion = ProtocolInfo::MINECRAFT_VERSION_NETWORK;
 	public $experiments;
-	public $useVanillaEditorPacks;
+	public $useVanillaEditorPacks = false;
 
 	protected function decodePayload(){
 		$this->mustAccept = $this->getBool();
-		if($this->getProtocol() < ProtocolInfo::PROTOCOL_729){
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_898){
 			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_110){
 				$behaviorPackCount = $this->getUnsignedVarInt();
 			}else{
@@ -76,7 +76,7 @@ class ResourcePackStackPacket extends DataPacket{
 	protected function encodePayload(){
         $this->putBool($this->mustAccept);
 
-		if($this->getProtocol() < ProtocolInfo::PROTOCOL_729){
+		if($this->getProtocol() < ProtocolInfo::PROTOCOL_898){
 			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_110){
 				$this->putUnsignedVarInt(count($this->behaviorPackStack));
 			}else{

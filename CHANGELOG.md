@@ -2,6 +2,24 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.1-5
+
+Bedrock `1.21.50–1.26.66+` protocol & handshake fixes (`ResourcePackStackPacket` / `StartGamePacket` / `BiomeDefinitionData` / `TextPacket` / `AnimatePacket`), pre-login disconnect crash guard, and cross-version MCPE `0.14–1.26+` item/palette/crafting parity.
+
+### Fixed & Improved
+
+- **Bedrock `1.21.50` (`proto=766`) Broken Packet & Early Disconnect Crash (`ResourcePackStackPacket`, `Player`, `Entity`, `AntiCheatManager`, `WorldBorder`):**
+  - Fixed `ResourcePackStackPacket` omitting `behaviorPackStack` starting at `>= PROTOCOL_729`; Bedrock `1.21.30–1.21.124` (`729–859`) still requires `behaviorPackStack` on the wire and only removes it at `PROTOCOL_898` (`1.21.130`).
+  - Added `Entity::hasId()` and null-ID guards in `Player::close()`, `AntiCheatManager::removePlayer()`, and `WorldBorder::forgetPlayer()` so disconnects occurring before `completeLoginSequence()` no longer trigger `Entity::getId()` `TypeError` crashes.
+- **Full Bedrock `1.21.90–1.26.66.1+` Protocol & Palette Alignment (`ProtocolInfo`, `ProtocolConvertor`, `StartGamePacket`, `TextPacket`, `AnimatePacket`, `BiomeDefinitionData`, `NetworkBinaryStream`):**
+  - Added explicit `PROTOCOL_827`, `PROTOCOL_844`, `PROTOCOL_859`, `PROTOCOL_898`, and `PROTOCOL_924` mappings in `ProtocolInfo` / `ProtocolConvertor`, and expanded `ProtocolInfo::isAcceptedProtocol()` across `818–1199` so `819` (`1.21.93/94`) and `1.26.0–1.26.30` connect on their native protocol instead of falling back to `0.15`.
+  - Updated `StartGamePacket` (`ownerIdentifier` for `818..<924`, `enableTickDeathSystems` for `827..859`, and `ServerJoinInformation` + `ServerTelemetryData` for `924..<2225`), `BiomeDefinitionData` (`foliageSnow` + non-optional biome ID at `>= 844`), `GameRules` (`IntGameRule` LE integer encoding for non-StartGame packets at `>= 844`), `TextPacket` (`categoryDummyStrings` at `898..<924`), and `AnimatePacket` (`859` & `898..924`).
+  - Fixed `ItemPalette` duplicate `PROTOCOL_475` key restoring `ItemPalette486`, registered `BlockPalette408` in `BlockPalette`, and registered `PacketsIds630` in `PacketPool`.
+- **Cross-Version Item IDs, Shields, Crafting & Classic MCPE `0.14–0.15` Wire Fixes (`NetworkBinaryStream`, `CraftingDataPacket`, `CraftingDataBuildTask`, `BatchPacket`, `ContainerOpenPacket`, `DisconnectPacket`, `MultiversionEnums`):**
+  - Fixed `NetworkBinaryStream::putSlot()` (`< 429`) and `putItemStack()` (`>= 429`) to check legacy item ID for `SHIELD` extra data instead of runtime network ID (resolving `419..428` Nether Brick runtime `513` collisions and `429..568` Shield extra data mismatches).
+  - Fixed `NetworkBinaryStream::getAttributeList()` `< 90` short strings + legacy attribute name reverse lookup (`MultiversionEnums::getAttributeIdByName()`), fixed `ContainerOpenPacket` hardcoded `CONTAINER` slot count (`27`) for `<= 105`, and initialized `DisconnectPacket::$reason = 0` for `>= 622`.
+  - Fixed `CraftingDataBuildTask` missing `ProtocolInfo` import, `CraftingDataPacket` entry header `< 90` / `priority >= 361` / furnace data masking, signed `getRecipeIngredient()` net IDs (`>= 553`), and `BatchPacket::getPackets()` `< 90` framing.
+
 ## AV1.3.1-4
 
 Cross-edition Java & Bedrock Horse/Workbench/Chest/Rail parity, AntiCheat & disconnect stability, MCPE `0.15` mount/rotation alignment, and Minecart slope physics.

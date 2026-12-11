@@ -171,6 +171,11 @@ final class ProtocolInfo implements PacketMagicNumbers{
 		ProtocolInfo::PROTOCOL_800,
         ProtocolInfo::PROTOCOL_818,
         ProtocolInfo::PROTOCOL_824,
+        ProtocolInfo::PROTOCOL_827,
+        ProtocolInfo::PROTOCOL_844,
+        ProtocolInfo::PROTOCOL_859,
+        ProtocolInfo::PROTOCOL_898,
+        ProtocolInfo::PROTOCOL_924,
         2220, 2221, 2222, 2223, 2224,
         ProtocolInfo::PROTOCOL_2225,
         2226, 2227, 2228, 2229, 2230, 2231, 2232, 2233, 2234, 2235,
@@ -178,7 +183,7 @@ final class ProtocolInfo implements PacketMagicNumbers{
 
 	public static function isAcceptedProtocol(int $protocol) : bool{
 		return $protocol >= self::PROTOCOL_2220
-			|| ($protocol >= self::PROTOCOL_824 && $protocol < 1000)
+			|| ($protocol >= self::PROTOCOL_818 && $protocol < 1200)
 			|| in_array($protocol, self::ACCEPTED_PROTOCOLS, true);
 	}
 
@@ -356,6 +361,11 @@ final class ProtocolInfo implements PacketMagicNumbers{
 	public const PROTOCOL_800 = 800; 
     public const PROTOCOL_818 = 818; 
     public const PROTOCOL_824 = 824; 
+    public const PROTOCOL_827 = 827; 
+    public const PROTOCOL_844 = 844; 
+    public const PROTOCOL_859 = 859; 
+    public const PROTOCOL_898 = 898; 
+    public const PROTOCOL_924 = 924; 
     public const PROTOCOL_2220 = 2220;
     public const PROTOCOL_2225 = 2225; 
 	public const MINECRAFT_VERSION = '0.14.0 - 1.26.66.1+';

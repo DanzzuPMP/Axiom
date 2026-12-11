@@ -5761,11 +5761,15 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				$age = $this->creationTime > 0 ? (microtime(true) - $this->creationTime) : 0.0;
 				\Axiom\Security\ShieldManager::getInstance()?->onPlayerDisconnect($this->ip, $age, $this->spawned);
 			}
-			\Axiom\Security\AntiCheatManager::removePlayer($this);
+			if($this->id !== null){
+				\Axiom\Security\AntiCheatManager::removePlayer($this);
+			}
 			$this->interface->close($this, $notify ? $reason : "");
 			$this->sessionAdapter = null;
 			$this->axiomBossEid = null;
-			\Axiom\World\WorldBorder::forgetPlayer($this->id);
+			if($this->id !== null){
+				\Axiom\World\WorldBorder::forgetPlayer($this->id);
+			}
 
 			PermissionManager::getInstance()->unsubscribeFromPermission(Server::BROADCAST_CHANNEL_USERS, $this);
 			PermissionManager::getInstance()->unsubscribeFromPermission(Server::BROADCAST_CHANNEL_ADMINISTRATIVE, $this);

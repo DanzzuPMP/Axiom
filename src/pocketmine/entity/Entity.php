@@ -2103,6 +2103,10 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 		return true;
 	}
 
+	public function hasId() : bool{
+		return $this->id !== null;
+	}
+
 	public function getId() : int{
 		return $this->id;
 	}

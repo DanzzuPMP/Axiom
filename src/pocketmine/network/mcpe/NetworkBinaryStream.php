@@ -563,6 +563,10 @@ class NetworkBinaryStream extends BinaryStream{
             [$id, $damage] = [$protocolItem->getId(), $protocolItem->getDamage()];
 		}
 
+        $legacyId = $id;
+        $netId = $id;
+        $netDamage = $damage;
+
         if($this->getProtocol() >= ProtocolInfo::PROTOCOL_419){
             $palette = ItemPalette::getPalette($this->getProtocol());
             $idMeta = $palette::getRuntimeFromLegacyIdQuiet($id, $damage);
@@ -570,14 +574,14 @@ class NetworkBinaryStream extends BinaryStream{
 			if($idMeta === null){
 				
 				
-				[$id, $damage] = $palette::getRuntimeFromLegacyId(ItemIds::INFO_UPDATE, 0);
+				[$netId, $netDamage] = $palette::getRuntimeFromLegacyId(ItemIds::INFO_UPDATE, 0);
 				if($nbt === null){
 					$nbt = new CompoundTag();
 				}
 				$nbt->setInt(self::PM_ID_TAG, $item->getId());
 				$nbt->setInt(self::PM_META_TAG, $item->getDamage());
 			}else{
-				[$id, $damage] = $idMeta;
+				[$netId, $netDamage] = $idMeta;
 				if($item instanceof Durable and $item->getDamage() > 0){
 					if($nbt !== null){
 						if(($existing = $nbt->getTag(self::DAMAGE_TAG)) !== null){
@@ -607,17 +611,17 @@ class NetworkBinaryStream extends BinaryStream{
 		}
 
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
-	    	$this->putVarInt($id);
+	    	$this->putVarInt($netId);
 	    	if($this->getProtocol() < ProtocolInfo::PROTOCOL_110){
-		    	$auxValue = ($damage << 8) | $item->getCount();
+		    	$auxValue = ($netDamage << 8) | $item->getCount();
 	    	}else{
-	    		$auxValue = (($damage & 0x7fff) << 8) | $item->getCount();
+	    		$auxValue = (($netDamage & 0x7fff) << 8) | $item->getCount();
 	    	}
 	    	$this->putVarInt($auxValue);
 		}else{
-		    $this->putShort($id);
+		    $this->putShort($netId);
 		    $this->putByte($item->getCount());
-		    $this->putShort($damage);
+		    $this->putShort($netDamage);
 		}
 
 		if($nbt !== null){
@@ -651,7 +655,7 @@ class NetworkBinaryStream extends BinaryStream{
 	    	$this->putVarInt(0); 
 	    	$this->putVarInt(0); 
 
-	    	if($id === ItemIds::SHIELD){
+	    	if($legacyId === ItemIds::SHIELD){
 		    	$this->putVarLong(0); 
 			}
 		}
@@ -968,7 +972,7 @@ class NetworkBinaryStream extends BinaryStream{
 		}
 
 		$this->putString(
-		(static function() use ($nbt, $netId) : string{
+		(static function() use ($nbt, $id) : string{
 			$extraData = new NetworkBinaryStream();
 
 			if($nbt !== null){
@@ -982,7 +986,7 @@ class NetworkBinaryStream extends BinaryStream{
 			$extraData->putLInt(0); 
 			$extraData->putLInt(0); 
 
-			if($netId === ItemIds::SHIELD){
+			if($id === ItemIds::SHIELD){
 				$extraData->putLLong(0); 
 			}
 			return $extraData->getBuffer();
@@ -1000,8 +1004,8 @@ class NetworkBinaryStream extends BinaryStream{
 				$count = $this->getVarInt();
 				return ItemFactory::get(ItemIds::PLANKS, -1, $count);
 			}else{
-				$netId = $this->getLShort();
-				$netData = $this->getLShort();
+				$netId = $this->getSignedLShort();
+				$netData = $this->getSignedLShort();
 				$count = $this->getVarInt();
 				$palette = ItemPalette::getPalette($this->getProtocol());
 				[$id, $meta] = $palette::getLegacyFromRuntimeId($netId, $netData === 0x7fff ? 0 : $netData);
@@ -1315,7 +1319,7 @@ class NetworkBinaryStream extends BinaryStream{
 		    	}
 		    	$default = $this->getLFloat();
 			}
-			$name = $this->getString();
+			$name = $this->getProtocol() >= ProtocolInfo::PROTOCOL_90 ? $this->getString() : $this->getShortString();
 			$modifiers = [];
 			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_544){
 		    	for($j = 0, $modifierCount = $this->getUnsignedVarInt(); $j < $modifierCount; $j++){
@@ -1324,6 +1328,9 @@ class NetworkBinaryStream extends BinaryStream{
 			}
 
 			$attr = Attribute::getAttributeByName($name);
+			if($attr === null && ($legacyAttrId = MultiversionEnums::getAttributeIdByName($this->getProtocol(), $name)) !== null){
+				$attr = Attribute::getAttribute($legacyAttrId);
+			}
 			if($attr !== null){
 				$attr->setMinValue($min);
 				$attr->setMaxValue($max);
@@ -1525,7 +1532,7 @@ class NetworkBinaryStream extends BinaryStream{
 		($this->buffer .= chr((int) ($rotation / (360 / 256))));
 	}
 
-	public function getGameRules() : array{
+	public function getGameRules(bool $isStartGame = false) : array{
 		$count = $this->getUnsignedVarInt();
 		$rules = [];
 		for($i = 0; $i < $count; ++$i){
@@ -1540,7 +1547,7 @@ class NetworkBinaryStream extends BinaryStream{
 					$value = (($this->get(1) !== "\x00"));
 					break;
 				case GameRuleType::INT:
-					$value = $this->getUnsignedVarInt();
+					$value = ($this->getProtocol() >= ProtocolInfo::PROTOCOL_844 && !$isStartGame) ? $this->getLInt() : $this->getUnsignedVarInt();
 					break;
 				case GameRuleType::FLOAT:
 					$value = $this->getLFloat();
@@ -1553,7 +1560,7 @@ class NetworkBinaryStream extends BinaryStream{
 		return $rules;
 	}
 
-	public function putGameRules(array $rules) : void{
+	public function putGameRules(array $rules, bool $isStartGame = false) : void{
 		$this->putUnsignedVarInt(count($rules));
 		foreach($rules as $name => $rule){
 			$this->putString($name);
@@ -1566,7 +1573,11 @@ class NetworkBinaryStream extends BinaryStream{
                     $this->putBool($rule[1]);
 					break;
 				case GameRuleType::INT:
-					$this->putUnsignedVarInt($rule[1]);
+					if($this->getProtocol() >= ProtocolInfo::PROTOCOL_844 && !$isStartGame){
+						$this->putLInt($rule[1]);
+					}else{
+						$this->putUnsignedVarInt($rule[1]);
+					}
 					break;
 				case GameRuleType::FLOAT:
                     $this->putLFloat($rule[1]);

@@ -14,7 +14,7 @@ use pocketmine\network\mcpe\NetworkSession;
 class DisconnectPacket extends DataPacket{
 	public const NETWORK_ID = ProtocolInfo::DISCONNECT_PACKET;
 
-	public $reason; 
+	public $reason = 0; 
 	public $hideDisconnectionScreen = false;
 	public $message = "";
 	public $filteredMessage = null;

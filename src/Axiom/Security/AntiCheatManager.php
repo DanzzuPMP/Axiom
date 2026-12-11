@@ -244,7 +244,9 @@ final class AntiCheatManager{
 	}
 
 	public static function removePlayer(Player $player) : void{
-		unset(self::$states[$player->getId()]);
+		if($player->hasId()){
+			unset(self::$states[$player->getId()]);
+		}
 	}
 
 	public static function grantGrace(Player $player, float $seconds = 2.0) : void{

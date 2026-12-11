@@ -45,6 +45,7 @@ use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds575;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds582;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds594;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds618;
+use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds630;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds649;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds662;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds671;
@@ -79,6 +80,7 @@ class PacketPool {
 		ProtocolInfo::PROTOCOL_671 => PacketsIds671::class,
 		ProtocolInfo::PROTOCOL_662 => PacketsIds662::class,
 		ProtocolInfo::PROTOCOL_649 => PacketsIds649::class,
+		ProtocolInfo::PROTOCOL_630 => PacketsIds630::class,
 		ProtocolInfo::PROTOCOL_618 => PacketsIds618::class,
 		ProtocolInfo::PROTOCOL_594 => PacketsIds594::class,
 		ProtocolInfo::PROTOCOL_582 => PacketsIds582::class,

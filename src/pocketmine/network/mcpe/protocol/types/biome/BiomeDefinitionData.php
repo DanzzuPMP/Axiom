@@ -67,7 +67,7 @@ final class BiomeDefinitionData{
 
 	public static function read(NetworkBinaryStream $in) : self{
 		$nameIndex = $in->getLShort();
-		if($in->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($in->getProtocol() >= ProtocolInfo::PROTOCOL_844){
 			$id = $in->getLShort();
 			$temperature = $in->getLFloat();
 			$downfall = $in->getLFloat();
@@ -145,7 +145,7 @@ final class BiomeDefinitionData{
 
 	public function write(NetworkBinaryStream $out) : void{
 		$out->putLShort($this->nameIndex);
-		if($out->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($out->getProtocol() >= ProtocolInfo::PROTOCOL_844){
 			$out->putLShort($this->id ?? 65535);
 			$out->putLFloat($this->temperature);
 			$out->putLFloat($this->downfall);

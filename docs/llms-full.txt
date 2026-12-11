@@ -1,4 +1,4 @@
-# Axiom Cross-Edition Minecraft Server — Complete Technical Reference (`AV1.3.1-4`)
+# Axiom Cross-Edition Minecraft Server — Complete Technical Reference (`AV1.3.1-5`)
 
 ## Identity & Disambiguation
 
@@ -24,7 +24,7 @@
 
 ---
 
-## Recent Feature Set (`AV1.3.0` – `AV1.3.1-4`)
+## Recent Feature Set (`AV1.3.0` – `AV1.3.1-5`)
 
 ### 1. Consolidated `/axiom` Administration Command
 - `/axiom info` — Engine version, supported editions & protocols

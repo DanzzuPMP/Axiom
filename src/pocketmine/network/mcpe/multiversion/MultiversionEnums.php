@@ -31,6 +31,7 @@ use ReflectionClass;
 use RuntimeException;
 use SplFixedArray;
 use function array_filter;
+use function array_search;
 use function end;
 use function is_int;
 use function substr;
@@ -102,6 +103,17 @@ abstract class MultiversionEnums{
             }
         }
         throw new RuntimeException("Not founded attribute names list for protocol $playerProtocol, MCPE library need to update");
+    }
+
+    public static function getAttributeIdByName(int $playerProtocol, string $name) : ?int{
+        $playerProtocol = self::normalizeFloorProtocol($playerProtocol);
+        foreach(static::$attributesList as $protocol => $attributeNames){
+            if($playerProtocol >= $protocol){
+                $id = array_search($name, $attributeNames, true);
+                return $id === false ? null : (int) $id;
+            }
+        }
+        return null;
     }
 
     public static function getLevelSoundEventName(int $playerProtocol, int $soundId) : int{
@@ -218,7 +230,7 @@ abstract class MultiversionEnums{
     }
 
     public static function getItemStackRequestActionTypeId(int $playerProtocol, int $itemStackRequestActionType) : int{
-        foreach(self::$itemStackRequestActionTypes as $protocol => $itemStackRequestActions){
+        foreach(self::$itemStackRequestActionIds as $protocol => $itemStackRequestActions){
             if($playerProtocol >= $protocol){
                 return $itemStackRequestActions[self::FROM][$itemStackRequestActionType];
             }

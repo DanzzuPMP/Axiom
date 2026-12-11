@@ -117,6 +117,7 @@ class StartGamePacket extends DataPacket{
 	public $serverIdentifier = "";
 	public $worldIdentifier = "";
 	public $scenarioIdentifier = "";
+	public $ownerIdentifier = "";
 
 	public $levelId = ""; 
 	public $worldName;
@@ -134,6 +135,7 @@ class StartGamePacket extends DataPacket{
     public $worldTemplateId;
     public $enableClientSideChunkGeneration = false;
 	public $blockNetworkIdsAreHashes = false; 
+	public $enableTickDeathSystems = false;
 	public $networkPermissions;
 	public $editorLevelMigrationVersion = 0;
 	public $serverEditorConnectionPolicy = 0;
@@ -261,7 +263,7 @@ class StartGamePacket extends DataPacket{
 	    	$this->commandsEnabled = $this->getBool();
 	    	$this->isTexturePacksRequired = $this->getBool();
 	    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_110){
-		    	$this->gameRules = $this->getGameRules();
+		    	$this->gameRules = $this->getGameRules(true);
 		    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_130){
          	       if($this->getProtocol() >= ProtocolInfo::PROTOCOL_419){
                 	   $this->experiments = Experiments::read($this);
@@ -322,10 +324,13 @@ class StartGamePacket extends DataPacket{
 	                                	    	    if($this->getProtocol() >= ProtocolInfo::PROTOCOL_544){
 	                                	           	$this->chatRestrictionLevel = ord($this->get(1));
 	                                	           	$this->disablePlayerInteractions = $this->getBool();
-												    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_685){
+												    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_685 && $this->getProtocol() < ProtocolInfo::PROTOCOL_924){
 													    	$this->serverIdentifier = $this->getString();
 													    	$this->worldIdentifier = $this->getString();
 													    	$this->scenarioIdentifier = $this->getString();
+													    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_818){
+													    		$this->ownerIdentifier = $this->getString();
+													    	}
 												    	}
 	                                	    	    }
 	                                    		}
@@ -418,8 +423,22 @@ class StartGamePacket extends DataPacket{
 								            $this->enableClientSideChunkGeneration = $this->getBool();
 									    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_582){
 									    		$this->blockNetworkIdsAreHashes = $this->getBool();
+									    		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_827 && $this->getProtocol() < ProtocolInfo::PROTOCOL_898){
+									    			$this->enableTickDeathSystems = $this->getBool();
+									    		}
 								    			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_589){
 									   			$this->networkPermissions = NetworkPermissions::decode($this);
+									   			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_924){
+									   				if($this->getBool()){
+									   					if($this->getBool()){
+									   						$this->getString(); $this->getUUID(); $this->getString(); $this->getString(); $this->getString();
+									   					}
+									   				}
+									   				$this->serverIdentifier = $this->getString();
+									   				$this->scenarioIdentifier = $this->getString();
+									   				$this->worldIdentifier = $this->getString();
+									   				$this->ownerIdentifier = $this->getString();
+									   			}
 									    		}
 									    	}
 								        }
@@ -543,7 +562,7 @@ class StartGamePacket extends DataPacket{
             $this->putBool($this->commandsEnabled);
             $this->putBool($this->isTexturePacksRequired);
 	    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_110){
-		        $this->putGameRules($this->gameRules);
+		        $this->putGameRules($this->gameRules, true);
 		        if($this->getProtocol() >= ProtocolInfo::PROTOCOL_130){
     		        if($this->getProtocol() >= ProtocolInfo::PROTOCOL_419){
 	    	            $this->experiments->write($this);
@@ -603,10 +622,13 @@ class StartGamePacket extends DataPacket{
 	                                    	        if($this->getProtocol() >= ProtocolInfo::PROTOCOL_544){
                                                         $this->putByte($this->chatRestrictionLevel);
                                                         $this->putBool($this->disablePlayerInteractions);
-						    					    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_685){
-							    					    	$this->putString($this->serverIdentifier);
-								    				    	$this->putString($this->worldIdentifier);
-									    			    	$this->putString($this->scenarioIdentifier);
+						    					    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_685 && $this->getProtocol() < ProtocolInfo::PROTOCOL_924){
+							    					    	$this->putString($this->serverIdentifier ?? "");
+								    				    	$this->putString($this->worldIdentifier ?? "");
+									    			    	$this->putString($this->scenarioIdentifier ?? "");
+									    			    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_818){
+									    			    		$this->putString($this->ownerIdentifier ?? "");
+									    			    	}
 										    	    	}
 	                                	            }
 	                                        	}
@@ -687,8 +709,18 @@ class StartGamePacket extends DataPacket{
                                             $this->putBool($this->enableClientSideChunkGeneration);
 									    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_582){
                                                 $this->putBool($this->blockNetworkIdsAreHashes);
+									    		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_827 && $this->getProtocol() < ProtocolInfo::PROTOCOL_898){
+									    			$this->putBool($this->enableTickDeathSystems ?? false);
+									    		}
 									    		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_589){
 							    					$this->networkPermissions->encode($this);
+							    					if($this->getProtocol() >= ProtocolInfo::PROTOCOL_924){
+							    						$this->putBool(false);
+							    						$this->putString($this->serverIdentifier ?? "");
+							    						$this->putString($this->scenarioIdentifier ?? "");
+							    						$this->putString($this->worldIdentifier ?? "");
+							    						$this->putString($this->ownerIdentifier ?? "");
+							    					}
 										    	}
 									    	}
 								        }
@@ -773,7 +805,7 @@ class StartGamePacket extends DataPacket{
 		$this->putVarInt($this->platformBroadcastMode);
 		$this->putBool($this->commandsEnabled);
 		$this->putBool($this->isTexturePacksRequired);
-		$this->putGameRules($this->gameRules);
+		$this->putGameRules($this->gameRules, true);
 		$this->experiments->write($this);
 		$this->putBool($this->hasBonusChestEnabled);
 		$this->putBool($this->hasStartWithMapEnabled);
@@ -881,7 +913,7 @@ class StartGamePacket extends DataPacket{
 		$this->platformBroadcastMode = $this->getVarInt();
 		$this->commandsEnabled = $this->getBool();
 		$this->isTexturePacksRequired = $this->getBool();
-		$this->gameRules = $this->getGameRules();
+		$this->gameRules = $this->getGameRules(true);
 		$this->experiments = Experiments::read($this);
 		$this->hasBonusChestEnabled = $this->getBool();
 		$this->hasStartWithMapEnabled = $this->getBool();
