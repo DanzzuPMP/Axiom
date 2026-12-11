@@ -58,7 +58,13 @@ class HorseInventory extends AbstractHorseInventory{
 	public function onSlotChange(int $index, Item $before, bool $send) : void{
 		parent::onSlotChange($index, $before, $send);
 
-		if($index === 1){
+		if($index === 0){
+			$nowSaddled = !$this->getSaddle()->isNull();
+			$this->holder->setSaddled($nowSaddled);
+			if($before->isNull() && $nowSaddled){
+				$this->holder->level->broadcastLevelSoundEvent($this->holder, LevelSoundEventPacket::SOUND_SADDLE, -1, EntityIds::HORSE);
+			}
+		}elseif($index === 1){
 			$sent = [];
 			foreach($this->holder->getViewers() as $player){
 				$sent[$player->getId()] = true;
@@ -95,23 +101,21 @@ class HorseInventory extends AbstractHorseInventory{
 	public function onOpen(Player $who) : void{
 		parent::onOpen($who);
 
-		if(!$who->isJavaClient()){
-			$openPk = new ContainerOpenPacket();
-			$openPk->windowId = $who->getWindowId($this);
-			$openPk->type = $this->getNetworkType();
-			$openPk->slots = $this->getDefaultSize();
-			if($who->getProtocol() < ProtocolInfo::PROTOCOL_90){
-				$openPk->x = $this->holder->getId();
-				$openPk->y = 0;
-				$openPk->z = 0;
-			}else{
-				$openPk->x = $this->holder->getFloorX();
-				$openPk->y = $this->holder->getFloorY();
-				$openPk->z = $this->holder->getFloorZ();
-			}
-			$openPk->entityUniqueId = $this->holder->getId();
-			$who->dataPacket($openPk);
+		$openPk = new ContainerOpenPacket();
+		$openPk->windowId = $who->getWindowId($this);
+		$openPk->type = $this->getNetworkType();
+		$openPk->slots = $this->getDefaultSize();
+		if(!$who->isJavaClient() && $who->getProtocol() < ProtocolInfo::PROTOCOL_90){
+			$openPk->x = $this->holder->getId();
+			$openPk->y = 0;
+			$openPk->z = 0;
+		}else{
+			$openPk->x = $this->holder->getFloorX();
+			$openPk->y = $this->holder->getFloorY();
+			$openPk->z = $this->holder->getFloorZ();
 		}
+		$openPk->entityUniqueId = $this->holder->getId();
+		$who->dataPacket($openPk);
 
 		if($who->getProtocol() >= ProtocolInfo::PROTOCOL_90 && !$who->isJavaClient()){
 			$pk = new UpdateEquipPacket();

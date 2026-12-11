@@ -105,6 +105,7 @@ final class JavaProtocol{
 			"animate" => 0x03,
 			"block_changed_ack" => 0x05,
 			"block_destruction" => 0x06,
+			"block_entity_data" => 0x07,
 			"block_update" => 0x09,
 			"boss_event" => 0x0a,
 			"change_difficulty" => 0x0b,
@@ -121,6 +122,7 @@ final class JavaProtocol{
 			"entity_event" => 0x1f,
 			"forget_level_chunk" => 0x22,
 			"game_event" => 0x23,
+			"open_horse_window" => 0x24,
 			"hurt_animation" => 0x25,
 			"keep_alive" => 0x27,
 			"level_chunk_with_light" => 0x28,
@@ -169,6 +171,7 @@ final class JavaProtocol{
 			"take_item_entity" => 0x76,
 			"teleport_entity" => 0x77,
 			"transfer" => 0x7a,
+			"update_attributes" => 0x7c,
 			"update_mob_effect" => 0x7d,
 		],
 		self::PROTOCOL_26_1 => [
@@ -176,6 +179,7 @@ final class JavaProtocol{
 			"animate" => 0x02,
 			"block_changed_ack" => 0x04,
 			"block_destruction" => 0x05,
+			"block_entity_data" => 0x06,
 			"block_update" => 0x08,
 			"boss_event" => 0x09,
 			"change_difficulty" => 0x0a,
@@ -192,6 +196,7 @@ final class JavaProtocol{
 			"entity_event" => 0x22,
 			"forget_level_chunk" => 0x25,
 			"game_event" => 0x26,
+			"open_horse_window" => 0x29,
 			"hurt_animation" => 0x2a,
 			"keep_alive" => 0x2c,
 			"level_chunk_with_light" => 0x2d,
@@ -240,6 +245,7 @@ final class JavaProtocol{
 			"take_item_entity" => 0x7c,
 			"teleport_entity" => 0x7d,
 			"transfer" => 0x81,
+			"update_attributes" => 0x83,
 			"update_mob_effect" => 0x84,
 		],
 		self::PROTOCOL_26_3 => [
@@ -247,6 +253,7 @@ final class JavaProtocol{
 			"animate" => 0x02,
 			"block_changed_ack" => 0x04,
 			"block_destruction" => 0x05,
+			"block_entity_data" => 0x06,
 			"block_update" => 0x08,
 			"boss_event" => 0x09,
 			"change_difficulty" => 0x0a,
@@ -263,6 +270,7 @@ final class JavaProtocol{
 			"entity_event" => 0x22,
 			"forget_level_chunk" => 0x26,
 			"game_event" => 0x27,
+			"open_horse_window" => 0x2a,
 			"hurt_animation" => 0x2b,
 			"keep_alive" => 0x2d,
 			"level_chunk_with_light" => 0x2e,
@@ -312,6 +320,7 @@ final class JavaProtocol{
 			"take_item_entity" => 0x7f,
 			"teleport_entity" => 0x80,
 			"transfer" => 0x84,
+			"update_attributes" => 0x86,
 			"update_mob_effect" => 0x87,
 		],
 	];
@@ -471,5 +480,26 @@ final class JavaProtocol{
 	 */
 	public static function playerSkinPartsMetaIndex(int $protocol) : int{
 		return $protocol >= self::PROTOCOL_26_1 ? 16 : 17;
+	}
+
+	/**
+	 * Horse flags metadata index (17 in 1.21.4, 18 in 26.x due to age_locked). Type variant is always base + 1.
+	 */
+	public static function horseMetaBaseIndex(int $protocol) : int{
+		return $protocol >= self::PROTOCOL_26_1 ? 18 : 17;
+	}
+
+	/**
+	 * Attribute registry ID for minecraft:jump_strength (14 in 1.21.4, 15 in 26.x).
+	 */
+	public static function attributeJumpStrengthId(int $protocol) : int{
+		return $protocol >= self::PROTOCOL_26_1 ? 15 : 14;
+	}
+
+	/**
+	 * Attribute registry ID for minecraft:movement_speed (21 in 1.21.4, 22 in 26.x).
+	 */
+	public static function attributeMovementSpeedId(int $protocol) : int{
+		return $protocol >= self::PROTOCOL_26_1 ? 22 : 21;
 	}
 }

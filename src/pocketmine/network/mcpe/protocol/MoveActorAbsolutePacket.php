@@ -59,9 +59,9 @@ class MoveActorAbsolutePacket extends DataPacket{
 	        	$this->headYaw = $this->getByteRotation();
 	        	$this->yaw = $this->getByteRotation();
 	    	}else{
-	    	    $this->yaw = $this->getByteRotation();
+	    	    $this->pitch = $this->getByteRotation();
+	        	$this->yaw = $this->getByteRotation();
 	        	$this->headYaw = $this->getByteRotation();
-	        	$this->pitch = $this->getByteRotation();
 	    	}
 
 	    	$this->flags = 0;
@@ -107,9 +107,9 @@ class MoveActorAbsolutePacket extends DataPacket{
 	        	$this->putByteRotation($this->headYaw);
 	        	$this->putByteRotation($this->yaw);
 	    	}else{
-	    	    $this->putByteRotation($this->yaw);
+	    	    $this->putByteRotation($this->pitch);
+	        	$this->putByteRotation($this->yaw);
 	        	$this->putByteRotation($this->headYaw);
-	        	$this->putByteRotation($this->pitch);
 	    	}
 
             if($this->getProtocol() >= ProtocolInfo::PROTOCOL_110){

@@ -2,6 +2,25 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.1-4
+
+Cross-edition Java & Bedrock Horse/Workbench/Chest/Rail parity, AntiCheat & disconnect stability, MCPE `0.15` mount/rotation alignment, and Minecart slope physics.
+
+### Fixed & Improved
+
+- **Java Edition Windows, Block Entities, Rails & Horses (`JavaProtocol`, `JavaMappings`, `JavaChunkEncoder`, `InboundTranslator`, `OutboundTranslator`):**
+  - Fixed Crafting Table crash caused by missing `$player` argument in `OutboundTranslator::sendOpenWindow()`, and fixed reopening Chests/containers a second time by calling `$player->removeWindow()` on Java `container_close`.
+  - Emitted chunk `blockEntities` (`JavaChunkEncoder::snapshotChunk()`, `encodeMapChunkPayload()`) and `block_entity_data` on `UpdateBlockPacket` so Chests, Furnaces, Signs, and other block entities render reliably instead of turning invisible.
+  - Mapped all shapes and powered states for Rails (`66`), Powered Rails (`27`), Detector Rails (`28`), Activator Rails (`126`), and Stone/Wood/Weighted Pressure Plates (`70`, `72`, `147`, `148`) across `1.21.4` and `26.1 – 26.3`.
+  - Added full Java Horse support (`open_horse_window`, `update_attributes` for jump strength and speed, horse metadata/flags/variant, body armor slot `6`, and `player_command` actions across `1.21.4` and `26.x`).
+- **MCPE `0.15` & Modern Bedrock Horse Parity (`AbstractHorse`, `Horse`, `HorseInventory`, `MoveActorAbsolutePacket`, `Player`, `PlayerNetworkSessionAdapter`, `Entity`):**
+  - Fixed `0.15` (`proto=81`) `MoveActorAbsolutePacket` rotation order to `($pitch, $yaw, $headYaw)`, filtered `DATA_OWNER_EID` from `< PROTOCOL_90` horse metadata, prevented server horse positions from being overwritten by client `MoveActorAbsolute` / `PlayerAuthInput` packets, stopped `mountEntity()` from flicking rider camera, preserved `rearingCounter` on `throwRider()`, synced `HorseInventory` slot `0` saddle state, and cleared horizontal motion on `onRiderLeave()`.
+  - Scaled Bedrock `26.66+` Horse jump strength cleanly via `tickJumpCharge()` / `setJumpPower()` and prevented hold-to-jump from restarting `beginJumpCharge()` mid-charge.
+- **AntiCheat, Null Inventory Safety & Minecart Slope Physics (`Player`, `Minecart`):**
+  - Merged duplicate `ACTION_CONTINUE_BREAK` cases and recorded `AntiCheatManager::recordStartBreak()` when player aim drags onto a new block mid-swing, eliminating `FastBreak` false positives.
+  - Added null/connection guards in `Player::sendContents()` and `Player::doCloseInventory()` to prevent fatal crashes on early disconnect or AntiCheat kick.
+  - Added `y + 1` track checks in `Minecart::findCurrentRail()` and sub-step movement so carts climb ascending slopes smoothly without clipping, and capped manual rider push below `0.20` on normal rails so `PoweredRail` stays distinctly faster.
+
 ## AV1.3.1-3
 
 PHP 7-to-8 legacy plugin PHAR runtime compatibility improvement.

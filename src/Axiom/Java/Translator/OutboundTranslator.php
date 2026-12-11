@@ -21,6 +21,8 @@ use pocketmine\entity\Entity;
 use pocketmine\entity\EntityIds;
 use pocketmine\entity\Human;
 use pocketmine\entity\Living;
+use pocketmine\entity\passive\AbstractHorse;
+use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\level\particle\Particle;
 use pocketmine\entity\projectile\Arrow;
 use pocketmine\event\entity\EntityDamageByChildEntityEvent;
@@ -172,6 +174,14 @@ final class OutboundTranslator{
 			$out->writePosition($packet->x, $packet->y, $packet->z);
 			$out->writeVarInt(JavaChunkEncoder::resolveBlockUpdateJavaState($protocol, $level, $packet->x, $packet->y, $packet->z, $packet->blockId, $packet->blockMeta));
 			$session->sendPlayPacket("block_update", $out->getBuffer());
+			$beType = JavaChunkEncoder::legacyBlockIdToJavaBlockEntityType($packet->blockId);
+			if($beType !== null){
+				$beOut = new JavaBinaryStream();
+				$beOut->writePosition($packet->x, $packet->y, $packet->z);
+				$beOut->writeVarInt($beType);
+				$beOut->writeAnonymousNbt(new CompoundTag(""));
+				$session->sendPlayPacket("block_entity_data", $beOut->getBuffer());
+			}
 			if($level !== null){
 				foreach([[-1, 0], [1, 0], [0, -1], [0, 1]] as [$dx, $dz]){
 					$nx = $packet->x + $dx;
@@ -234,9 +244,9 @@ final class OutboundTranslator{
 		}elseif($packet instanceof MobEquipmentPacket){
 			self::sendMobEquipment($session, $player, $packet);
 		}elseif($packet instanceof MobArmorEquipmentPacket){
-			self::sendMobArmor($session, $packet);
+			self::sendMobArmor($session, $player, $packet);
 		}elseif($packet instanceof ContainerOpenPacket){
-			self::sendOpenWindow($session, $packet);
+			self::sendOpenWindow($session, $player, $packet);
 		}elseif($packet instanceof ContainerClosePacket){
 			$session->forgetOpenWindow($packet->windowId);
 			$out = new JavaBinaryStream();
@@ -867,6 +877,9 @@ final class OutboundTranslator{
 		);
 
 		self::sendEntityMetadata($session, $viewer, $packet->entityRuntimeId, $packet->metadata);
+		if(!empty($packet->attributes)){
+			self::sendEntityAttributeList($session, $packet->entityRuntimeId, $packet->attributes);
+		}
 		self::sendTeamAddEntries($session, [self::formatUuidBinary($uuid)]);
 		foreach($packet->links as $link){
 			self::emitVehicleLink($session, $link);
@@ -1197,6 +1210,40 @@ final class OutboundTranslator{
 			$wrote = true;
 		}
 
+		if($entity instanceof AbstractHorse){
+			if(isset($metadata[Entity::DATA_FLAGS])){
+				$out->writeByte(16);
+				$out->writeVarInt(8);
+				$out->writeBool($entity->isBaby());
+			}
+			$hFlagsIdx = JavaProtocol::horseMetaBaseIndex($protocol);
+			$hFlags = 0;
+			if($entity->isTamed()){
+				$hFlags |= 0x02;
+			}
+			if($entity->isSaddled()){
+				$hFlags |= 0x04;
+			}
+			if($entity->isChested()){
+				$hFlags |= 0x08;
+			}
+			if($entity->getGenericFlag(Entity::DATA_FLAG_EATING)){
+				$hFlags |= 0x10;
+			}
+			if($entity->isRearing()){
+				$hFlags |= 0x20;
+			}
+			$out->writeByte($hFlagsIdx);
+			$out->writeVarInt(0);
+			$out->writeByte($hFlags);
+
+			$variantVal = ($entity->getVariant() & 0xff) | (($entity->getMarkVariant() & 0xff) << 8);
+			$out->writeByte($hFlagsIdx + 1);
+			$out->writeVarInt(1);
+			$out->writeVarInt($variantVal);
+			$wrote = true;
+		}
+
 		if(!$wrote){
 			return;
 		}
@@ -1348,8 +1395,20 @@ final class OutboundTranslator{
 		}
 	}
 
-	private static function sendMobArmor(JavaSession $session, MobArmorEquipmentPacket $packet) : void{
+	private static function sendMobArmor(JavaSession $session, Player $viewer, MobArmorEquipmentPacket $packet) : void{
 		$protocol = $session->getProtocolVersion();
+		$entity = $viewer->getLevelNonNull()->getEntity($packet->entityRuntimeId);
+		if($entity instanceof AbstractHorse){
+			$bodyItem = ($packet->body instanceof Item && !$packet->body->isNull())
+				? $packet->body
+				: ($packet->chest instanceof Item ? $packet->chest : null);
+			$out = new JavaBinaryStream();
+			$out->writeVarInt($packet->entityRuntimeId);
+			$out->writeByte(6);
+			self::writeItemSlot($out, $bodyItem, $protocol);
+			$session->sendPlayPacket("set_equipment", $out->getBuffer());
+			return;
+		}
 		$slots = [
 			[5, $packet->head],
 			[4, $packet->chest],
@@ -1367,7 +1426,16 @@ final class OutboundTranslator{
 		$session->sendPlayPacket("set_equipment", $out->getBuffer());
 	}
 
-	private static function sendOpenWindow(JavaSession $session, ContainerOpenPacket $packet) : void{
+	private static function sendOpenWindow(JavaSession $session, Player $player, ContainerOpenPacket $packet) : void{
+		if($packet->type === WindowTypes::HORSE){
+			$session->registerOpenWindow($packet->windowId, WindowTypes::HORSE, 2);
+			$out = new JavaBinaryStream();
+			$out->writeVarInt($packet->windowId);
+			$out->writeVarInt(0);
+			$out->writeInt((int) $packet->entityUniqueId);
+			$session->sendPlayPacket("open_horse_window", $out->getBuffer());
+			return;
+		}
 		$slots = $packet->slots ?? match($packet->type){
 			WindowTypes::WORKBENCH => 10,
 			WindowTypes::FURNACE => 3,
@@ -1599,6 +1667,10 @@ final class OutboundTranslator{
 
 	private static function sendAttributes(JavaSession $session, Player $player, UpdateAttributesPacket $packet) : void{
 		if($packet->entityRuntimeId !== $player->getId()){
+			$entity = $player->getLevelNonNull()->getEntity($packet->entityRuntimeId);
+			if($entity instanceof AbstractHorse){
+				self::sendEntityAttributeList($session, $packet->entityRuntimeId, $packet->entries);
+			}
 			return;
 		}
 		$sendHealth = false;
@@ -1621,6 +1693,34 @@ final class OutboundTranslator{
 			$xp->writeVarInt((int) $player->getCurrentTotalXp());
 			$session->sendPlayPacket("set_experience", $xp->getBuffer());
 		}
+	}
+
+	/**
+	 * @param Attribute[] $entries
+	 */
+	private static function sendEntityAttributeList(JavaSession $session, int $eid, array $entries) : void{
+		$protocol = $session->getProtocolVersion();
+		$props = [];
+		foreach($entries as $entry){
+			$aid = $entry->getId();
+			if($aid === Attribute::HORSE_JUMP_STRENGTH){
+				$props[] = [JavaProtocol::attributeJumpStrengthId($protocol), (float) $entry->getValue()];
+			}elseif($aid === Attribute::MOVEMENT_SPEED){
+				$props[] = [JavaProtocol::attributeMovementSpeedId($protocol), (float) $entry->getValue()];
+			}
+		}
+		if($props === []){
+			return;
+		}
+		$out = new JavaBinaryStream();
+		$out->writeVarInt($eid);
+		$out->writeVarInt(count($props));
+		foreach($props as [$javaAttrId, $val]){
+			$out->writeVarInt($javaAttrId);
+			$out->writeDouble($val);
+			$out->writeVarInt(0);
+		}
+		$session->sendPlayPacket("update_attributes", $out->getBuffer());
 	}
 
 	private static function sendMobEffect(JavaSession $session, MobEffectPacket $packet) : void{

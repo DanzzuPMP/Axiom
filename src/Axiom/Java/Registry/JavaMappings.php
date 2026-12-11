@@ -189,6 +189,34 @@ final class JavaMappings{
 				return (int) $blocks["215:0"]; // red nether brick slab
 			}
 		}
+		if($id === 66 && isset($blocks["66:0"])){
+			// rail[shape=0..9,waterlogged=true/false] -> even waterlogged=false states start at 66:0
+			$shape = ($meta >= 0 && $meta <= 9) ? $meta : 0;
+			return ((int) $blocks["66:0"]) + ($shape * 2);
+		}
+		if(($id === 27 || $id === 28) && isset($blocks["30:0"])){
+			// powered_rail (-60) and detector_rail (-36) directly precede sticky_piston+cobweb across 1.21.4-26.3
+			$cobweb = (int) $blocks["30:0"];
+			$base = $cobweb - ($id === 27 ? 60 : 36);
+			$shape = ($meta & 0x07) <= 5 ? ($meta & 0x07) : 0;
+			$powered = ($meta & 0x08) !== 0;
+			return $base + ($powered ? 0 : 12) + ($shape * 2) + 1;
+		}
+		if($id === 126 && isset($blocks["159:0"])){
+			// activator_rail (24 states) + dropper (12 states) directly precede white_terracotta (159:0)
+			$base = ((int) $blocks["159:0"]) - 36;
+			$shape = ($meta & 0x07) <= 5 ? ($meta & 0x07) : 0;
+			$powered = ($meta & 0x08) !== 0;
+			return $base + ($powered ? 0 : 12) + ($shape * 2) + 1;
+		}
+		if(($id === 70 || $id === 72) && ($meta & 1) !== 0 && isset($blocks[$id . ":0"])){
+			// pressure_plate[powered=true] immediately precedes powered=false
+			return ((int) $blocks[$id . ":0"]) - 1;
+		}
+		if(($id === 147 || $id === 148) && $meta > 0 && isset($blocks[$id . ":0"])){
+			// weighted pressure plates encode power=0..15 contiguously from meta=0
+			return ((int) $blocks[$id . ":0"]) + ($meta > 15 ? 15 : $meta);
+		}
 		if($id === 244){
 			// Bedrock beetroot grows 0..7 while Java beetroots have age 0..3.
 			$javaAge = $meta >= 7 ? 3 : ($meta >> 1);

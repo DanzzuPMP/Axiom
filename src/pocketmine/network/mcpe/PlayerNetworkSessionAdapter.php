@@ -537,7 +537,9 @@ class PlayerNetworkSessionAdapter extends NetworkSession{
 				}
 				return true;
 			}
-			$target->setClientPositionAndRotation($packet->position, $packet->yaw, $packet->pitch, 3, ($packet->flags & MoveActorAbsolutePacket::FLAG_TELEPORT) !== 0);
+			if(!($target instanceof \pocketmine\entity\passive\AbstractHorse)){
+				$target->setClientPositionAndRotation($packet->position, $packet->yaw, $packet->pitch, 3, ($packet->flags & MoveActorAbsolutePacket::FLAG_TELEPORT) !== 0);
+			}
 			
 
 			return true;

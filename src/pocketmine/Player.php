@@ -3471,7 +3471,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
             if($this->getProtocol() >= ProtocolInfo::PROTOCOL_649 && $this->isRiding()){
                 $entity = $this->getRidingEntity();
-                if($entity !== null){
+                if($entity !== null && !($entity instanceof \pocketmine\entity\passive\AbstractHorse)){
                     $vehicle = $packet->getVehicleInfo();
                     if($vehicle !== null && $vehicle->getPredictedVehicleActorUniqueId() === $entity->getId()){
                         if($this->getProtocol() >= ProtocolInfo::PROTOCOL_662){
@@ -3515,9 +3515,12 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
             $riding = $this->getRidingEntity();
             if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isSaddled()){
-                if($packet->hasFlag(PlayerAuthInputFlags::START_JUMPING) || $packet->hasFlag(PlayerAuthInputFlags::JUMP_PRESSED_RAW) || ($packet->hasFlag(PlayerAuthInputFlags::JUMP_DOWN) && !$riding->isChargingJump())){
-                    $riding->beginJumpCharge();
-                }elseif($packet->hasFlag(PlayerAuthInputFlags::JUMP_RELEASED_RAW) || (!$packet->hasFlag(PlayerAuthInputFlags::JUMP_DOWN) && !$packet->hasFlag(PlayerAuthInputFlags::JUMP_CURRENT_RAW) && $riding->isChargingJump())){
+                $jumpHeld = $packet->hasFlag(PlayerAuthInputFlags::START_JUMPING) || $packet->hasFlag(PlayerAuthInputFlags::JUMP_PRESSED_RAW) || $packet->hasFlag(PlayerAuthInputFlags::JUMP_DOWN) || $packet->hasFlag(PlayerAuthInputFlags::JUMP_CURRENT_RAW);
+                if($jumpHeld && !$packet->hasFlag(PlayerAuthInputFlags::JUMP_RELEASED_RAW)){
+                    if(!$riding->isChargingJump()){
+                        $riding->beginJumpCharge();
+                    }
+                }elseif($riding->isChargingJump()){
                     $riding->tickJumpCharge(false);
                 }
             }elseif($packet->hasFlag(PlayerAuthInputFlags::START_JUMPING)){
@@ -3569,7 +3572,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
         
 
-        if(!$packetHandled){
+        if(!$packetHandled && $this->isConnected() && !$this->closed && $this->inventory !== null){
             $this->getInventory()->sendContents($this);
         }
 
@@ -4685,6 +4688,14 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				return $this->removeBlock($pos);
 			case PlayerActionPacket::ACTION_CONTINUE_BREAK:
 			case PlayerActionPacket::ACTION_CONTINUE_DESTROY_BLOCK:
+				if($this->breakingBlockPos === null || !$this->breakingBlockPos->equals($pos)){
+					$this->breakingBlockPos = $pos->asVector3();
+					\Axiom\Security\AntiCheatManager::recordStartBreak($this, $pos);
+				}
+				if($action === PlayerActionPacket::ACTION_CONTINUE_BREAK && ($this->fxTicker++ % $this->fxTickInterval) === 0){
+					$block = $this->level->getBlock($pos);
+					$this->level->broadcastLevelSoundEvent($pos, LevelSoundEventPacket::SOUND_HIT, $block->getId());
+				}
 				return true;
 			case PlayerActionPacket::ACTION_START_SLEEPING:
 				
@@ -4726,15 +4737,6 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				break;
 			case PlayerActionPacket::ACTION_STOP_GLIDE:
 				$this->toggleGlide(false);
-				break;
-			case PlayerActionPacket::ACTION_CONTINUE_BREAK:
-				$block = $this->level->getBlock($pos);
-				$data = $block->getId() | ($block->getDamage() << 8);
-				if(($this->fxTicker++ % $this->fxTickInterval) === 0){
-			    	$this->level->broadcastLevelSoundEvent($pos, LevelSoundEventPacket::SOUND_HIT, $block->getId());
-				}
-
-				
 				break;
 			case PlayerActionPacket::ACTION_START_SWIMMING:
 			case PlayerActionPacket::ACTION_STOP_SWIMMING:
@@ -6275,9 +6277,12 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 		$inventories = [$this->craftingGrid, $this->cursorInventory];
 		foreach($inventories as $inventory){
+			if($inventory === null){
+				continue;
+			}
 			$contents = $inventory->getContents();
 			if(count($contents) > 0){
-				$drops = $this->inventory->addItem(...$contents);
+				$drops = $this->inventory !== null ? $this->inventory->addItem(...$contents) : $contents;
 				foreach($drops as $drop){
 					$this->dropItem($drop);
 				}
@@ -6286,7 +6291,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			}
 		}
 
-		if($this->craftingGrid->getGridWidth() > CraftingGrid::SIZE_SMALL){
+		if($this->craftingGrid !== null && $this->craftingGrid->getGridWidth() > CraftingGrid::SIZE_SMALL){
 			$this->craftingGrid = new CraftingGrid($this, CraftingGrid::SIZE_SMALL);
 		}
 	}

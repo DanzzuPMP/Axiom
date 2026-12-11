@@ -127,6 +127,9 @@ class Horse extends AbstractHorse implements InventoryHolder{
 		parent::setSaddled($value);
 
 		$this->setGenericFlag(self::DATA_FLAG_CAN_POWER_JUMP, $value);
+		if(!empty($this->hasSpawned)){
+			$this->sendData($this->getViewers());
+		}
 	}
 
 	public function onInteract(Player $player, Item $item, Vector3 $clickPos) : bool{

@@ -177,6 +177,10 @@ class Minecart extends Vehicle{
 		if($below instanceof BaseRail){
 			return $below;
 		}
+		$above = $this->level->getBlockAt($fx, $fy + 1, $fz);
+		if($above instanceof BaseRail){
+			return $above;
+		}
 		return null;
 	}
 
@@ -239,14 +243,15 @@ class Minecart extends Vehicle{
 				}
 			}
 
-			// 2. Rider directional push (WASD forward/backward on 0.15, Modern Bedrock, Java)
+			// 2. Rider directional push (capped for normal unpowered rails so PoweredRail remains distinctly fast)
 			$rider = $this->getRiddenByEntity();
 			if($rider instanceof Player){
 				$fwd = $rider->getMoveForward();
-				if(abs($fwd) > 0.05){
+				$curHoriz = sqrt($this->motion->x * $this->motion->x + $this->motion->z * $this->motion->z);
+				if(abs($fwd) > 0.05 && $curHoriz < 0.20){
 					$lookX = -sin($rider->yaw * M_PI / 180.0);
 					$lookZ = cos($rider->yaw * M_PI / 180.0);
-					$push = ($fwd > 0 ? 1.0 : -0.6) * 0.045;
+					$push = ($fwd > 0 ? 1.0 : -0.6) * 0.014;
 					$this->motion->x += $lookX * $push;
 					$this->motion->z += $lookZ * $push;
 				}
@@ -375,6 +380,11 @@ class Minecart extends Vehicle{
 					$belowRail = $this->level->getBlockAt((int) floor($candX), (int) floor($targetY) - 1, (int) floor($candZ));
 					if($belowRail instanceof BaseRail){
 						$curRail = $belowRail;
+					}else{
+						$aboveRail = $this->level->getBlockAt((int) floor($candX), (int) floor($targetY) + 1, (int) floor($candZ));
+						if($aboveRail instanceof BaseRail){
+							$curRail = $aboveRail;
+						}
 					}
 				}
 				if($curRail instanceof BaseRail){

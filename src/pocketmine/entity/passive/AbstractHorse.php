@@ -69,7 +69,7 @@ abstract class AbstractHorse extends Tamable{
 			if($jumpPowerIn >= 90){
 				$this->jumpPower = 1.0;
 			}else{
-				$this->jumpPower = 0.4 + 0.6 * ($jumpPowerIn / 90.0);
+				$this->jumpPower = 0.25 + 0.75 * ($jumpPowerIn / 90.0);
 			}
 		}
 	}
@@ -99,12 +99,12 @@ abstract class AbstractHorse extends Tamable{
 			return;
 		}
 		if($stillHeld){
-			$this->jumpChargeTicks = min(20, $this->jumpChargeTicks + 1);
+			$this->jumpChargeTicks = min(10, $this->jumpChargeTicks + 1);
 			return;
 		}
 		if(($this->server->getTick() - $this->lastRiderJumpTick) > 3){
 			$ticks = max(1, $this->jumpChargeTicks);
-			$strength = $ticks >= 20 ? 100.0 : (25.0 + (($ticks - 1) * 75.0 / 19.0));
+			$strength = $ticks >= 10 ? 100.0 : (12.0 + (($ticks - 1) * 88.0 / 9.0));
 			$this->setJumpPower((float) round($strength));
 		}
 		$this->cancelJumpCharge();
@@ -394,10 +394,11 @@ abstract class AbstractHorse extends Tamable{
 		if($protocol >= ProtocolInfo::PROTOCOL_90){
 			return $metadata;
 		}
-		if(isset($metadata[self::DATA_FLAGS]) || isset($metadata[self::DATA_OWNER_EID]) || isset($metadata[self::DATA_CONTAINER_TYPE])){
+		if(isset($metadata[self::DATA_FLAGS]) || isset($metadata[self::DATA_OWNER_EID]) || isset($metadata[self::DATA_CONTAINER_TYPE]) || isset($metadata[self::DATA_PLAYER_FLAGS])){
 			$metadata[self::DATA_PLAYER_FLAGS] = [self::DATA_TYPE_INT, $this->buildLegacyHorseFlags()];
 			$metadata[self::DATA_SWELL] = [self::DATA_TYPE_BYTE, $this->getLegacyHorseType()];
 		}
+		unset($metadata[self::DATA_OWNER_EID]);
 		if(isset($metadata[self::DATA_VARIANT]) || isset($metadata[self::DATA_MARK_VARIANT])){
 			$metadata[self::DATA_BOAT_COLOR] = [self::DATA_TYPE_INT, ($this->getVariant() & 0xFF) | (($this->getMarkVariant() & 0xFF) << 8)];
 			unset($metadata[self::DATA_VARIANT], $metadata[self::DATA_MARK_VARIANT]);
@@ -453,12 +454,15 @@ abstract class AbstractHorse extends Tamable{
 	public function onRiderLeave(Entity $entity) : void{
 		$this->cancelJumpCharge();
 		$this->jumpPower = 0.0;
+		$this->clientMoveTicks = 0;
+		$this->motion->x = 0.0;
+		$this->motion->z = 0.0;
 		$this->pitch = 0.0;
 		$this->headYaw = $this->yawOffset = $this->yaw;
 
 		$targets = $this->getViewers();
 		$this->sendData($targets);
-		$this->broadcastMovement();
+		$this->broadcastMovement(true);
 	}
 
 	public function saveNBT() : void{
@@ -594,7 +598,6 @@ abstract class AbstractHorse extends Tamable{
 			$this->getRiddenByEntity()->dismountEntity();
 		}
 		$this->jumpPower = 0;
-		$this->rearingCounter = 0;
 	}
 
 	public function canBePushed() : bool{

@@ -90,9 +90,9 @@ final class InboundTranslator{
 			case "player_command":
 				$stream->readVarInt();
 				$action = $stream->readVarInt();
-				$stream->readVarInt();
+				$data = $stream->readVarInt();
 				if($protocol >= JavaProtocol::PROTOCOL_26_1){
-					// 26.x removed PRESS_SHIFT_KEY (0) / RELEASE_SHIFT_KEY (1); shift is synced via player_input.
+					// 26.x removed PRESS_SHIFT_KEY (0) / RELEASE_SHIFT_KEY (1), shifting remaining actions by -2.
 					if($action === 0){
 						$player->stopSleep();
 					}elseif($action === 1){
@@ -104,6 +104,17 @@ final class InboundTranslator{
 						}
 					}elseif($action === 2){
 						$player->setSprinting(false);
+					}elseif($action === 3 && $player->isRiding()){
+						$riding = $player->getRidingEntity();
+						if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isSaddled()){
+							$riding->triggerRiderJump($data);
+						}
+					}elseif($action === 5 && $player->isRiding()){
+						$riding = $player->getRidingEntity();
+						if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isTamed() && $riding instanceof \pocketmine\inventory\InventoryHolder){
+							$player->setCurrentWindowType(WindowTypes::HORSE);
+							$player->addWindow($riding->getInventory());
+						}
 					}
 				}else{
 					if($action === 0){
@@ -125,10 +136,15 @@ final class InboundTranslator{
 						}
 					}elseif($action === 4){
 						$player->setSprinting(false);
+					}elseif($action === 5 && $player->isRiding()){
+						$riding = $player->getRidingEntity();
+						if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isSaddled()){
+							$riding->triggerRiderJump($data);
+						}
 					}elseif($action === 7 && $player->isRiding()){
 						$riding = $player->getRidingEntity();
 						if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isTamed() && $riding instanceof \pocketmine\inventory\InventoryHolder){
-							$player->setCurrentWindowType(\pocketmine\network\mcpe\protocol\types\WindowTypes::HORSE);
+							$player->setCurrentWindowType(WindowTypes::HORSE);
 							$player->addWindow($riding->getInventory());
 						}
 					}
@@ -148,12 +164,6 @@ final class InboundTranslator{
 					$player->setSneaking($sneaking);
 				}
 				if($player->isAlive()){
-					if($jumping && $player->isRiding()){
-						$riding = $player->getRidingEntity();
-						if($riding instanceof \pocketmine\entity\passive\AbstractHorse && $riding->isSaddled()){
-							$riding->setJumpPower(90.0);
-						}
-					}
 					if($sneaking && $player->isRiding()){
 						$player->dismountEntity();
 					}
@@ -265,6 +275,10 @@ final class InboundTranslator{
 				$windowId = $stream->readVarInt();
 				$session->forgetOpenWindow($windowId);
 				$player->doCloseInventory(true);
+				$openWin = $player->getWindow($windowId);
+				if($openWin !== null){
+					$player->removeWindow($openWin);
+				}
 				break;
 
 			case "pick_item_from_block":

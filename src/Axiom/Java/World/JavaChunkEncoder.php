@@ -16,6 +16,7 @@ use Axiom\Security\AntiCheatManager;
 use pocketmine\block\BlockIds;
 use pocketmine\level\format\Chunk;
 use pocketmine\level\Level;
+use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use function ceil;
 use function chr;
@@ -162,14 +163,50 @@ final class JavaChunkEncoder{
 		$biomes = $chunk->getBiomeIdArray();
 		$centerBiome = $biomes !== "" ? ord($biomes[0]) : 1;
 
+		$blockEntities = [];
+		foreach($chunk->getTiles() as $tile){
+			$tx = (int) $tile->x;
+			$ty = (int) $tile->y;
+			$tz = (int) $tile->z;
+			if($ty < 0 || $ty > 255){
+				continue;
+			}
+			$beType = self::legacyBlockIdToJavaBlockEntityType($chunk->getBlockId($tx & 0x0f, $ty, $tz & 0x0f));
+			if($beType === null){
+				continue;
+			}
+			$blockEntities[] = [
+				"packedXZ" => (($tx & 0x0f) << 4) | ($tz & 0x0f),
+				"y" => $ty,
+				"type" => $beType
+			];
+		}
+
 		return [
 			"x" => $chunk->getX(),
 			"z" => $chunk->getZ(),
 			"sections" => $sections,
 			"borders" => $borders,
 			"heights" => $heights,
-			"biomeId" => $centerBiome
+			"biomeId" => $centerBiome,
+			"blockEntities" => $blockEntities
 		];
+	}
+
+	public static function legacyBlockIdToJavaBlockEntityType(int $lid) : ?int{
+		return match($lid){
+			BlockIds::FURNACE, BlockIds::BURNING_FURNACE => 0,
+			BlockIds::CHEST => 1,
+			BlockIds::TRAPPED_CHEST => 2,
+			BlockIds::ENDER_CHEST => 3,
+			BlockIds::SIGN_POST, BlockIds::WALL_SIGN => 7,
+			BlockIds::ENCHANTING_TABLE => 13,
+			BlockIds::BEACON => 15,
+			BlockIds::SKULL_BLOCK => 16,
+			BlockIds::HOPPER_BLOCK => 18,
+			BlockIds::STANDING_BANNER, BlockIds::WALL_BANNER => 20,
+			default => null
+		};
 	}
 
 	/**
@@ -283,7 +320,17 @@ final class JavaChunkEncoder{
 		$out->writeVarInt(strlen($chunkBytes));
 		$out->writeBytes($chunkBytes);
 
-		$out->writeVarInt(0);
+		$blockEntities = $snapshot["blockEntities"] ?? [];
+		$out->writeVarInt(count($blockEntities));
+		if(!empty($blockEntities)){
+			$emptyNbt = new CompoundTag("");
+			foreach($blockEntities as $be){
+				$out->writeByte((int) $be["packedXZ"]);
+				$out->writeShort((int) $be["y"]);
+				$out->writeVarInt((int) $be["type"]);
+				$out->writeAnonymousNbt($emptyNbt);
+			}
+		}
 
 		$out->writeBitSet($skyLightMask);
 		$out->writeBitSet($blockLightMask);

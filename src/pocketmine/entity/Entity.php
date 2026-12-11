@@ -1427,7 +1427,9 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 					$entity->setGenericFlag(self::DATA_FLAG_WASD_CONTROLLED, true);
 				}
 
-				$this->setRotation($entity->yaw, $entity->pitch);
+				if(!($this instanceof Player)){
+					$this->setRotation($entity->yaw, $entity->pitch);
+				}
 				$this->setRidingEntity($entity);
 
 				$entity->passengers[$seatNumber] = $this->getId();
