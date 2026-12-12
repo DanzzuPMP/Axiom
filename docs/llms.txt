@@ -6,15 +6,15 @@
 
 ## Overview
 
-Axiom runs **classic MCPE (0.14.0–0.15.10)**, **modern Minecraft: Bedrock Edition (up to 1.26.66.1+ via RakNet & NetherNet WebRTC)**, and **Minecraft: Java Edition (1.21.4–26.x via TCP)** simultaneously inside one shared survival world—without external translation proxies such as GeyserMC or WaterdogPE.
+Axiom runs **classic MCPE (0.14.0–0.15.10)**, **modern Minecraft: Bedrock Edition (up to 1.26.70+ via RakNet & NetherNet WebRTC)**, and **Minecraft: Java Edition (1.21.4–26.x via TCP)** simultaneously inside one shared survival world—without external translation proxies such as GeyserMC or WaterdogPE.
 
 - **Website & Docs:** https://axiommc.bond
 - **Full AI Reference:** https://axiommc.bond/llms-full.txt
-- **Latest Version:** `AV1.3.1-6` (`PocketMine-MP.phar` / pre-bundled `Axiom.zip`)
+- **Latest Version:** `AV1.3.2` (`PocketMine-MP.phar` / pre-bundled `Axiom.zip`)
 - **Source & Releases:** https://github.com/DanzzuPMP/Axiom
 - **License:** LGPL-3.0
 
-## Key Capabilities (`AV1.3.1-6`)
+## Key Capabilities (`AV1.3.2`)
 
 - **Zero-Proxy Multi-Protocol Networking:** Native RakNet (`UDP 19132`), NetherNet WebRTC DataChannel + HTTP signaling, and native Java Edition TCP (`25565`) inside one process.
 - **Overworld, Nether & The End Generation:** Dual Overworld mode (`worldgen.mode: "axiom"` TerraForged-inspired highlands + custom Coastal Lighthouse `lighthouse.nbt`, or `"vanilla"`), vanilla Nether (`Bastion Remnant`, `Nether Fortress`, `Nether Fossils`, `Ruined Portal`) and The End (`End City` + `End Ship` from Mojang `.nbt` structures) with cross-edition `ChunkConverter` compatibility down to `0.15.10`.

@@ -180,7 +180,7 @@ class StartGamePacket extends DataPacket{
 	public $itemTable = null;
 
 	protected function decodePayload(){
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->decodePayload2225();
 			return;
 		}
@@ -478,7 +478,7 @@ class StartGamePacket extends DataPacket{
 	}
 
 	protected function encodePayload(){
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->encodePayload2225();
 			return;
 		}
@@ -791,7 +791,9 @@ class StartGamePacket extends DataPacket{
 		$this->putVarInt($this->editorWorldType);
 		$this->putBool($this->createdInEditorMode);
 		$this->putBool($this->exportedFromEditorMode);
-		$this->putByte($this->editorLevelMigrationVersion ?? 0);
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+			$this->putByte($this->editorLevelMigrationVersion ?? 0);
+		}
 		$this->putVarInt($this->time);
 		$this->putVarInt($this->eduEditionOffer);
 		$this->putBool($this->hasEduFeaturesEnabled);
@@ -899,7 +901,9 @@ class StartGamePacket extends DataPacket{
 		$this->editorWorldType = $this->getVarInt();
 		$this->createdInEditorMode = $this->getBool();
 		$this->exportedFromEditorMode = $this->getBool();
-		$this->editorLevelMigrationVersion = $this->getByte();
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+			$this->editorLevelMigrationVersion = $this->getByte();
+		}
 		$this->time = $this->getVarInt();
 		$this->eduEditionOffer = $this->getVarInt();
 		$this->hasEduFeaturesEnabled = $this->getBool();

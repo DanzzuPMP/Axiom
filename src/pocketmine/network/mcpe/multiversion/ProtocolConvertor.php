@@ -13,9 +13,15 @@ use pocketmine\network\mcpe\protocol\ProtocolInfo;
 
 abstract class ProtocolConvertor{
 	public final static function convertProtocol(int $playerProtocol) : int{
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_2259){
+			return ProtocolInfo::PROTOCOL_2259;
+		}
 		// Forward-compatible mapping for Bedrock 26.x+ (2220..2225+ including 26.66.1 and future/derivative protocols)
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_2220){
 			return ProtocolInfo::PROTOCOL_2225;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_2193){
+			return ProtocolInfo::PROTOCOL_2193;
 		}
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_924){
 			return ProtocolInfo::PROTOCOL_924;
@@ -39,8 +45,12 @@ abstract class ProtocolConvertor{
 			return ProtocolInfo::PROTOCOL_818;
 		}
 		switch($playerProtocol){
+			case ProtocolInfo::PROTOCOL_2259:
+				return ProtocolInfo::PROTOCOL_2259;
 			case ProtocolInfo::PROTOCOL_2225:
 				return ProtocolInfo::PROTOCOL_2225;
+			case ProtocolInfo::PROTOCOL_2193:
+				return ProtocolInfo::PROTOCOL_2193;
 			case ProtocolInfo::PROTOCOL_924:
 				return ProtocolInfo::PROTOCOL_924;
 			case ProtocolInfo::PROTOCOL_898:
@@ -311,8 +321,14 @@ abstract class ProtocolConvertor{
 	}
 
 	public static function convertChunkProtocol(int $playerProtocol) : int{
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_2259){
+			return ProtocolInfo::PROTOCOL_2259;
+		}
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_2220){
 			return ProtocolInfo::PROTOCOL_2225;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_2193){
+			return ProtocolInfo::PROTOCOL_2193;
 		}
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_924){
 			return ProtocolInfo::PROTOCOL_924;
@@ -336,8 +352,12 @@ abstract class ProtocolConvertor{
 			return ProtocolInfo::PROTOCOL_818;
 		}
 		switch($playerProtocol){
+			case ProtocolInfo::PROTOCOL_2259:
+				return ProtocolInfo::PROTOCOL_2259;
 			case ProtocolInfo::PROTOCOL_2225:
 				return ProtocolInfo::PROTOCOL_2225;
+			case ProtocolInfo::PROTOCOL_2193:
+				return ProtocolInfo::PROTOCOL_2193;
 			case ProtocolInfo::PROTOCOL_924:
 				return ProtocolInfo::PROTOCOL_924;
 			case ProtocolInfo::PROTOCOL_898:
@@ -520,8 +540,14 @@ abstract class ProtocolConvertor{
 	}
 
 	public static function convertCraftingProtocol(int $playerProtocol) : int{
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_2259){
+			return ProtocolInfo::PROTOCOL_2259;
+		}
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_2220){
 			return ProtocolInfo::PROTOCOL_2225;
+		}
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_2193){
+			return ProtocolInfo::PROTOCOL_2193;
 		}
 		if($playerProtocol >= ProtocolInfo::PROTOCOL_924){
 			return ProtocolInfo::PROTOCOL_924;
@@ -545,8 +571,12 @@ abstract class ProtocolConvertor{
 			return ProtocolInfo::PROTOCOL_818;
 		}
 		switch($playerProtocol){
+			case ProtocolInfo::PROTOCOL_2259:
+				return ProtocolInfo::PROTOCOL_2259;
 			case ProtocolInfo::PROTOCOL_2225:
 				return ProtocolInfo::PROTOCOL_2225;
+			case ProtocolInfo::PROTOCOL_2193:
+				return ProtocolInfo::PROTOCOL_2193;
 			case ProtocolInfo::PROTOCOL_924:
 				return ProtocolInfo::PROTOCOL_924;
 			case ProtocolInfo::PROTOCOL_898:

@@ -92,12 +92,17 @@ final class Session{
 
 		try{
 			$channel = $this->channels->get($reliability);
+			if($channel->isClosed()){
+				$this->forciblyDisconnect($this->getTransportDisconnectReason());
+				return;
+			}
 			foreach($segments as $segment){
 				$channel->send($segment);
 				$this->queuedBytes[$reliability->name] += strlen($segment);
 			}
 		}catch(TransportException $e){
-			$this->forciblyDisconnect(DisconnectReason::SEND_FAILED);
+			$reason = $this->channels->get($reliability)->isClosed() ? $this->getTransportDisconnectReason() : DisconnectReason::SEND_FAILED;
+			$this->forciblyDisconnect($reason);
 
 			throw new SessionException("Failed to send on channel " . $reliability->getChannelLabel() . ": " . $e->getMessage(), 0, $e);
 		}

@@ -1,4 +1,4 @@
-# Axiom Cross-Edition Minecraft Server — Complete Technical Reference (`AV1.3.1-6`)
+# Axiom Cross-Edition Minecraft Server — Complete Technical Reference (`AV1.3.2`)
 
 ## Identity & Disambiguation
 
@@ -7,7 +7,7 @@
 - **GitHub Repository:** https://github.com/DanzzuPMP/Axiom
 - **Author / Maintainer:** DanzzuPMP (Discord: `danzupmp`)
 - **Engine Runtime:** PHP 8.3 ZTS (derived from PocketMine-MP, licensed under LGPL-3.0)
-- **What Axiom IS:** Standalone cross-edition Minecraft server software allowing legacy MCPE (`0.14.0–0.15.10`), modern Minecraft Bedrock Edition (`1.21–1.26.66.1+`), and Minecraft Java Edition (`1.21.4–26.x`) players to join the exact same server and world natively without Geyser, Floodgate, or external proxies.
+- **What Axiom IS:** Standalone cross-edition Minecraft server software allowing legacy MCPE (`0.14.0–0.15.10`), modern Minecraft Bedrock Edition (`1.21–1.26.70+`), and Minecraft Java Edition (`1.21.4–26.x`) players to join the exact same server and world natively without Geyser, Floodgate, or external proxies.
 - **What Axiom IS NOT:** Not related to the "Axiom" Fabric/Java client creative-building / WorldEdit mod.
 
 ---
@@ -16,7 +16,7 @@
 
 1. **Minecraft Pocket Edition (Classic Legacy):** `0.14.0 – 0.15.10` (`RakNet UDP`)
    - Built-in `ChunkConverter` protocol downgrades (`CONCRETE -> STAINED_CLAY`, `PURPUR_*`, `END_*`, `DRAGON_EGG -> OBSIDIAN`, `CHAIN_BLOCK -> IRON_BARS`, etc.) prevent crashes and `248 INFO_UPDATE` blocks on pre-1.0 clients.
-2. **Minecraft Bedrock Edition (Modern):** Up to `1.26.66.1+`
+2. **Minecraft Bedrock Edition (Modern):** Up to `1.26.70+`
    - Dual transport via native `RakNet` and `NetherNet` WebRTC DataChannel + HTTP signaling.
    - Xbox Live (`xbox-auth`) support and skin parity across clients.
 3. **Minecraft Java Edition:** `1.21.4 – 26.x`
@@ -24,7 +24,7 @@
 
 ---
 
-## Recent Feature Set (`AV1.3.0` – `AV1.3.1-6`)
+## Recent Feature Set (`AV1.3.0` – `AV1.3.2`)
 
 ### 1. Consolidated `/axiom` Administration Command
 - `/axiom info` — Engine version, supported editions & protocols

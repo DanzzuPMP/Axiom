@@ -24,6 +24,24 @@ class TransferPacket extends DataPacket{
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_729){
 			$this->reloadWorld = $this->getBool();
 		}
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+			if($this->getBool()){
+				$this->getUUID(); // gatheringJoinInfo
+				$this->getString();
+				$this->getString();
+			}
+			if($this->getBool()){
+				// TransferUIOptions
+				for($i = 0; $i < 4; ++$i){
+					if($this->getBool()){
+						$this->getString();
+					}
+				}
+				if($this->getBool()){ $this->getString(); }
+				if($this->getBool()){ $this->getBool(); }
+				if($this->getBool()){ $this->getLFloat(); }
+			}
+		}
 	}
 
 	protected function encodePayload(){
@@ -31,6 +49,10 @@ class TransferPacket extends DataPacket{
         $this->putLShort($this->port);
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_729){
 			$this->putBool($this->reloadWorld);
+		}
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+			$this->putBool(false); // gatheringJoinInfo
+			$this->putBool(false); // uiOptions
 		}
 	}
 

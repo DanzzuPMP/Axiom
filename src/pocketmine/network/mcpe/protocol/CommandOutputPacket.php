@@ -84,6 +84,11 @@ class CommandOutputPacket extends DataPacket{
 		for($i = 0, $size = $this->getUnsignedVarInt(); $i < $size; ++$i){
 			$message->parameters[] = $this->getString();
 		}
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+			if($this->getBool()){
+				$this->getString(); // rawMessage
+			}
+		}
 
 		return $message;
 	}
@@ -133,6 +138,9 @@ class CommandOutputPacket extends DataPacket{
 		$this->putUnsignedVarInt(count($message->parameters));
 		foreach($message->parameters as $parameter){
 			$this->putString($parameter);
+		}
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+			$this->putBool(false); // rawMessage
 		}
 	}
 

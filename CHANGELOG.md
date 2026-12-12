@@ -2,6 +2,26 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.2
+
+Bedrock `26.50–26.70` protocol support & persona/NetherNet fixes, `1.21.130` (`proto=898`) Creative category regression fix, classic MCPE `0.14.0`/`0.14.3` chunk-hack stability, and `0.15.10` block-place sound fallback.
+
+### Fixed & Improved
+
+- **Bedrock `26.70` (`proto=2259`) Wire Alignment (`ProtocolInfo`, `ProtocolConvertor`, `PacketPool`, `PacketsIds2259`, `NetworkSettingsPacket`, `TextPacket`, `PlaySoundPacket`, `TransferPacket`, `CommandOutputPacket`, `CommandBlockUpdatePacket`, `StructureBlockUpdatePacket`):**
+  - Added native `PROTOCOL_2259` mapping and packet ID table (removing deprecated `ADD_VOLUME_ENTITY_PACKET` and `REMOVE_VOLUME_ENTITY_PACKET`).
+  - Added trailing protocol `2259` wire fields (`NetworkSettingsPacket::$sctpRecoveryProfile`, `TextPacket::$queue` on translation/popup messages, `PlaySoundPacket`, `TransferPacket`, `CommandOutputMessage`, `CommandBlockUpdatePacket`, `StructureBlockUpdatePacket`).
+- **Bedrock `26.50` (`proto=2193`) Compatibility & Transaction Split (`ProtocolInfo`, `ProtocolConvertor`, `PacketPool`, `BlockPalette`, `ItemPalette`, `CommandArgumentTypeIds`, `PlayerListPacket`, `PlayerSkinPacket`, `StartGamePacket`, `LevelChunkPacket`, `NetworkBinaryStream`, transaction data):**
+  - Enabled `PROTOCOL_2193` pre-login acceptance, palette fallback, and packet routing while preserving `< 2225` vs `>= 2225` field boundaries (`Skin.PlayFabId`, `StartGamePacket`, `LevelChunkPacket`, `UseItemTransactionData`, `ReleaseItemTransactionData`, `UseItemOnEntityTransactionData`, `PlayerAuthInputPacket`).
+- **Bedrock `26.40+` / `26.60–26.66` Persona Tint Wire Mapping & NetherNet Stability (`NetworkBinaryStream`, `Session`, `Player`):**
+  - Mapped persona tint piece types on `>= PROTOCOL_2193` (`personaPieceTintWireType` / `personaPieceTintLoginType`) so wire packets emit `mouth` / `eyes` instead of raw `persona_mouth`, eliminating `PlayerListPacket` (`0x3f`) validation disconnects.
+  - Guarded closed WebRTC channels in `Session::send()` (both pre-send and on `TransportException`) to report `PEER_DISCONNECT` / `CONNECTION_FAILED` instead of `SEND_FAILED`, and capped `NetherNetInterface` initial chunk bursts in `Player::sendNextChunk()`.
+- **Bedrock `1.21.130` (`proto=898`) `CreativeGroupEntry` Fix (`CreativeGroupEntry`):**
+  - Restricted 1-byte `categoryId` encoding/decoding to `>= PROTOCOL_2193`, restoring `int32` (`getLInt`/`putLInt`) for protocols `776–1001` (`1.21.60–1.26.35`, including `1.21.130` `proto=898`).
+- **Classic MCPE `0.14.0`/`0.14.3` Stability & `0.15.10` Place Sound (`Player`, `Level`):**
+  - Fixed operator precedence in `Player::onUpdate()` (`!$this->getProtocol() < ProtocolInfo::PROTOCOL_130` -> `$this->getProtocol() < ProtocolInfo::PROTOCOL_130`) and gated `< PROTOCOL_130` `chunkHack` with `$chunkHackDone` to trigger once after initial spawn chunks finish instead of spamming `ChunkRadiusUpdatedPacket` on every chunk.
+  - Added `LevelEventPacket::EVENT_SOUND_DOOR_BUMP` fallback in `Level::broadcastLevelSoundEvent()` for non-Java `< PROTOCOL_90` viewers when placing blocks.
+
 ## AV1.3.1-6
 
 Multi-version regression & stability fixes across classic MCPE (`0.14–0.15`), Bedrock (`1.21.50–1.26.66+`, especially `1.21.130` protocol `898`), Java Edition windows, and AntiCheat/Entity tick safety.

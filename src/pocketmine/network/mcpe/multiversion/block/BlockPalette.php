@@ -70,6 +70,7 @@ class BlockPalette{
     public static function getPalettePools() : array{
         return [
             ProtocolInfo::PROTOCOL_2225 => new BlockPalette2225(),
+            ProtocolInfo::PROTOCOL_2193 => new BlockPalette2225(),
             ProtocolInfo::PROTOCOL_800 => new BlockPalette800(),
             ProtocolInfo::PROTOCOL_786 => new BlockPalette786(),
             ProtocolInfo::PROTOCOL_776 => new BlockPalette776(),
@@ -134,7 +135,7 @@ class BlockPalette{
                         $asyncPool = null;
                     }
 
-                    if($protocol >= ProtocolInfo::PROTOCOL_2225 || $asyncPool === null){
+                    if($protocol >= ProtocolInfo::PROTOCOL_2193 || $asyncPool === null){
                         $paletteClass::init();
                         self::$palettes[$protocol] = $paletteClass;
                         krsort(self::$palettes);

@@ -29,6 +29,9 @@ class StructureBlockUpdatePacket extends DataPacket{
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_553){
             $this->waterlogged = $this->getBool();
 		}
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+			$this->getBool(); // keepStructureVoid
+		}
 	}
 
 	protected function encodePayload(){
@@ -37,6 +40,9 @@ class StructureBlockUpdatePacket extends DataPacket{
         $this->putBool($this->isPowered);
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_553){
             $this->putBool($this->waterlogged);
+		}
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+			$this->putBool(false); // keepStructureVoid
 		}
 	}
 

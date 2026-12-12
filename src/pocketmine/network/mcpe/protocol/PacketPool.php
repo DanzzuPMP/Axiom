@@ -59,6 +59,7 @@ use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds786;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds800;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds818;
 use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds2225;
+use pocketmine\network\mcpe\protocol\PacketsIds\PacketsIds2259;
 use pocketmine\utils\Binary;
 use ReflectionClass;
 use SplFixedArray;
@@ -67,7 +68,9 @@ use function ord;
 
 class PacketPool {
     private const PROTOCOL_POOL = [
+        ProtocolInfo::PROTOCOL_2259 => PacketsIds2259::class,
         ProtocolInfo::PROTOCOL_2225 => PacketsIds2225::class,
+        ProtocolInfo::PROTOCOL_2193 => PacketsIds2225::class,
         ProtocolInfo::PROTOCOL_818 => PacketsIds818::class,
 		ProtocolInfo::PROTOCOL_800 => PacketsIds800::class,
         ProtocolInfo::PROTOCOL_786 => PacketsIds786::class,

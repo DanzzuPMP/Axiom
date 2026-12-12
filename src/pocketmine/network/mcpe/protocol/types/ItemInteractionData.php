@@ -37,7 +37,7 @@ final class ItemInteractionData{
     public static function read(NetworkBinaryStream $in) : self{
         $requestId = $in->getVarInt();
         $requestChangedSlots = [];
-        if($in->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+        if($in->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
             if($in->getBool()){
                 $len = $in->getUnsignedVarInt();
                 for($i = 0; $i < $len; ++$i){
@@ -57,7 +57,7 @@ final class ItemInteractionData{
 
     public function write(NetworkBinaryStream $out) : void{
         $out->putVarInt($this->requestId);
-        if($out->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+        if($out->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
             if(count($this->requestChangedSlots) > 0){
                 $out->putBool(true);
                 $out->putUnsignedVarInt(count($this->requestChangedSlots));

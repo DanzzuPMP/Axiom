@@ -100,7 +100,7 @@ class ChunkRequestTask extends AsyncTask{
 		    $legacyToRuntime = function(int $blockId, int $meta) use ($palette) : int{
 			    return $palette::toStaticRuntimeId($blockId, $meta);
 		    };
-		}elseif($protocol >= \pocketmine\network\mcpe\protocol\ProtocolInfo::PROTOCOL_2225){
+		}elseif($protocol >= \pocketmine\network\mcpe\protocol\ProtocolInfo::PROTOCOL_2193){
 			if(!self::$workerPalette2225Ready){
 				\pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette2225::init();
 				self::$workerPalette2225Ready = true;

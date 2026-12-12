@@ -35,7 +35,7 @@ class InventoryTransactionPacket extends DataPacket{
 	public $trData;
 
 	protected function decodePayload(){
-        if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+        if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
             $this->requestId = $this->readLegacyItemStackRequestId();
             $this->requestChangedSlots = [];
             if($this->getBool()){
@@ -76,7 +76,7 @@ class InventoryTransactionPacket extends DataPacket{
 	}
 
 	protected function encodePayload(){
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->writeLegacyItemStackRequestId($this->requestId);
 			if($this->requestChangedSlots !== null && count($this->requestChangedSlots) > 0){
 				$this->putBool(true);

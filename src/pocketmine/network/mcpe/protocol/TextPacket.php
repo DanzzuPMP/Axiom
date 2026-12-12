@@ -67,6 +67,7 @@ class TextPacket extends DataPacket{
 	public $xboxUserId = "";
 	public $platformChatId = "";
 	public $filteredMessage = null;
+	public $queue = false;
 
 	protected function decodePayload(){
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
@@ -104,6 +105,9 @@ class TextPacket extends DataPacket{
 					}
 					for($i = 0; $i < $count; ++$i){
 						$this->parameters[] = $this->getString();
+					}
+					if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+						$this->queue = $this->getBool();
 					}
 					break;
 			}
@@ -228,6 +232,9 @@ class TextPacket extends DataPacket{
 					$this->putUnsignedVarInt(count($this->parameters));
 					foreach($this->parameters as $p){
 						$this->putString((string) $p);
+					}
+					if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+						$this->putBool((bool) ($this->queue ?? false));
 					}
 					break;
 			}

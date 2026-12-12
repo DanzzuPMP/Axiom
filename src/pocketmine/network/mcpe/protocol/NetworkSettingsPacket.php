@@ -25,14 +25,16 @@ class NetworkSettingsPacket extends DataPacket{
 	private $enableClientThrottling;
 	private $clientThrottleThreshold;
 	private $clientThrottleScalar;
+	private int $sctpRecoveryProfile = 0;
 
-	public static function create(int $compressionThreshold, int $compressionAlgorithm, bool $enableClientThrottling, int $clientThrottleThreshold, float $clientThrottleScalar) : self{
+	public static function create(int $compressionThreshold, int $compressionAlgorithm, bool $enableClientThrottling, int $clientThrottleThreshold, float $clientThrottleScalar, int $sctpRecoveryProfile = 0) : self{
 		$result = new self;
 		$result->compressionThreshold = $compressionThreshold;
 		$result->compressionAlgorithm = $compressionAlgorithm;
 		$result->enableClientThrottling = $enableClientThrottling;
 		$result->clientThrottleThreshold = $clientThrottleThreshold;
 		$result->clientThrottleScalar = $clientThrottleScalar;
+		$result->sctpRecoveryProfile = $sctpRecoveryProfile;
 		return $result;
 	}
 
@@ -59,6 +61,9 @@ class NetworkSettingsPacket extends DataPacket{
 	    	$this->enableClientThrottling = $this->getBool();
 	    	$this->clientThrottleThreshold = $this->getByte();
 	    	$this->clientThrottleScalar = $this->getLFloat();
+			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+				$this->sctpRecoveryProfile = $this->getByte();
+			}
 		}
 	}
 
@@ -69,6 +74,9 @@ class NetworkSettingsPacket extends DataPacket{
 	    	$this->putBool($this->enableClientThrottling);
 	    	$this->putByte($this->clientThrottleThreshold);
 	    	$this->putLFloat($this->clientThrottleScalar);
+			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+				$this->putByte($this->sctpRecoveryProfile);
+			}
 		}
 	}
 

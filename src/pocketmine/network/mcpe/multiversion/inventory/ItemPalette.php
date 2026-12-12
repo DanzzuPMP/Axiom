@@ -48,6 +48,7 @@ class ItemPalette{
     public static function init() : void{
         $pool = [
             ProtocolInfo::PROTOCOL_2225 => new ItemPalette2225(),
+            ProtocolInfo::PROTOCOL_2193 => new ItemPalette2225(),
             ProtocolInfo::PROTOCOL_800 => new ItemPalette800(),
             ProtocolInfo::PROTOCOL_786 => new ItemPalette786(),
             ProtocolInfo::PROTOCOL_776 => new ItemPalette776(),

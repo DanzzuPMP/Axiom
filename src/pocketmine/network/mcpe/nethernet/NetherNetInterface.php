@@ -308,7 +308,7 @@ class NetherNetInterface implements AdvancedSourceInterface, ServerEventListener
 		$isOnline = $this->server->getOnlineMode();
 		return new ServerInfo(
 			serverName: $this->server->getMotd(),
-			protocol: ProtocolInfo::PROTOCOL_2225,
+			protocol: ProtocolInfo::PROTOCOL_2259,
 			gameVersion: ProtocolInfo::MINECRAFT_VERSION_NETWORK,
 			levelName: $this->server->getName(),
 			gameType: GameType::SURVIVAL,

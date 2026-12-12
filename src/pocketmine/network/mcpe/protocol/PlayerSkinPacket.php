@@ -55,7 +55,7 @@ class PlayerSkinPacket extends DataPacket{
 	    	$this->newSkinName = $this->getString();
 	    	$this->oldSkinName = $this->getString();
 	    	if($this->getProtocol() === ProtocolInfo::PROTOCOL_390 || ($this->getProtocol() >= ProtocolInfo::PROTOCOL_401 && $this->getProtocol() !== ProtocolInfo::PROTOCOL_402)){
-				if($this->getProtocol() < ProtocolInfo::PROTOCOL_2225){
+				if($this->getProtocol() < ProtocolInfo::PROTOCOL_2193){
 					$this->getBool(); 
 				}
 	    	}
@@ -93,7 +93,7 @@ class PlayerSkinPacket extends DataPacket{
 	    	$this->putString($this->newSkinName);
 	    	$this->putString($this->oldSkinName);
 	    	if($this->getProtocol() === ProtocolInfo::PROTOCOL_390 || ($this->getProtocol() >= ProtocolInfo::PROTOCOL_401 && $this->getProtocol() !== ProtocolInfo::PROTOCOL_402)){
-				if($this->getProtocol() < ProtocolInfo::PROTOCOL_2225){
+				if($this->getProtocol() < ProtocolInfo::PROTOCOL_2193){
 					$this->putBool($this->skin->getSerializedSkin()->isTrustedSkin());
 				}
 	    	}

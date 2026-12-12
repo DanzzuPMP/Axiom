@@ -33,11 +33,19 @@ class PlaySoundPacket extends DataPacket{
 		$this->z /= 8;
 		$this->volume = $this->getLFloat();
 		$this->pitch = $this->getLFloat();
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->loopCount = $this->getVarInt();
 			$this->bypassListenerRangeCheck = $this->getBool();
 			$this->serverSoundHandle = $this->getBool() ? $this->getLLong() : null;
 			$this->playbackPositionSeconds = $this->getBool() ? $this->getLFloat() : null;
+			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+				if($this->getBool()){
+					$this->getLFloat(); // startDelaySeconds
+				}
+				if($this->getBool()){
+					$this->getEntityRuntimeId(); // attachOptions.entityRuntimeId
+				}
+			}
 		}
 	}
 
@@ -46,7 +54,7 @@ class PlaySoundPacket extends DataPacket{
 		$this->putBlockPosition((int) ($this->x * 8), (int) ($this->y * 8), (int) ($this->z * 8));
         $this->putLFloat($this->volume);
         $this->putLFloat($this->pitch);
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->putVarInt($this->loopCount ?? 0);
 			$this->putBool($this->bypassListenerRangeCheck ?? false);
 			$this->putBool($this->serverSoundHandle !== null);
@@ -56,6 +64,10 @@ class PlaySoundPacket extends DataPacket{
 			$this->putBool($this->playbackPositionSeconds !== null);
 			if($this->playbackPositionSeconds !== null){
 				$this->putLFloat($this->playbackPositionSeconds);
+			}
+			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+				$this->putBool(false); // startDelaySeconds
+				$this->putBool(false); // attachOptions
 			}
 		}
 	}

@@ -60,6 +60,9 @@ class CommandBlockUpdatePacket extends DataPacket{
 	    	$this->tickDelay = $this->getLInt();
 	    	$this->executeOnFirstTick = $this->getBool();
 		}
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+			$this->getBool(); // lastOutputIsRawMessage
+		}
 	}
 
 	protected function encodePayload(){
@@ -85,6 +88,9 @@ class CommandBlockUpdatePacket extends DataPacket{
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_360){
             $this->putLInt($this->tickDelay);
             $this->putBool($this->executeOnFirstTick);
+		}
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2259){
+			$this->putBool(false); // lastOutputIsRawMessage
 		}
 	}
 

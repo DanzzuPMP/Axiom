@@ -498,6 +498,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 	private $fxTickInterval = self::DEFAULT_FX_INTERVAL_TICKS;
 
 	protected $chunkHack = 0;
+	protected $chunkHackDone = false;
 
 	public function getLeaveMessage(){
 		if($this->spawned){
@@ -690,7 +691,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$this->spawnThreshold = (int) (min($this->viewDistance, $this->server->getProperty("chunk-sending.spawn-radius", 4)) ** 2 * M_PI);
 		if($this->javaClient){
 			$this->spawnThreshold = 1;
-		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->spawnThreshold = min($this->spawnThreshold, 16);
 		}
 
@@ -810,7 +811,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		if($this->javaClient){
 			$this->chunksPerTick = max($this->chunksPerTick, 10);
 			$this->spawnThreshold = min($this->spawnThreshold, 16);
-		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->spawnThreshold = min($this->spawnThreshold, 16);
 		}
 		$this->gamemode = $this->server->getGamemode();
@@ -1134,10 +1135,6 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			return;
 		}
 
-		if($this->getProtocol() < ProtocolInfo::PROTOCOL_130){
-			$this->chunkHack = 2;
-		}
-
 		$this->usedChunks[Level::chunkHash($x, $z)] = true;
 		$this->dataPacket($payload);
 
@@ -1153,6 +1150,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			$this->sendPlayStatus(PlayStatusPacket::PLAYER_SPAWN);
 			if($this->getProtocol() < ProtocolInfo::PROTOCOL_274){
 			    $this->doFirstSpawn();
+			}
+			if($this->getProtocol() < ProtocolInfo::PROTOCOL_130 and !$this->chunkHackDone){
+				$this->chunkHack = 2;
+				$this->chunkHackDone = true;
 			}
 
 			$this->spawnChunkLoadCount = -1;
@@ -1173,6 +1174,8 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
         }
         if($this->javaClient){
             $limit = max($limit, 10);
+        }elseif($this->interface instanceof \pocketmine\network\mcpe\nethernet\NetherNetInterface){
+            $limit = min($limit, 6);
         }
         $count = 0;
         foreach ($this->loadQueue as $index => $distance) {
@@ -2209,7 +2212,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
                 $this->getTransactionQueue()->execute();
             }
 
-			if(!$this->getProtocol() < ProtocolInfo::PROTOCOL_130 and $this->chunkHack > 0){
+			if($this->getProtocol() < ProtocolInfo::PROTOCOL_130 and $this->chunkHack > 0){
 				--$this->chunkHack;
 				if($this->chunkHack === 0){
 					$pk = new ChunkRadiusUpdatedPacket();
@@ -2952,7 +2955,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
 		$spawnPosition = $this->getSpawn();
 
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->sendDataPacket(new JigsawStructureDataPacket());
 			$this->sendDataPacket(new VoxelShapesPacket());
 		}
@@ -6243,6 +6246,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 			if($this->spawnChunkLoadCount !== -1){
 				$this->spawnChunkLoadCount = 0;
 			}
+			$this->chunkHackDone = false;
 			$this->stopSleep();
 
 			$this->forceMoveSync = $pos->asVector3();

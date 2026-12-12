@@ -33,7 +33,7 @@ final class CreativeGroupEntry{
             $icon = ItemFactory::get($in->getLInt());
             $in->getUnsignedVarInt(); 
             return new self(0, $categoryName, $icon);
-        }elseif($in->getProtocol() >= ProtocolInfo::PROTOCOL_776){
+        }elseif($in->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
             $categoryId = $in->getByte();
             $categoryName = $in->getString();
             $icon = $in->getSlot(false);
@@ -51,7 +51,7 @@ final class CreativeGroupEntry{
             $out->putString($this->categoryName);
             $out->putLInt($this->icon->getId());
             $out->putUnsignedVarInt(0); 
-        }elseif($out->getProtocol() >= ProtocolInfo::PROTOCOL_776){
+        }elseif($out->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
             $out->putByte($this->categoryId);
             $out->putString($this->categoryName);
             $out->putSlot($this->icon, false);

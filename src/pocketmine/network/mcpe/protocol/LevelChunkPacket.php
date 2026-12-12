@@ -112,7 +112,7 @@ class LevelChunkPacket extends DataPacket{
 
 	protected function decodePayload() : void{
 		$this->chunkPosition = ChunkPosition::read($this);
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->dimensionId = $this->getVarInt();
 			$this->subChunkCount = $this->getUnsignedVarInt();
 			if($this->getBool()){
@@ -130,7 +130,9 @@ class LevelChunkPacket extends DataPacket{
 				$this->usedBlobHashes[] = $this->getLLong();
 			}
 			$this->extraPayload = $this->getString();
-			$this->clientBiomeUpdate = $this->getBool();
+			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+				$this->clientBiomeUpdate = $this->getBool();
+			}
 			return;
 		}
 
@@ -158,7 +160,7 @@ class LevelChunkPacket extends DataPacket{
 
 	protected function encodePayload() : void{
 		$this->chunkPosition->write($this);
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->putVarInt($this->dimensionId);
 			$this->putUnsignedVarInt($this->subChunkCount);
 			if($this->subChunkRequestLimit !== null){
@@ -173,7 +175,9 @@ class LevelChunkPacket extends DataPacket{
 				$this->putLLong($hash);
 			}
 			$this->putString($this->extraPayload);
-			$this->putBool($this->clientBiomeUpdate);
+			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+				$this->putBool($this->clientBiomeUpdate);
+			}
 			return;
 		}
 

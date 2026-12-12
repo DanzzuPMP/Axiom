@@ -89,15 +89,14 @@ class UseItemTransactionData extends TransactionData{
 	}
 
 	protected function decodeData(NetworkBinaryStream $stream) : void{
-		// Bedrock 2225 encodes actionType as ZigZag signed VarInt instead of unsigned VarInt.
-		$this->actionType = $stream->getProtocol() >= ProtocolInfo::PROTOCOL_2225 ? $stream->getVarInt() : $stream->getUnsignedVarInt();
+		$this->actionType = $stream->getProtocol() >= ProtocolInfo::PROTOCOL_2193 ? $stream->getVarInt() : $stream->getUnsignedVarInt();
 		if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_712){
-			$this->triggerType = TriggerType::fromPacket($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2225 ? $stream->getByte() : $stream->getUnsignedVarInt());
+			$this->triggerType = TriggerType::fromPacket($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2193 ? $stream->getByte() : $stream->getUnsignedVarInt());
 		}
 		$x = $y = $z = 0;
 		$stream->getBlockPosition($x, $y, $z);
 		$this->blockPos = new Vector3($x, $y, $z);
-		if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->face = $stream->getByte();
 		}else{
 			$this->face = $stream->getVarInt();
@@ -123,20 +122,20 @@ class UseItemTransactionData extends TransactionData{
 	}
 
 	protected function encodeData(NetworkBinaryStream $stream) : void{
-		if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$stream->putVarInt($this->actionType);
 		}else{
 			$stream->putUnsignedVarInt($this->actionType);
 		}
 		if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_712){
-			if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+			if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 				$stream->putByte($this->triggerType?->value ?? 0);
 			}else{
 				$stream->putUnsignedVarInt($this->triggerType?->value ?? 0);
 			}
 		}
 		$stream->putBlockPosition($this->blockPos->x, $this->blockPos->y, $this->blockPos->z);
-		if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$stream->putByte($this->face);
 		}else{
 			$stream->putVarInt($this->face);

@@ -17,7 +17,7 @@ final class CommandArgumentTypeIds{
 	}
 
 	public const COMMAND_ARGUMENT_TYPE_IDS = [
-		ProtocolInfo::PROTOCOL_2225 => [
+		ProtocolInfo::PROTOCOL_2193 => [
             "ARG_TYPE_INT" => 1,
 			"ARG_TYPE_FLOAT" => 3,
             "ARG_TYPE_VALUE" => 4,

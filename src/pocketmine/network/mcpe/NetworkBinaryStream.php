@@ -106,9 +106,42 @@ class NetworkBinaryStream extends BinaryStream{
         $this->putLInt($uuid->getPart(2));
 	}
 
+	private const PERSONA_PIECE_TINT_WIRE_MAP = [
+		"persona_hand" => "hands",
+		"persona_facial_hair" => "facialhair",
+		"persona_face_accessory" => "faceaccessory",
+		"persona_left_leg" => "leftleg",
+		"persona_right_leg" => "rightleg",
+		"persona_left_arm" => "leftarm",
+		"persona_right_arm" => "rightarm",
+		"persona_classic_skin" => "classicskin",
+	];
+
+	private static function personaPieceTintWireType(string $pieceType) : string{
+		if(isset(self::PERSONA_PIECE_TINT_WIRE_MAP[$pieceType])){
+			return self::PERSONA_PIECE_TINT_WIRE_MAP[$pieceType];
+		}
+		return substr($pieceType, 0, 8) === "persona_" ? substr($pieceType, 8) : $pieceType;
+	}
+
+	private static function personaPieceTintLoginType(string $pieceType) : string{
+		static $reverse = null;
+		if($reverse === null){
+			$reverse = array_flip(self::PERSONA_PIECE_TINT_WIRE_MAP);
+		}
+		if(isset($reverse[$pieceType])){
+			return $reverse[$pieceType];
+		}
+		if($pieceType === "unsupported" || substr($pieceType, 0, 8) === "persona_"){
+			return $pieceType;
+		}
+		return "persona_" . $pieceType;
+	}
+
 	public function getSkin() : Skin{
 		$skinId = $this->getString();
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
+			$skinPlayFabId = $this->getProtocol() < ProtocolInfo::PROTOCOL_2225 ? $this->getString() : "";
 			$skinResourcePatch = $this->getString();
 			$skinData = $this->getSkinImage();
 			$animationCount = $this->getUnsignedVarInt();
@@ -143,7 +176,7 @@ class NetworkBinaryStream extends BinaryStream{
 			$pieceTintColorCount = $this->getUnsignedVarInt();
 			$pieceTintColors = [];
 			for($i = 0; $i < $pieceTintColorCount; ++$i){
-				$pieceType = $this->getString();
+				$pieceType = self::personaPieceTintLoginType($this->getString());
 				$colors = [];
 				for($j = 0; $j < 4; ++$j){
 					$colors[] = Color::fromARGB($this->getLInt())->toHexString();
@@ -157,7 +190,7 @@ class NetworkBinaryStream extends BinaryStream{
 			$override = $this->getBool();
 			$trustedSkinFlag = $this->getString();
 			$profileHash = $this->getString();
-			return (new SerializedSkin($skinId, "", $skinData, $capeId, $capeData, $skinResourcePatch, $geometryData, $geometryDataVersion, $animationData, $animations, $premium, $persona, $capeOnClassic, $fullSkinId, $armSize, $skinColor, SplFixedArray::fromArray($personaPieces), SplFixedArray::fromArray($pieceTintColors), $isPrimaryUser, $override))->toSkin();
+			return (new SerializedSkin($skinId, $skinPlayFabId, $skinData, $capeId, $capeData, $skinResourcePatch, $geometryData, $geometryDataVersion, $animationData, $animations, $premium, $persona, $capeOnClassic, $fullSkinId, $armSize, $skinColor, SplFixedArray::fromArray($personaPieces), SplFixedArray::fromArray($pieceTintColors), $isPrimaryUser, $override))->toSkin();
 		}
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_425){
 	    	$skinPlayFabId = $this->getString();
@@ -249,7 +282,10 @@ class NetworkBinaryStream extends BinaryStream{
 	public function putSkin(Skin $skin){
 	    $skin = $skin->getSerializedSkin();
 		$this->putString($skin->getSkinId());
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
+			if($this->getProtocol() < ProtocolInfo::PROTOCOL_2225){
+				$this->putString($skin->getPlayFabId());
+			}
 			$resourcePatch = $skin->getResourcePatch();
 			if($resourcePatch === ""){
 				$resourcePatch = '{"geometry":{"default":"geometry.humanoid.custom"}}';
@@ -308,7 +344,7 @@ class NetworkBinaryStream extends BinaryStream{
 			$pieceTintColors = $skin->getPieceTintColors();
 			$this->putUnsignedVarInt(count($pieceTintColors));
 			foreach($pieceTintColors as $tint){
-				$this->putString($tint->getPieceType());
+				$this->putString(self::personaPieceTintWireType($tint->getPieceType()));
 				$colors = $tint->getColors();
 				for($j = 0; $j < 4; ++$j){
 					$color = $colors[$j] ?? null;
@@ -662,7 +698,7 @@ class NetworkBinaryStream extends BinaryStream{
 	}
 
 	public function getItemStack(bool $withStackId = true) : Item{
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			if($withStackId){
 				$netId = $this->getSignedLShort();
 				$cnt = $this->getLShort();
@@ -853,7 +889,7 @@ class NetworkBinaryStream extends BinaryStream{
 	}
 
 	public function putItemStack(Item $item, bool $withStackId = true) : void{
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			if($item->getId() === 0){
 				if($withStackId){
 					$this->putLShort(0);
@@ -934,7 +970,7 @@ class NetworkBinaryStream extends BinaryStream{
 			}
 		}
 
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			if($withStackId){
 				$this->putLShort($netId);
 			}else{
@@ -965,7 +1001,7 @@ class NetworkBinaryStream extends BinaryStream{
 			    }
 			}
 		}
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225 && $withStackId){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193 && $withStackId){
 			$this->putUnsignedVarInt($blockRuntimeId);
 		}else{
 			$this->putVarInt($blockRuntimeId);
@@ -1139,7 +1175,7 @@ class NetworkBinaryStream extends BinaryStream{
 	    	for($i = 0; $i < $count; ++$i){
 		    	$key = $this->getUnsignedVarInt();
 		    	$type = $this->getUnsignedVarInt();
-				if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+				if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 					$innerType = $this->getByte();
 				}
 			    $value = $this->getMetadataValue($type);
@@ -1228,7 +1264,7 @@ class NetworkBinaryStream extends BinaryStream{
 		    if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
 		    	$this->putUnsignedVarInt($key); 
 		    	$this->putUnsignedVarInt($d[0]); 
-				if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+				if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 					$this->putByte($d[0]); 
 				}
 		    }else{

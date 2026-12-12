@@ -215,7 +215,7 @@ class PlayerAuthInputPacket extends DataPacket{
 		$this->moveVecZ = $this->getLFloat();
 		$this->headYaw = $this->getLFloat();
 
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$flagCount = $this->getUnsignedVarInt();
 			$this->inputFlags = 0;
 			$this->activeFlagsList = [];
@@ -245,7 +245,7 @@ class PlayerAuthInputPacket extends DataPacket{
             }
         }
 
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->tick = $this->getUnsignedVarLong();
 			$this->delta = $this->getVector3();
 
@@ -336,7 +336,7 @@ class PlayerAuthInputPacket extends DataPacket{
         $this->putLFloat($this->moveVecZ);
         $this->putLFloat($this->headYaw);
 
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$flagsArray = [];
 			for($i = 0; $i < 66; ++$i){
 				if($this->hasFlag($i)){
@@ -366,7 +366,7 @@ class PlayerAuthInputPacket extends DataPacket{
             }
         }
 
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$this->putUnsignedVarLong($this->tick);
 			$this->putVector3($this->delta);
 

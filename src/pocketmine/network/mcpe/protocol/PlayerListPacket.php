@@ -52,7 +52,8 @@ class PlayerListPacket extends DataPacket{
 	}
 
 	protected function decodePayload(){
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
+			$is2225 = $this->getProtocol() >= ProtocolInfo::PROTOCOL_2225;
 			$count = $this->getUnsignedVarInt();
 			for($i = 0; $i < $count; ++$i){
 				$entry = new PlayerListEntry();
@@ -64,7 +65,9 @@ class PlayerListPacket extends DataPacket{
 					$entry->entityUniqueId = $this->getVarLong();
 					$entry->username = $this->getString();
 					$entry->xboxUserId = $this->getString();
-					$entry->playFabId = $this->getString();
+					if($is2225){
+						$entry->playFabId = $this->getString();
+					}
 					$entry->platformChatId = $this->getString();
 					$entry->buildPlatform = $this->getLInt();
 					$entry->skin = $this->getSkin();
@@ -167,7 +170,8 @@ class PlayerListPacket extends DataPacket{
 	}
 
 	protected function encodePayload(){
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
+			$is2225 = $this->getProtocol() >= ProtocolInfo::PROTOCOL_2225;
 			$this->putUnsignedVarInt(count($this->entries));
 			$wireType = ($this->type === self::TYPE_REMOVE) ? 0 : 1;
 			$innerType = ($this->type === self::TYPE_REMOVE) ? 1 : 0;
@@ -179,7 +183,9 @@ class PlayerListPacket extends DataPacket{
 					$this->putVarLong($entry->entityUniqueId);
 					$this->putString($entry->username);
 					$this->putString($entry->xboxUserId ?? "");
-					$this->putString($entry->playFabId ?? "");
+					if($is2225){
+						$this->putString($entry->playFabId ?? "");
+					}
 					$this->putString($entry->platformChatId ?? "");
 					$this->putLInt($entry->buildPlatform);
 					$this->putSkin($entry->skin);

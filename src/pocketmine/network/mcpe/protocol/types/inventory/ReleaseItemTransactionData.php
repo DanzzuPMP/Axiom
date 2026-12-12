@@ -53,8 +53,7 @@ class ReleaseItemTransactionData extends TransactionData{
 	}
 
 	protected function decodeData(NetworkBinaryStream $stream) : void{
-		// Bedrock 2225 encodes actionType as ZigZag signed VarInt instead of unsigned VarInt.
-		$this->actionType = $stream->getProtocol() >= ProtocolInfo::PROTOCOL_2225 ? $stream->getVarInt() : $stream->getUnsignedVarInt();
+		$this->actionType = $stream->getProtocol() >= ProtocolInfo::PROTOCOL_2193 ? $stream->getVarInt() : $stream->getUnsignedVarInt();
 		$this->hotbarSlot = $stream->getVarInt();
 		$this->itemInHand = $stream->getSlot();
 		$this->headPos = $stream->getVector3();
@@ -64,7 +63,7 @@ class ReleaseItemTransactionData extends TransactionData{
 	}
 
 	protected function encodeData(NetworkBinaryStream $stream) : void{
-		if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($stream->getProtocol() >= ProtocolInfo::PROTOCOL_2193){
 			$stream->putVarInt($this->actionType);
 		}else{
 			$stream->putUnsignedVarInt($this->actionType);
