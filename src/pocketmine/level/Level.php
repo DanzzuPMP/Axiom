@@ -67,7 +67,6 @@ use pocketmine\network\mcpe\protocol\BatchPacket;
 use pocketmine\network\mcpe\protocol\DataPacket;
 use pocketmine\network\mcpe\protocol\LevelEventPacket;
 use pocketmine\network\mcpe\protocol\LevelSoundEventPacket;
-use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\network\mcpe\protocol\SetDifficultyPacket;
 use pocketmine\network\mcpe\protocol\SetTimePacket;
 use pocketmine\network\mcpe\protocol\types\DimensionIds;
@@ -525,22 +524,6 @@ class Level implements ChunkManager, Metadatable{
 		$pk->disableRelativeVolume = $disableRelativeVolume;
 		$pk->position = $pos->asVector3();
 		$this->broadcastPacketToViewers($pos, $pk);
-
-		if($soundId === LevelSoundEventPacket::SOUND_PLACE){
-			$legacyViewers = [];
-			foreach($this->getViewersForPosition($pos) as $viewer){
-				if(!$viewer->isJavaClient() and $viewer->getProtocol() < ProtocolInfo::PROTOCOL_90){
-					$legacyViewers[] = $viewer;
-				}
-			}
-			if(!empty($legacyViewers)){
-				$fallbackPk = new LevelEventPacket();
-				$fallbackPk->evid = LevelEventPacket::EVENT_SOUND_DOOR_BUMP;
-				$fallbackPk->position = $pos->asVector3();
-				$fallbackPk->data = 0;
-				$this->server->batchPackets($legacyViewers, [$fallbackPk], false, false);
-			}
-		}
 	}
 
 	public function getAutoSave() : bool{

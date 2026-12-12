@@ -36,7 +36,7 @@ use function strlen;
 
 class ChunkRequestTask extends AsyncTask{
 	private static bool $workerBlockFactoryReady = false;
-	private static bool $workerPalette2225Ready = false;
+	private static array $workerPaletteReady = [];
 
 	protected $levelId;
 	protected $chunk;
@@ -101,12 +101,15 @@ class ChunkRequestTask extends AsyncTask{
 			    return $palette::toStaticRuntimeId($blockId, $meta);
 		    };
 		}elseif($protocol >= \pocketmine\network\mcpe\protocol\ProtocolInfo::PROTOCOL_2193){
-			if(!self::$workerPalette2225Ready){
-				\pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette2225::init();
-				self::$workerPalette2225Ready = true;
+			$paletteClass = $protocol >= \pocketmine\network\mcpe\protocol\ProtocolInfo::PROTOCOL_2259
+				? \pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette2259::class
+				: \pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette2225::class;
+			if(!isset(self::$workerPaletteReady[$paletteClass])){
+				$paletteClass::init();
+				self::$workerPaletteReady[$paletteClass] = true;
 			}
-			$legacyToRuntime = function(int $blockId, int $meta) : int{
-				return \pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette2225::toStaticRuntimeId($blockId, $meta);
+			$legacyToRuntime = function(int $blockId, int $meta) use ($paletteClass) : int{
+				return $paletteClass::toStaticRuntimeId($blockId, $meta);
 			};
 		}
 

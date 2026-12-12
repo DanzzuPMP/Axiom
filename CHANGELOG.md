@@ -2,6 +2,19 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.2-1
+
+Dedicated Bedrock `26.70` (`proto=2259`) block palette, item palette, data-driven block entries, and voxel shape binary alignment, plus classic MCPE `< 0.16` block-place sound cleanup.
+
+### Fixed & Improved
+
+- **Bedrock `26.70` (`proto=2259`) Block & Item Palette Parity (`BlockPalette2259`, `ItemPalette2259`, `BlockPalette`, `ItemPalette`, `ChunkRequestTask`, `StartGamePacket`, `VoxelShapesPacket`):**
+  - Added dedicated `BlockPalette2259` backed by `vanilla/palette/2259/runtime_block_states.dat` (`3,185` legacy block states mapped to exact `1.26.70` `runtimeId` indices including `air=19888`, `stone=3524`, `grass_block=17307`, `dirt=15657`) and updated `ChunkRequestTask` worker fallback for `>= PROTOCOL_2259`, resolving shifted solid-air/wrong-block rendering and client chunk-mesh stalls.
+  - Added protocol-specific `vanilla/palette/2259/data_driven_blocks.nbt` (`125` entries) and `vanilla/palette/2259/voxel_shapes.bin` (`287` shapes) selection in `StartGamePacket` and `VoxelShapesPacket`.
+  - Added `ItemPalette2259` backed by `vanilla/items/2259/required_item_list.json` (`2,109` entries for `1.26.70`) and registered it in `ItemPalette`.
+- **Classic MCPE `< 0.16` (`< PROTOCOL_90`) Sound Fallback (`Level`):**
+  - Removed the mismatched `EVENT_SOUND_DOOR_BUMP` (`1010`) fallback on `LevelSoundEventPacket::SOUND_PLACE` for `< PROTOCOL_90` viewers.
+
 ## AV1.3.2
 
 Bedrock `26.50–26.70` protocol support & persona/NetherNet fixes, `1.21.130` (`proto=898`) Creative category regression fix, classic MCPE `0.14.0`/`0.14.3` chunk-hack stability, and `0.15.10` block-place sound fallback.

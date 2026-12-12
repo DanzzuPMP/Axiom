@@ -17,7 +17,7 @@ use const pocketmine\RESOURCE_PATH;
 class VoxelShapesPacket extends DataPacket{
 	public const NETWORK_ID = ProtocolInfo::VOXEL_SHAPES_PACKET;
 
-	private static ?string $cache = null;
+	private static array $caches = [];
 
 	public $payload = "";
 
@@ -25,12 +25,13 @@ class VoxelShapesPacket extends DataPacket{
 		return true;
 	}
 
-	public static function getCachedPayload() : string{
-		if(self::$cache === null){
-			$path = RESOURCE_PATH . "vanilla/palette/2225/voxel_shapes.bin";
-			self::$cache = file_exists($path) ? file_get_contents($path) : "";
+	public static function getCachedPayload(int $protocol = ProtocolInfo::PROTOCOL_2225) : string{
+		$key = $protocol >= ProtocolInfo::PROTOCOL_2259 ? 2259 : 2225;
+		if(!isset(self::$caches[$key])){
+			$path = RESOURCE_PATH . "vanilla/palette/{$key}/voxel_shapes.bin";
+			self::$caches[$key] = file_exists($path) ? file_get_contents($path) : "";
 		}
-		return self::$cache;
+		return self::$caches[$key];
 	}
 
 	protected function decodePayload(){
@@ -38,7 +39,7 @@ class VoxelShapesPacket extends DataPacket{
 	}
 
 	protected function encodePayload(){
-		$this->put($this->payload !== "" ? $this->payload : self::getCachedPayload());
+		$this->put($this->payload !== "" ? $this->payload : self::getCachedPayload($this->getProtocol()));
 	}
 
 	public function handle(NetworkSession $session) : bool{

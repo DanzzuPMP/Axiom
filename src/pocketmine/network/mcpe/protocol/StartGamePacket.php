@@ -141,11 +141,12 @@ class StartGamePacket extends DataPacket{
 	public $serverEditorConnectionPolicy = 0;
 	public $allowAnonymousBlockDropsInEditorWorlds = false;
 
-	private static ?string $encodedBlockPalette2225Cache = null;
+	private static array $encodedBlockPaletteCache = [];
 
-	public static function getEncodedBlockPalette2225() : string{
-		if(self::$encodedBlockPalette2225Cache === null){
-			$path = \pocketmine\RESOURCE_PATH . "vanilla/palette/2225/data_driven_blocks.nbt";
+	public static function getEncodedBlockPalette(int $protocol = ProtocolInfo::PROTOCOL_2225) : string{
+		$key = $protocol >= ProtocolInfo::PROTOCOL_2259 ? 2259 : 2225;
+		if(!isset(self::$encodedBlockPaletteCache[$key])){
+			$path = \pocketmine\RESOURCE_PATH . "vanilla/palette/{$key}/data_driven_blocks.nbt";
 			if(file_exists($path)){
 				$nbt = (new NetworkLittleEndianNBTStream())->read(file_get_contents($path));
 				if($nbt instanceof CompoundTag){
@@ -162,17 +163,21 @@ class StartGamePacket extends DataPacket{
 								$stream->put($writer->write($statesTag));
 							}
 						}
-						self::$encodedBlockPalette2225Cache = $stream->getBuffer();
+						self::$encodedBlockPaletteCache[$key] = $stream->getBuffer();
 					}
 				}
 			}
-			if(self::$encodedBlockPalette2225Cache === null){
+			if(!isset(self::$encodedBlockPaletteCache[$key])){
 				$stream = new NetworkBinaryStream();
 				$stream->putUnsignedVarInt(0);
-				self::$encodedBlockPalette2225Cache = $stream->getBuffer();
+				self::$encodedBlockPaletteCache[$key] = $stream->getBuffer();
 			}
 		}
-		return self::$encodedBlockPalette2225Cache;
+		return self::$encodedBlockPaletteCache[$key];
+	}
+
+	public static function getEncodedBlockPalette2225() : string{
+		return self::getEncodedBlockPalette(ProtocolInfo::PROTOCOL_2225);
 	}
 
 	public $blockTable = null;
@@ -855,7 +860,7 @@ class StartGamePacket extends DataPacket{
 				$this->put($nbtWriter->write($entry->getStates()));
 			}
 		}else{
-			$this->put(self::getEncodedBlockPalette2225());
+			$this->put(self::getEncodedBlockPalette($this->getProtocol()));
 		}
 
 		

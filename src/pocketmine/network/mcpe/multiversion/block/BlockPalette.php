@@ -58,6 +58,7 @@ use pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette776;
 use pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette786;
 use pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette800;
 use pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette2225;
+use pocketmine\network\mcpe\multiversion\block\palettes\BlockPalette2259;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\Server;
 use function krsort;
@@ -69,6 +70,7 @@ class BlockPalette{
 
     public static function getPalettePools() : array{
         return [
+            ProtocolInfo::PROTOCOL_2259 => new BlockPalette2259(),
             ProtocolInfo::PROTOCOL_2225 => new BlockPalette2225(),
             ProtocolInfo::PROTOCOL_2193 => new BlockPalette2225(),
             ProtocolInfo::PROTOCOL_800 => new BlockPalette800(),

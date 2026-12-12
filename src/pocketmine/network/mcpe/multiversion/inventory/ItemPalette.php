@@ -39,6 +39,7 @@ use pocketmine\network\mcpe\multiversion\inventory\palettes\ItemPalette776;
 use pocketmine\network\mcpe\multiversion\inventory\palettes\ItemPalette786;
 use pocketmine\network\mcpe\multiversion\inventory\palettes\ItemPalette800;
 use pocketmine\network\mcpe\multiversion\inventory\palettes\ItemPalette2225;
+use pocketmine\network\mcpe\multiversion\inventory\palettes\ItemPalette2259;
 use pocketmine\network\mcpe\multiversion\inventory\palettes\Palette;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
 
@@ -47,6 +48,7 @@ class ItemPalette{
 
     public static function init() : void{
         $pool = [
+            ProtocolInfo::PROTOCOL_2259 => new ItemPalette2259(),
             ProtocolInfo::PROTOCOL_2225 => new ItemPalette2225(),
             ProtocolInfo::PROTOCOL_2193 => new ItemPalette2225(),
             ProtocolInfo::PROTOCOL_800 => new ItemPalette800(),
