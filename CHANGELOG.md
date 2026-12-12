@@ -2,6 +2,25 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.1-6
+
+Multi-version regression & stability fixes across classic MCPE (`0.14–0.15`), Bedrock (`1.21.50–1.26.66+`, especially `1.21.130` protocol `898`), Java Edition windows, and AntiCheat/Entity tick safety.
+
+### Fixed & Improved
+
+- **MCPE `0.15` (`proto=81`) `BatchPacket` Login Framing (`BatchPacket`):**
+  - Restored `BatchPacket::getPackets()` to `UnsignedVarInt` sub-packet framing (`getString()`) instead of reading 4-byte `getInt()` lengths on `< PROTOCOL_90`, resolving `Not enough bytes left in buffer` immediately after handshake.
+- **MCPE `0.14` (`proto=70`) Chunk Radius & Terrain Loading (`PacketsIds70`, `Player`):**
+  - Registered missing `0xc4–0xca` protocol 70 packet IDs including `REQUEST_CHUNK_RADIUS_PACKET (0xc8)` and `CHUNK_RADIUS_UPDATED_PACKET (0xc9)` so `0.14` clients set `viewDistance` and receive chunks instead of stalling on *Building Terrain*.
+  - Included RakNet protocol `<= 7` in initial `Player` constructor protocol detection for `0.14` clients.
+- **Bedrock `1.21.130` (`proto=898`) & Modern Wire Parity (`AvailableCommandsPacket`, `CommandRequestPacket`, `CommandOutputPacket`, `InteractPacket`, `NetworkBinaryStream`, `MobEffectPacket`, `PacketsIds818`):**
+  - Fixed `AvailableCommandsPacket`, `InteractPacket`, `CommandRequestPacket`, and `CommandOriginData` gating so `>= PROTOCOL_898` (`1.21.130+`) uses string command permissions, 32-bit enum/subcommand indexes, optional `Interact` vector position, and string command origins/versions instead of waiting until `PROTOCOL_2225`.
+  - Updated `CommandOutputPacket` for `>= PROTOCOL_898`, constrained `MobEffectPacket::$ambient` to `>= PROTOCOL_898` (protecting `1.21.50–1.21.124`), and restored `PacketsIds800` entries (including `SERVERBOUND_LOADING_SCREEN_PACKET = 0x138`) in `PacketsIds818`.
+- **Java Edition Container Close & Server Stability (`InboundTranslator`, `AntiCheatManager`, `Entity`, `Player`):**
+  - Skipped `Player::removeWindow()` when closing fixed window `0` (`PlayerInventory`) on Java `container_close`.
+  - Replaced invalid `Block::isFullBlock()` call in `AntiCheatManager::checkMovement()` with `!$block->isTransparent() && $block->isSolid()`.
+  - Added `$this->level === null` guards in `Entity::isInsideOfSolid()` / `isInsideOfLava()` / `isInsideOfWater()` and early disconnect exit in `Player::onUpdate()` after `processMostRecentMovements()` to prevent post-kick crashes.
+
 ## AV1.3.1-5
 
 Bedrock `1.21.50–1.26.66+` protocol & handshake fixes (`ResourcePackStackPacket` / `StartGamePacket` / `BiomeDefinitionData` / `TextPacket` / `AnimatePacket`), pre-login disconnect crash guard, and cross-version MCPE `0.14–1.26+` item/palette/crafting parity.

@@ -275,9 +275,11 @@ final class InboundTranslator{
 				$windowId = $stream->readVarInt();
 				$session->forgetOpenWindow($windowId);
 				$player->doCloseInventory(true);
-				$openWin = $player->getWindow($windowId);
-				if($openWin !== null){
-					$player->removeWindow($openWin);
+				if($windowId !== 0){
+					$openWin = $player->getWindow($windowId);
+					if($openWin !== null){
+						$player->removeWindow($openWin);
+					}
 				}
 				break;
 

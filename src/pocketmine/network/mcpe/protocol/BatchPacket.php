@@ -110,9 +110,7 @@ class BatchPacket extends DataPacket{
 			if($count++ > 1024){
 				throw new UnexpectedValueException("Too many packets in a single batch");
 			}
-			yield ($this->protocol !== null && $this->protocol < ProtocolInfo::PROTOCOL_90)
-				? $stream->get($stream->getInt())
-				: $stream->getString();
+			yield $stream->getString();
 		}
 	}
 

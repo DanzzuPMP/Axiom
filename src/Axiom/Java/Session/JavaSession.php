@@ -79,6 +79,8 @@ final class JavaSession{
 	private ?array $activeDrag = null;
 
 	private int $viewDistance = 8;
+	private string $clientBrand = "";
+	private string $clientLocale = "";
 	private float $createdAt = 0.0;
 	private float $lastKeepAliveSent = 0.0;
 	private float $lastKeepAliveAck = 0.0;
@@ -149,6 +151,18 @@ final class JavaSession{
 
 	public function getProtocolVersion() : int{
 		return $this->protocolVersion;
+	}
+
+	public function getViewDistance() : int{
+		return $this->viewDistance;
+	}
+
+	public function getClientBrand() : string{
+		return $this->clientBrand;
+	}
+
+	public function getClientLocale() : string{
+		return $this->clientLocale;
 	}
 
 	public function getPlayer() : ?Player{
@@ -883,8 +897,18 @@ final class JavaSession{
 
 	private function handleConfiguration(int $packetId, JavaBinaryStream $stream) : void{
 		if($packetId === JavaProtocol::CONFIG_C2S_SETTINGS){
-			$stream->readString(16);
+			$this->clientLocale = $stream->readString(16);
 			$this->viewDistance = min(8, max(2, $stream->readByte()));
+			return;
+		}
+		if($packetId === JavaProtocol::CONFIG_C2S_CUSTOM_PAYLOAD){
+			try{
+				$channel = $stream->readString(255);
+				if($channel === "minecraft:brand" || $channel === "brand"){
+					$this->clientBrand = $stream->readString(128);
+				}
+			}catch(\Throwable $e){
+			}
 			return;
 		}
 		if($packetId === JavaProtocol::CONFIG_C2S_RESOURCE_PACK && $this->awaitingResourcePack){

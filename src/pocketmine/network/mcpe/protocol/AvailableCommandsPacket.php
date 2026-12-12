@@ -122,7 +122,7 @@ class AvailableCommandsPacket extends DataPacket{
 					$name = $this->getString();
 			 	    $values = [];
 				    for($j = 0, $valueCount = $this->getUnsignedVarInt(); $j < $valueCount; ++$j){
-						if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+						if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 							$valueName = $chainedSubcommandValueNames[$this->getUnsignedVarInt()];
 							$valueType = $this->getUnsignedVarInt();
 						}else{
@@ -163,7 +163,7 @@ class AvailableCommandsPacket extends DataPacket{
 		$listSize = count($enumValueList);
 
 		for($i = 0, $count = $this->getUnsignedVarInt(); $i < $count; ++$i){
-			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 				$index = $this->getLInt();
 			}else{
 				$index = $this->getEnumValueIndex($listSize);
@@ -200,7 +200,7 @@ class AvailableCommandsPacket extends DataPacket{
 			if($index === -1){
 				throw new InvalidStateException("Enum value '$value' not found");
 			}
-			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 				$this->putLInt($index);
 			}else{
 				$this->putEnumValueIndex($index, $listSize);
@@ -279,7 +279,7 @@ class AvailableCommandsPacket extends DataPacket{
 		}else{
 		    $retval->flags = $this->getLShort();
 		}
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 			$permString = $this->getString();
 			$retval->permission = match($permString){
 				"any" => 0,
@@ -298,7 +298,7 @@ class AvailableCommandsPacket extends DataPacket{
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_594){
 		    $chainedSubCommandData = [];
 		    for($i = 0, $count = $this->getUnsignedVarInt(); $i < $count; ++$i){
-			    $index = $this->getProtocol() >= ProtocolInfo::PROTOCOL_2225 ? $this->getLInt() : $this->getLShort();
+			    $index = $this->getProtocol() >= ProtocolInfo::PROTOCOL_898 ? $this->getLInt() : $this->getLShort();
 			    $chainedSubCommandData[] = $allChainedSubCommandData[$index] ?? throw new UnexpectedValueException("Unknown chained subcommand data index $index");
 		    }
 		}
@@ -353,7 +353,7 @@ class AvailableCommandsPacket extends DataPacket{
 		}else{
 		    $this->putLShort($data->flags);
 		}
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 			$permString = match($data->permission){
 				0 => "any",
 				1 => "gamedirectors",
@@ -379,7 +379,7 @@ class AvailableCommandsPacket extends DataPacket{
 		    foreach($data->chainedSubCommandData as $chainedSubCommandData){
 			    $index = $chainedSubCommandDataIndexes[$chainedSubCommandData->getName()] ??
 			    	throw new \LogicException("Chained subcommand data {$chainedSubCommandData->getName()} does not have an index (this should be impossible)");
-			    if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+			    if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 					$this->putLInt($index);
 				}else{
 		    		$this->putLShort($index);
@@ -542,7 +542,7 @@ class AvailableCommandsPacket extends DataPacket{
 			    	foreach($chainedSubCommandData->getValues() as $value){
 				    	$valueNameIndex = $chainedSubCommandValueNameIndexes[$value->getName()] ??
 					    	throw new \LogicException("Chained subcommand value name index for \"" . $value->getName() . "\" not found (this should never happen)");
-				    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+				    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 				    		$this->putUnsignedVarInt($valueNameIndex);
 				    		$this->putUnsignedVarInt($value->getType());
 				    	}else{

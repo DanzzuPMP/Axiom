@@ -1623,7 +1623,7 @@ class NetworkBinaryStream extends BinaryStream{
 	protected function getCommandOriginData() : CommandOriginData{
 		$result = new CommandOriginData();
 
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 			$typeName = $this->getString();
 			$result->typeName = $typeName;
 			$result->type = CommandOriginData::STRING_TO_INT[$typeName] ?? CommandOriginData::ORIGIN_PLAYER;
@@ -1645,7 +1645,7 @@ class NetworkBinaryStream extends BinaryStream{
 	}
 
 	protected function putCommandOriginData(CommandOriginData $data) : void{
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 			$typeName = $data->typeName ?? (CommandOriginData::INT_TO_STRING[$data->type] ?? "player");
 			$this->putString($typeName);
 			$this->putUUID($data->uuid);

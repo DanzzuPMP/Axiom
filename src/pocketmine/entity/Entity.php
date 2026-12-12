@@ -1669,18 +1669,27 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 	}
 
 	public function isInsideOfSolid() : bool{
+		if($this->level === null){
+			return false;
+		}
 		$block = $this->level->getBlockAt((int) floor($this->x), (int) floor($y = ($this->y + $this->getEyeHeight())), (int) floor($this->z));
 
 		return $block->isSolid() and !$block->isTransparent() and $block->collidesWithBB($this->getBoundingBox());
 	}
 
 	public function isInsideOfLava() : bool{
+		if($this->level === null){
+			return false;
+		}
 		$block = $this->level->getBlockAt((int) floor($this->x), (int) floor($this->y), (int) floor($this->z));
 
 		return $block instanceof Lava;
 	}
 
 	public function isInsideOfWater() : bool{
+		if($this->level === null){
+			return false;
+		}
 		$block = $this->level->getBlockAt((int) floor($this->x), (int) floor($this->y), (int) floor($this->z));
 
 		return $block instanceof Water;

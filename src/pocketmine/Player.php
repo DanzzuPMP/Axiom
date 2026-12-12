@@ -801,7 +801,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		    $this->protocol = ProtocolInfo::PROTOCOL_2225;
 		}elseif($this->raknetProtocol >= 8){ 
 		    $this->protocol = ProtocolInfo::PROTOCOL_90;
-		}elseif($this->raknetProtocol > 0 && $this->raknetProtocol <= 6){
+		}elseif($this->raknetProtocol > 0 && $this->raknetProtocol <= 7){
 		    $this->protocol = ProtocolInfo::PROTOCOL_70;
 		}
 		$this->loaderId = Level::generateChunkLoaderId($this);
@@ -973,6 +973,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
     public function getRaknetProtocol() : int{
         return $this->raknetProtocol;
     }
+
+	public function getNetworkInterface() : ?SourceInterface{
+		return $this->interface;
+	}
 
 	public function getPing() : int{
 		return $this->lastPingMeasure;
@@ -2174,6 +2178,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 				}
 			}
 			$this->processMostRecentMovements();
+			if($this->closed or !$this->isConnected()){
+				$this->timings->stopTiming();
+				return false;
+			}
 			$this->motion->x = $this->motion->y = $this->motion->z = 0; 
 			if($this->onGround){
 				$this->inAirTicks = 0;
@@ -2352,6 +2360,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		$rawProtocol = $packet->getProtocolVersion();
 		$this->originalProtocol = $rawProtocol;
 		$this->protocol = ProtocolConvertor::convertProtocol($rawProtocol);
+		\Axiom\Security\DevClientProbe::recordNetworkSettings($this, $rawProtocol, $this->protocol, ProtocolInfo::isAcceptedProtocol($rawProtocol));
 		if(\pocketmine\network\NetworkDebugger::isEnabled()){
 			\pocketmine\network\NetworkDebugger::log("MCPE-SETTINGS", "Client " . $this->getName() . " (" . $this->ip . ":" . $this->port . ") requested network settings with protocol " . $rawProtocol . " (mapped " . $this->protocol . ")");
 		}
@@ -2400,6 +2409,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
         $this->protocol = $packet->protocol;
 		if(!$packet->isValidProtocol){
+			\Axiom\Security\DevClientProbe::recordBedrockLogin($this, $packet, false);
 			if($packet->protocol < ProtocolInfo::PROTOCOL_41){
 				$this->sendPlayStatus(PlayStatusPacket::LOGIN_FAILED_CLIENT, true);
 			}else{
@@ -2448,6 +2458,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
         $this->deviceModel = $packet->clientData["DeviceModel"] ?? "";
 
         $this->vanillaVersion = $packet->clientData["GameVersion"] ?? "";
+		\Axiom\Security\DevClientProbe::recordBedrockLogin($this, $packet, true);
 
 		if(count($this->server->getOnlinePlayers()) >= $this->server->getMaxPlayers() and $this->kick("disconnectionScreen.serverFull", false)){
 			return true;
@@ -2726,6 +2737,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 
 		$javaSess = \Axiom\Java\JavaInterface::getSessionForPlayer($this);
+		\Axiom\Security\DevClientProbe::recordJavaLogin($this, $javaSess);
 		if($javaSess !== null && $javaSess->getBedrockSkin() !== null){
 			$this->setSkin($javaSess->getBedrockSkin());
 		}else{

@@ -26,7 +26,7 @@ class CommandRequestPacket extends DataPacket{
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_140){
 	    	$this->originData = $this->getCommandOriginData();
 	    	$this->isInternal = $this->getBool();
-	    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+	    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 	    	    $this->version = $this->getString();
 	    	}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_567){
 	    	    $this->version = $this->getVarInt();
@@ -41,7 +41,7 @@ class CommandRequestPacket extends DataPacket{
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_140){
 	    	$this->putCommandOriginData($this->originData);
             $this->putBool($this->isInternal);
-	    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+	    	if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 	    	    $this->putString((string) ($this->version ?? ""));
 	    	}elseif($this->getProtocol() >= ProtocolInfo::PROTOCOL_567){
 	    	    $this->putVarInt((int) ($this->version ?? 0));

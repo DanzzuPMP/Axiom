@@ -45,7 +45,9 @@ class MobEffectPacket extends DataPacket{
 			}else{
 			    $this->tick = $this->getLLong();
 			}
-			$this->ambient = $this->getBool();
+			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
+				$this->ambient = $this->getBool();
+			}
 		}
 	}
 
@@ -71,7 +73,9 @@ class MobEffectPacket extends DataPacket{
 			}else{
 			    $this->putLLong($this->tick);
 			}
-			$this->putBool($this->ambient);
+			if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
+				$this->putBool($this->ambient);
+			}
 		}
 	}
 

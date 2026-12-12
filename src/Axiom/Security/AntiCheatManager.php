@@ -429,7 +429,7 @@ final class AntiCheatManager{
 			if(!isset(self::$phaseIgnoredBlocks[$blockId])){
 				$block = $level->getBlockAt($fx, $bodyY, $fz);
 				$fromBodyId = $level->getBlockIdAt((int) floor($from->x), (int) floor($from->y + 0.9), (int) floor($from->z));
-				if($block->isFullBlock() && $block->isSolid() && $horizDist > 0.08 && $fromBodyId !== $blockId){
+				if(!$block->isTransparent() && $block->isSolid() && $horizDist > 0.08 && $fromBodyId !== $blockId){
 					$st["phaseTicks"] = (int) ($st["phaseTicks"] ?? 0) + 1;
 					if($st["phaseTicks"] >= 2){
 						$st["phaseTicks"] = 0;

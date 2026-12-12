@@ -62,6 +62,13 @@ final class PacketsIds70{
 	public const CHANGE_DIMENSION_PACKET = 0xc1;
 	public const SET_PLAYER_GAME_TYPE_PACKET = 0xc2;
 	public const PLAYER_LIST_PACKET = 0xc3;
+	public const SIMPLE_EVENT_PACKET = 0xc4;
+	public const SPAWN_EXPERIENCE_ORB_PACKET = 0xc5;
+	public const CLIENTBOUND_MAP_ITEM_DATA_PACKET = 0xc6;
+	public const MAP_INFO_REQUEST_PACKET = 0xc7;
+	public const REQUEST_CHUNK_RADIUS_PACKET = 0xc8;
+	public const CHUNK_RADIUS_UPDATED_PACKET = 0xc9;
+	public const ITEM_FRAME_DROP_ITEM_PACKET = 0xca;
 }
 
 /* Based on PocketMine-MP (LGPL-3.0) */

@@ -32,7 +32,7 @@ class InteractPacket extends DataPacket{
 		$this->action = $this->getByte();
 		$this->target = $this->getEntityRuntimeId();
 
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 			if($this->getBool()){
 				$this->x = $this->getLFloat();
 				$this->y = $this->getLFloat();
@@ -51,7 +51,7 @@ class InteractPacket extends DataPacket{
 		$this->putByte($this->action);
 		$this->putEntityRuntimeId($this->target);
 
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_2225){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_898){
 			if($this->x !== null && $this->y !== null && $this->z !== null){
 				$this->putBool(true);
 				$this->putLFloat((float) $this->x);
