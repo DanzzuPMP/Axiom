@@ -663,7 +663,7 @@ class Chunk{
                 DimensionIds::THE_END => [0, 15],
                 default => throw new InvalidArgumentException("Unknown dimension ID $dimensionId"),
             };
-        }elseif($playerProtocol >= ProtocolInfo::PROTOCOL_100){
+        }elseif($playerProtocol >= ProtocolInfo::PROTOCOL_91){
             return match($dimensionId){
                 DimensionIds::OVERWORLD, DimensionIds::THE_END => [0, 15],
                 DimensionIds::NETHER => [0, 7],
@@ -694,12 +694,12 @@ class Chunk{
 	public function networkSerialize(int $playerProtocol, int $dimensionId, ?Closure $legacyToRuntime) : string{
 		$stream = new BinaryStream();
 		$subChunkCount = $this->getSubChunkSendCount($dimensionId, $playerProtocol);
-		if($playerProtocol >= ProtocolInfo::PROTOCOL_92 && $playerProtocol < ProtocolInfo::PROTOCOL_360){
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_91 && $playerProtocol < ProtocolInfo::PROTOCOL_360){
 	    	$stream->putByte($subChunkCount);
 		}
 
         [$minSubChunkIndex, $maxSubChunkIndex] = self::getDimensionChunkBounds($dimensionId, $playerProtocol);
-        if($playerProtocol >= ProtocolInfo::PROTOCOL_92){
+        if($playerProtocol >= ProtocolInfo::PROTOCOL_91){
             for($writtenCount = 0, $y = $minSubChunkIndex; $writtenCount < $subChunkCount; ++$y, ++$writtenCount){
 		        $this->networkSerializeSubChunk($this->getSubChunk($y), $playerProtocol, $legacyToRuntime, $stream);
 	        }
@@ -730,15 +730,15 @@ class Chunk{
 	        }
 		}else{
 		    if($playerProtocol < ProtocolInfo::PROTOCOL_360){
-		        $stream->put(pack(($playerProtocol < ProtocolInfo::PROTOCOL_92 ? "C*" : "v*"), ...$this->heightMap));
+		        $stream->put(pack(($playerProtocol < ProtocolInfo::PROTOCOL_91 ? "C*" : "v*"), ...$this->heightMap));
 		    }
 
-		    $stream->put(($playerProtocol < ProtocolInfo::PROTOCOL_92 ?
+		    $stream->put(($playerProtocol < ProtocolInfo::PROTOCOL_91 ?
 		        $this->convertChunkBiomeColorsFromBiomeIds() : 
 		        $this->biomeIds
 		    ));
 		}
-		if($playerProtocol >= ProtocolInfo::PROTOCOL_92){
+		if($playerProtocol >= ProtocolInfo::PROTOCOL_91){
 	    	$stream->putByte(0); 
 	        
 	    	if($playerProtocol < ProtocolInfo::PROTOCOL_270){

@@ -732,13 +732,15 @@ abstract class Living extends Entity implements Damageable{
 	protected function onDeath() : void{
 		$ev = new EntityDeathEvent($this, $this->getDrops());
 		$ev->call();
+		$level = $this->level;
+		if($level === null || $level->isClosed()){
+			return;
+		}
 		foreach($ev->getDrops() as $item){
-			$this->getLevelNonNull()->dropItem($this, $item);
+			$level->dropItem($this, $item);
 		}
 
-		
-		
-		$this->level->dropExperience($this, $this->getXpDropAmount());
+		$level->dropExperience($this, $this->getXpDropAmount());
 	}
 
 	protected function onDeathUpdate(int $tickDiff) : bool{

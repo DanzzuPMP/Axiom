@@ -16,13 +16,16 @@ use Axiom\Java\Registry\JavaMappings;
 use Axiom\Java\Session\JavaSession;
 use Axiom\Java\Skin\JavaSkinHelper;
 use Axiom\Java\World\JavaChunkEncoder;
+use pocketmine\block\BlockIds;
 use pocketmine\entity\Attribute;
 use pocketmine\entity\Entity;
 use pocketmine\entity\EntityIds;
 use pocketmine\entity\Human;
 use pocketmine\entity\Living;
 use pocketmine\entity\passive\AbstractHorse;
+use pocketmine\nbt\tag\ByteTag;
 use pocketmine\nbt\tag\CompoundTag;
+use pocketmine\nbt\tag\LongTag;
 use pocketmine\level\particle\Particle;
 use pocketmine\entity\projectile\Arrow;
 use pocketmine\event\entity\EntityDamageByChildEntityEvent;
@@ -179,7 +182,10 @@ final class OutboundTranslator{
 				$beOut = new JavaBinaryStream();
 				$beOut->writePosition($packet->x, $packet->y, $packet->z);
 				$beOut->writeVarInt($beType);
-				$beOut->writeAnonymousNbt(new CompoundTag(""));
+				$beTag = $packet->blockId === BlockIds::END_GATEWAY
+					? new CompoundTag("", [new LongTag("Age", 0), new ByteTag("ExactTeleport", 1)])
+					: new CompoundTag("");
+				$beOut->writeAnonymousNbt($beTag);
 				$session->sendPlayPacket("block_entity_data", $beOut->getBuffer());
 			}
 			if($level !== null){
@@ -821,6 +827,45 @@ final class OutboundTranslator{
 		);
 
 		self::sendEntityMetadata($session, $viewer, $packet->entityRuntimeId, $meta, true);
+
+		$heldItem = null;
+		if($entity instanceof Human && $entity->getInventory() !== null){
+			$invItem = $entity->getInventory()->getItemInHand();
+			if(!$invItem->isNull()){
+				$heldItem = $invItem;
+			}
+		}
+		if($heldItem === null && $packet->item instanceof Item && !$packet->item->isNull()){
+			$heldItem = $packet->item;
+		}
+		if($heldItem !== null){
+			$eqOut = new JavaBinaryStream();
+			$eqOut->writeVarInt($packet->entityRuntimeId);
+			$eqOut->writeByte(0);
+			self::writeItemSlot($eqOut, $heldItem, $protocol);
+			$session->sendPlayPacket("set_equipment", $eqOut->getBuffer());
+		}
+		if($entity instanceof Human && $entity->getArmorInventory() !== null){
+			$armor = $entity->getArmorInventory();
+			$armorSlots = [[5, $armor->getHelmet()], [4, $armor->getChestplate()], [3, $armor->getLeggings()], [2, $armor->getBoots()]];
+			$hasArmor = false;
+			foreach($armorSlots as [, $aItem]){
+				if(!$aItem->isNull()){
+					$hasArmor = true;
+					break;
+				}
+			}
+			if($hasArmor){
+				$aOut = new JavaBinaryStream();
+				$aOut->writeVarInt($packet->entityRuntimeId);
+				$lastIdx = count($armorSlots) - 1;
+				foreach($armorSlots as $i => [$javaSlot, $aItem]){
+					$aOut->writeByte($i < $lastIdx ? ($javaSlot | 0x80) : $javaSlot);
+					self::writeItemSlot($aOut, $aItem, $protocol);
+				}
+				$session->sendPlayPacket("set_equipment", $aOut->getBuffer());
+			}
+		}
 
 		if($isNpcHuman){
 			$session->ensureHiddenNametagTeam();
@@ -1946,8 +1991,12 @@ final class OutboundTranslator{
 				self::sendTeamAddEntries($session, [$profileName], "axiom_npc_hid");
 				self::sendEntityMetadata($session, $viewer, $npc->getId(), [], true);
 				$npc->sendData([$viewer]);
-				$npc->getInventory()->sendHeldItem($viewer);
-				$npc->getArmorInventory()->sendContents($viewer);
+				if($npc->getInventory() !== null){
+					$npc->getInventory()->sendHeldItem($viewer);
+				}
+				if($npc->getArmorInventory() !== null){
+					$npc->getArmorInventory()->sendContents($viewer);
+				}
 			}
 		}
 	}
@@ -1970,7 +2019,6 @@ final class OutboundTranslator{
 	}
 
 	private static function syncNpcHolograms(JavaSession $session, int $parentEid, float $x, float $baseY, float $z, string $rawText) : void{
-		self::destroyNpcHolograms($session, $parentEid);
 		$clean = TextFormat::clean($rawText, false);
 		$rawLines = explode("\n", str_replace("\r\n", "\n", $clean));
 		$lines = [];
@@ -1981,10 +2029,49 @@ final class OutboundTranslator{
 			}
 		}
 		if($lines === []){
+			self::destroyNpcHolograms($session, $parentEid);
 			return;
 		}
 		// Render bottom-most line at $baseY and step upwards by 0.27 blocks per additional line.
 		$ordered = array_reverse($lines);
+		$existingEids = $session->getNpcHologramEids($parentEid);
+		$prevState = $session->getNpcHologramState($parentEid);
+		if(count($existingEids) === count($ordered) && $prevState !== null){
+			$moved = abs($prevState["x"] - $x) > 0.001 || abs($prevState["baseY"] - $baseY) > 0.001 || abs($prevState["z"] - $z) > 0.001;
+			foreach($ordered as $idx => $lineText){
+				$holoEid = $existingEids[$idx];
+				$ly = $baseY + ($idx * 0.27);
+				if($moved){
+					$tp = new JavaBinaryStream();
+					$tp->writeVarInt($holoEid);
+					$tp->writeDouble($x);
+					$tp->writeDouble($ly);
+					$tp->writeDouble($z);
+					$tp->writeDouble(0.0);
+					$tp->writeDouble(0.0);
+					$tp->writeDouble(0.0);
+					$tp->writeFloat(0.0);
+					$tp->writeFloat(0.0);
+					$tp->writeInt(0);
+					$tp->writeBool(true);
+					$session->sendPlayPacket("teleport_entity", $tp->getBuffer());
+				}
+				if(($prevState["lines"][$idx] ?? null) !== $lineText){
+					$meta = new JavaBinaryStream();
+					$meta->writeVarInt($holoEid);
+					$meta->writeByte(2);
+					$meta->writeVarInt(6);
+					$meta->writeBool(true);
+					$meta->writeTextComponentNbt($lineText);
+					$meta->writeByte(0xff);
+					$session->sendPlayPacket("set_entity_data", $meta->getBuffer());
+				}
+			}
+			$session->setNpcHologramState($parentEid, ["x" => $x, "baseY" => $baseY, "z" => $z, "lines" => $ordered]);
+			return;
+		}
+
+		self::destroyNpcHolograms($session, $parentEid);
 		$holoEids = [];
 		foreach($ordered as $idx => $lineText){
 			$holoEid = $session->nextSyntheticEid();
@@ -2028,6 +2115,7 @@ final class OutboundTranslator{
 			$session->sendPlayPacket("set_entity_data", $meta->getBuffer());
 		}
 		$session->setNpcHologramEids($parentEid, $holoEids);
+		$session->setNpcHologramState($parentEid, ["x" => $x, "baseY" => $baseY, "z" => $z, "lines" => $ordered]);
 	}
 
 	private static function moveNpcHolograms(JavaSession $session, int $parentEid, float $x, float $y, float $z) : void{

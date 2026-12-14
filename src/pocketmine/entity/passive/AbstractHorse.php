@@ -52,6 +52,8 @@ abstract class AbstractHorse extends Tamable{
 	protected int $jumpChargeTicks = 0;
 	protected bool $chargingJump = false;
 	protected int $lastRiderJumpTick = -100;
+	protected bool $immobileBeforeRide = false;
+	protected ?float $clientSeatOffsetY = null;
 
 	public function getJumpPower() : float{
 		return $this->jumpPower;
@@ -69,7 +71,7 @@ abstract class AbstractHorse extends Tamable{
 			if($jumpPowerIn >= 90){
 				$this->jumpPower = 1.0;
 			}else{
-				$this->jumpPower = 0.25 + 0.75 * ($jumpPowerIn / 90.0);
+				$this->jumpPower = 0.42 + 0.58 * ($jumpPowerIn / 90.0);
 			}
 		}
 	}
@@ -104,16 +106,19 @@ abstract class AbstractHorse extends Tamable{
 		}
 		if(($this->server->getTick() - $this->lastRiderJumpTick) > 3){
 			$ticks = max(1, $this->jumpChargeTicks);
-			$strength = $ticks >= 10 ? 100.0 : (12.0 + (($ticks - 1) * 88.0 / 9.0));
+			$strength = $ticks >= 10 ? 100.0 : (30.0 + (($ticks - 1) * 70.0 / 9.0));
 			$this->setJumpPower((float) round($strength));
 		}
 		$this->cancelJumpCharge();
 	}
 
 	public function triggerRiderJump(int $strength) : void{
+		if($strength <= 0){
+			return;
+		}
 		$this->lastRiderJumpTick = $this->server->getTick();
 		$this->cancelJumpCharge();
-		$this->setJumpPower((float) max(0, min(100, $strength)));
+		$this->setJumpPower((float) min(100, $strength));
 	}
 
 	public function isHorseJumping() : bool{
@@ -200,8 +205,10 @@ abstract class AbstractHorse extends Tamable{
 
 		$rider = $this->getRiddenByEntity();
 		$drivenUpdate = false;
+		$clientDriven = false;
 		if($rider instanceof Player){
-			if($this->chargingJump){
+			$isModernPredicted = !$rider->isJavaClient() && $rider->getProtocol() >= ProtocolInfo::PROTOCOL_649;
+			if($this->chargingJump && !$isModernPredicted){
 				$this->tickJumpCharge(true);
 			}
 			if(!$rider->isAlive() || $rider->closed || $rider->getLevelNonNull() !== $this->getLevelNonNull()){
@@ -220,8 +227,23 @@ abstract class AbstractHorse extends Tamable{
 						$this->throwRider();
 					}
 				}
-			}elseif($this->isImmobile() || !($this->server->mobAiEnabled ?? false) || (($currentTick + $this->id) % max(1, (int) ($this->server->mobAiTickInterval ?? 2))) !== 0){
-				// Drive ridden horse smoothly even when generic ambient Mob AI is disabled in axiom.yml
+			}elseif($isModernPredicted && $this->isSaddled()){
+				// Modern Bedrock >= 1.20.60 drives saddled horses via PlayerAuthInputVehicleInfo; avoid server velocity fighting client prediction.
+				$this->cancelJumpCharge();
+				$this->jumpPower = 0.0;
+				$this->resetMotion();
+				$this->yaw = $rider->yaw;
+				$this->pitch = max(-10.0, min(15.0, $rider->pitch * 0.25));
+				$this->headYaw = $this->yawOffset = $this->yaw;
+				$this->sendAttributes();
+				$rider->resetFallDistance();
+				if($rider->isUnderwater()){
+					$this->throwRider();
+				}
+				$clientDriven = true;
+				$drivenUpdate = true;
+			}else{
+				// Drive ridden horse smoothly on every tick without ambient Mob AI interference.
 				$this->moveWithHeading($rider->getMoveStrafing(), $rider->getMoveForward());
 				$this->sendAttributes();
 				$rider->resetFallDistance();
@@ -230,15 +252,71 @@ abstract class AbstractHorse extends Tamable{
 				}
 				$drivenUpdate = true;
 			}
-			if($this->getRiddenByEntity() !== null){
+			if(!$clientDriven && $this->getRiddenByEntity() !== null){
 				$this->updateRiderPosition();
 			}
 		}else{
 			$this->wildRideTicks = 0;
+			$this->clientSeatOffsetY = null;
 			$this->cancelJumpCharge();
 		}
 
+		if($clientDriven){
+			$tickDiff = max(1, $currentTick - (int) $this->lastUpdate);
+			$this->lastUpdate = $currentTick;
+			$this->entityBaseTick($tickDiff);
+			return true;
+		}
+
 		return parent::onUpdate($currentTick) || $drivenUpdate;
+	}
+
+	public function applyClientPredictedRiderPos(Vector3 $riderPos, float $yaw) : void{
+		if($this->clientSeatOffsetY === null){
+			$deltaY = $riderPos->y - $this->y;
+			$this->clientSeatOffsetY = ($deltaY >= 0.6 && $deltaY <= 2.8) ? $deltaY : 1.1;
+		}
+		$targetY = $riderPos->y - $this->clientSeatOffsetY;
+		if(abs($targetY - $this->y) > 4.0){
+			$targetY = $this->y;
+		}
+		$yaw = fmod($yaw, 360.0);
+		if($yaw < 0.0){
+			$yaw += 360.0;
+		}
+		$this->setPositionAndRotation(new Vector3($riderPos->x, $targetY, $riderPos->z), $yaw, $this->pitch);
+		$this->headYaw = $this->yawOffset = $this->yaw;
+		$this->clientMoveTicks = 0;
+		$this->resetMotion();
+		$this->lastX = $this->x;
+		$this->lastY = $this->y;
+		$this->lastZ = $this->z;
+		$this->lastYaw = $this->yaw;
+		$this->lastPitch = $this->pitch;
+		$this->broadcastMovementToNonRiders();
+	}
+
+	protected function broadcastMovementToNonRiders() : void{
+		$rider = $this->getRiddenByEntity();
+		$targets = [];
+		foreach($this->hasSpawned as $player){
+			if($player !== $rider){
+				$targets[] = $player;
+			}
+		}
+		if($targets === []){
+			return;
+		}
+		$pk = new \pocketmine\network\mcpe\protocol\MoveActorAbsolutePacket();
+		$pk->entityRuntimeId = $this->id;
+		$pk->position = $this->getOffsetPosition($this);
+		$pk->pitch = $this->pitch;
+		$pk->yaw = $this->yaw;
+		$pk->headYaw = $this->headYaw ?? $this->yaw;
+		if($this->onGround){
+			$pk->flags |= \pocketmine\network\mcpe\protocol\MoveActorAbsolutePacket::FLAG_GROUND;
+		}
+		$this->server->broadcastPacket($targets, $pk);
 	}
 
 	public function tameWithPlayer(Player $player) : void{
@@ -259,6 +337,10 @@ abstract class AbstractHorse extends Tamable{
 	}
 
 	public function onBehaviorUpdate() : bool{
+		if($this->getRiddenByEntity() !== null){
+			$this->pitch = max(-15.0, min(18.0, $this->pitch));
+			return false;
+		}
 		$hasUpdate = parent::onBehaviorUpdate();
 		$this->pitch = max(-15.0, min(18.0, $this->pitch));
 
@@ -391,6 +473,9 @@ abstract class AbstractHorse extends Tamable{
 	}
 
 	protected function getMetadataForProtocol(array $metadata, int $protocol) : array{
+		if($this->getRiddenByEntity() !== null && isset($metadata[self::DATA_FLAGS])){
+			$metadata[self::DATA_FLAGS][1] = ((int) $metadata[self::DATA_FLAGS][1]) & ~(1 << self::DATA_FLAG_IMMOBILE);
+		}
 		if($protocol >= ProtocolInfo::PROTOCOL_90){
 			return $metadata;
 		}
@@ -410,6 +495,7 @@ abstract class AbstractHorse extends Tamable{
 		parent::sendSpawnPacket($player);
 
 		if($player->getProtocol() < ProtocolInfo::PROTOCOL_90){
+			$this->sendData([$player], $this->propertyManager->getAll());
 			$this->sendAttributesToTargets([$player], true);
 		}
 	}
@@ -440,6 +526,15 @@ abstract class AbstractHorse extends Tamable{
 		$this->cancelJumpCharge();
 		$this->jumpPower = 0.0;
 		$this->lastRiderJumpTick = -100;
+		$this->clientSeatOffsetY = null;
+		$this->immobileBeforeRide = $this->isImmobile();
+		if($this->immobileBeforeRide){
+			$this->setImmobile(false);
+		}
+		$this->setGenericFlag(self::DATA_FLAG_WASD_CONTROLLED, true);
+		if($this->isSaddled()){
+			$this->setGenericFlag(self::DATA_FLAG_CAN_POWER_JUMP, true);
+		}
 		$this->pitch = 0.0;
 		$this->headYaw = $this->yawOffset = $this->yaw;
 
@@ -455,14 +550,19 @@ abstract class AbstractHorse extends Tamable{
 		$this->cancelJumpCharge();
 		$this->jumpPower = 0.0;
 		$this->clientMoveTicks = 0;
+		$this->clientSeatOffsetY = null;
 		$this->motion->x = 0.0;
 		$this->motion->z = 0.0;
 		$this->pitch = 0.0;
 		$this->headYaw = $this->yawOffset = $this->yaw;
+		if($this->immobileBeforeRide && !($this->server->mobAiEnabled ?? false)){
+			$this->setImmobile(true);
+		}
+		$this->immobileBeforeRide = false;
 
 		$targets = $this->getViewers();
 		$this->sendData($targets);
-		$this->broadcastMovement(true);
+		$this->broadcastMovement(false);
 	}
 
 	public function saveNBT() : void{

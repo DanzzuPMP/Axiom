@@ -61,7 +61,7 @@ class HorseInventory extends AbstractHorseInventory{
 		if($index === 0){
 			$nowSaddled = !$this->getSaddle()->isNull();
 			$this->holder->setSaddled($nowSaddled);
-			if($before->isNull() && $nowSaddled){
+			if($before->isNull() && $nowSaddled && $this->holder->level !== null){
 				$this->holder->level->broadcastLevelSoundEvent($this->holder, LevelSoundEventPacket::SOUND_SADDLE, -1, EntityIds::HORSE);
 			}
 		}elseif($index === 1){
@@ -76,7 +76,9 @@ class HorseInventory extends AbstractHorseInventory{
 				}
 			}
 
-			$this->holder->level->broadcastLevelSoundEvent($this->holder, LevelSoundEventPacket::SOUND_ARMOR, -1, EntityIds::HORSE);
+			if($this->holder->level !== null){
+				$this->holder->level->broadcastLevelSoundEvent($this->holder, LevelSoundEventPacket::SOUND_ARMOR, -1, EntityIds::HORSE);
+			}
 		}
 	}
 
@@ -105,15 +107,9 @@ class HorseInventory extends AbstractHorseInventory{
 		$openPk->windowId = $who->getWindowId($this);
 		$openPk->type = $this->getNetworkType();
 		$openPk->slots = $this->getDefaultSize();
-		if(!$who->isJavaClient() && $who->getProtocol() < ProtocolInfo::PROTOCOL_90){
-			$openPk->x = $this->holder->getId();
-			$openPk->y = 0;
-			$openPk->z = 0;
-		}else{
-			$openPk->x = $this->holder->getFloorX();
-			$openPk->y = $this->holder->getFloorY();
-			$openPk->z = $this->holder->getFloorZ();
-		}
+		$openPk->x = $this->holder->getFloorX();
+		$openPk->y = $this->holder->getFloorY();
+		$openPk->z = $this->holder->getFloorZ();
 		$openPk->entityUniqueId = $this->holder->getId();
 		$who->dataPacket($openPk);
 

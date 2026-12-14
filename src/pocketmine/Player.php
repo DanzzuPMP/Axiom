@@ -3243,9 +3243,10 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 							$level->addParticle(new PortalParticle(new Vector3($cx + $ox, $cy + $oy, $cz + $oz)), [$this]);
 						}
 					}
-					// Vanilla-style vertical magenta/violet beacon beam upward & downward from the 1x1x1 gateway
+					// Tall vertical magenta/violet beacon beam upward & downward from the 1x1x1 gateway for classic 0.14 - 0.15
 					$phase = ($this->server->getTick() >> 2) % 3;
-					for($by = 1.2 + ($phase * 0.4); $by <= 22.0; $by += 1.2){
+					$maxUp = min(130.0, max(24.0, 254.0 - $cy));
+					for($by = 1.2 + ($phase * 0.4); $by <= $maxUp; $by += ($by < 24.0 ? 1.2 : 2.8)){
 						$bright = ((int) $by % 2 === 0);
 						$r = $bright ? 225 : 175;
 						$g = $bright ? 120 : 50;
@@ -3486,7 +3487,15 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 
             if($this->getProtocol() >= ProtocolInfo::PROTOCOL_649 && $this->isRiding()){
                 $entity = $this->getRidingEntity();
-                if($entity !== null && !($entity instanceof \pocketmine\entity\passive\AbstractHorse)){
+                if($entity instanceof \pocketmine\entity\passive\AbstractHorse){
+                    if($entity->isTamed() && $entity->isSaddled()){
+                        $vehicle = $packet->getVehicleInfo();
+                        if($vehicle !== null && $vehicle->getPredictedVehicleActorUniqueId() === $entity->getId()){
+                            $yaw = $this->getProtocol() >= ProtocolInfo::PROTOCOL_662 ? $vehicle->getVehicleRotationZ() : $rawYaw;
+                            $entity->applyClientPredictedRiderPos($rawPos, (float) $yaw);
+                        }
+                    }
+                }elseif($entity !== null){
                     $vehicle = $packet->getVehicleInfo();
                     if($vehicle !== null && $vehicle->getPredictedVehicleActorUniqueId() === $entity->getId()){
                         if($this->getProtocol() >= ProtocolInfo::PROTOCOL_662){
@@ -5951,7 +5960,9 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 		}
 
 		
-		$this->level->dropExperience($this, $this->getXpDropAmount());
+		if($this->level !== null && !$this->level->isClosed()){
+			$this->level->dropExperience($this, $this->getXpDropAmount());
+		}
 		$this->setXpAndProgress(0, 0);
 
 		$deathMsg = $ev->getDeathMessage();

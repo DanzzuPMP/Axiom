@@ -192,6 +192,9 @@ final class JavaSkinHelper{
 					self::setPlayerProperties($session->getRawUuid(), $props);
 				}
 				$skin = self::skinFromRawRgba($rgba, $cape, $slim);
+				if($skin !== null && count($props) > 0){
+					self::cacheSignedSkinHash(self::skinHash($skin), $props);
+				}
 				$onComplete($props, $skin);
 			}
 		);
@@ -209,7 +212,11 @@ final class JavaSkinHelper{
 		if($npc instanceof Player || $npc->isClosed()){
 			return;
 		}
-		self::requestHumanJavaSkin($npc, "AxiomNPC", false);
+		$fallback = preg_replace('/[^a-zA-Z0-9_]/', '', (string) $npc->getName());
+		if(!is_string($fallback) || $fallback === "" || strlen($fallback) > 16){
+			$fallback = "AxiomNPC";
+		}
+		self::requestHumanJavaSkin($npc, $fallback, false);
 	}
 
 	/**
@@ -225,6 +232,16 @@ final class JavaSkinHelper{
 		if($cached !== null){
 			self::setPlayerProperties($uuidBin, $cached);
 			return $cached;
+		}
+		foreach(Server::getInstance()->getOnlinePlayers() as $online){
+			if(!$online->isClosed() && self::skinHash($online->getSkin()) === $hash){
+				$onlineProps = self::getPropertiesForUuid($online->getUniqueId()->toBinary(), $online);
+				if(count($onlineProps) > 0){
+					self::cacheSignedSkinHash($hash, $onlineProps);
+					self::setPlayerProperties($uuidBin, $onlineProps);
+					return $onlineProps;
+				}
+			}
 		}
 		return [];
 	}

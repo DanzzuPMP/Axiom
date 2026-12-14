@@ -38,6 +38,7 @@ class Boat extends Vehicle{
 	protected $velocity;
 
 	protected $clientMoveTicks = 0;
+	protected ?float $clientSeatOffsetY = null;
 
 	protected function initEntity() : void{
 		$this->setMaxHealth(40);
@@ -75,32 +76,91 @@ class Boat extends Vehicle{
 
 	public function setClientPositionAndRotation(Vector3 $pos, float $yaw, float $pitch, int $clientMoveTicks, bool $immediate) : void{
 		$riddenByEntity = $this->getRiddenByEntity();
+		$yaw = fmod($yaw, 360.0);
+		if($yaw < 0.0){
+			$yaw += 360.0;
+		}
 
-		if($immediate and $riddenByEntity !== null){
-			$this->setPositionAndRotation($pos, $yaw, $pitch);
+		if($riddenByEntity !== null){
+			$targetPos = $pos;
+			if($immediate){
+				if($this->clientSeatOffsetY === null){
+					$deltaY = $pos->y - $this->y;
+					$this->clientSeatOffsetY = ($deltaY >= 0.4 && $deltaY <= 2.4) ? $deltaY : 0.0;
+				}
+				$targetPos = new Vector3($pos->x, $pos->y - $this->clientSeatOffsetY, $pos->z);
+			}
+			$surfaceY = $this->findWaterSurfaceY((float) $targetPos->x, (float) $targetPos->y, (float) $targetPos->z);
+			if($surfaceY !== null && $targetPos->y < $surfaceY){
+				$targetPos = new Vector3($targetPos->x, $surfaceY, $targetPos->z);
+			}
+			$this->setPositionAndRotation($targetPos, $yaw, $pitch);
 			$this->clientMoveTicks = 0;
 			$this->resetMotion();
-
 			$this->velocity->setComponents(0, 0, 0);
-		}else{
-			if($riddenByEntity === null){
-				$this->clientMoveTicks = $clientMoveTicks + 5;
-			}else{
-				if($this->distanceSquared($pos) > 1){
-					$this->clientMoveTicks = 3;
-				}else{
-					return;
+			$this->lastX = $this->x;
+			$this->lastY = $this->y;
+			$this->lastZ = $this->z;
+			$this->lastYaw = $this->yaw;
+			$this->lastPitch = $this->pitch;
+			$this->broadcastMovementToNonRiders($riddenByEntity);
+			return;
+		}
+
+		$this->clientMoveTicks = $clientMoveTicks + 5;
+		$this->boatPos = $pos;
+		$this->boatYaw = $yaw;
+		$this->boatPitch = $pitch;
+		$this->motion = $this->velocity;
+	}
+
+	protected function findWaterSurfaceY(float $x, float $y, float $z) : ?float{
+		if($this->level === null || $this->level->isClosed()){
+			return null;
+		}
+		$bx = (int) floor($x);
+		$bz = (int) floor($z);
+		$baseY = (int) floor($y);
+		for($cy = $baseY + 1; $cy >= max(0, $baseY - 1); --$cy){
+			if($this->level->getBlockAt($bx, $cy, $bz) instanceof Water){
+				if(!($this->level->getBlockAt($bx, $cy + 1, $bz) instanceof Water)){
+					return $cy + 0.85;
 				}
 			}
-
-			$this->boatPos = $pos;
-			$this->boatYaw = $yaw;
-			$this->boatPitch = $pitch;
-			$this->motion = $this->velocity;
 		}
+		return null;
+	}
+
+	protected function broadcastMovementToNonRiders(Entity $rider) : void{
+		$targets = [];
+		foreach($this->hasSpawned as $player){
+			if($player !== $rider){
+				$targets[] = $player;
+			}
+		}
+		if($targets === []){
+			return;
+		}
+		$pk = new \pocketmine\network\mcpe\protocol\MoveActorAbsolutePacket();
+		$pk->entityRuntimeId = $this->id;
+		$pk->position = $this->getOffsetPosition($this);
+		$pk->pitch = $this->pitch;
+		$pk->yaw = $this->yaw;
+		$pk->headYaw = $this->headYaw ?? $this->yaw;
+		if($this->onGround){
+			$pk->flags |= \pocketmine\network\mcpe\protocol\MoveActorAbsolutePacket::FLAG_GROUND;
+		}
+		$this->server->broadcastPacket($targets, $pk);
 	}
 
 	public function onRiderMount(Entity $entity) : void{
+		$this->clientSeatOffsetY = null;
+		$this->resetMotion();
+		$this->velocity->setComponents(0, 0, 0);
+		$surfaceY = $this->findWaterSurfaceY((float) $this->x, (float) $this->y, (float) $this->z);
+		if($surfaceY !== null && $this->y < $surfaceY){
+			$this->setPosition(new Vector3($this->x, $surfaceY, $this->z));
+		}
 		$entity->getDataPropertyManager()->setByte(self::DATA_RIDER_ROTATION_LOCKED, 1);
 		$entity->getDataPropertyManager()->setFloat(self::DATA_RIDER_MAX_ROTATION, 90.0);
 		$entity->getDataPropertyManager()->setFloat(self::DATA_RIDER_MIN_ROTATION, -90.0);
@@ -108,6 +168,9 @@ class Boat extends Vehicle{
 	}
 
 	public function onRiderLeave(Entity $entity) : void{
+		$this->clientSeatOffsetY = null;
+		$this->resetMotion();
+		$this->velocity->setComponents(0, 0, 0);
 		$entity->getDataPropertyManager()->setByte(self::DATA_RIDER_ROTATION_LOCKED, 0);
 		$entity->getDataPropertyManager()->setFloat(self::DATA_RIDER_MAX_ROTATION, 360.0);
 		$entity->getDataPropertyManager()->setFloat(self::DATA_RIDER_MIN_ROTATION, 0.0);
@@ -201,7 +264,26 @@ class Boat extends Vehicle{
 			}
 		}
 
-		if($waterCount < 1){
+		$surfaceY = $this->findWaterSurfaceY((float) $this->x, (float) $this->y, (float) $this->z);
+		$rider = $this->getRiddenByEntity();
+		if($rider instanceof Player && ($rider->isJavaClient() || $rider->getProtocol() >= ProtocolInfo::PROTOCOL_649)){
+			if($surfaceY !== null && $this->y < $surfaceY){
+				$this->setPosition(new Vector3($this->x, $surfaceY, $this->z));
+			}
+			$this->resetMotion();
+			$this->lastUpdate = $currentTick;
+			return $this->entityBaseTick($tickDiff);
+		}
+
+		if($surfaceY !== null){
+			$dy = $surfaceY - $this->y;
+			if(abs($dy) <= 0.06){
+				$this->y = $surfaceY;
+				$this->motion->y = 0.0;
+			}else{
+				$this->motion->y = max(-0.18, min(0.18, $dy * 0.45));
+			}
+		}elseif($waterCount < 1){
 			$this->motion->y += 0.04 * ($waterCount * 2 - 1);
 		}else{
 			if($this->motion->y < 0){
@@ -211,7 +293,7 @@ class Boat extends Vehicle{
 			$this->motion->y += 0.007;
 		}
 
-		$this->move($this->motion->x, $this->motion->y, $this->motion->z); 
+		$this->move($this->motion->x, $this->motion->y, $this->motion->z);
 
     	$this->motion->x *= 0.99;
     	$this->motion->y *= 0.95;

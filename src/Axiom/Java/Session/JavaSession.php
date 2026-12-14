@@ -114,6 +114,9 @@ final class JavaSession{
 	/** @var array<int, list<int>> */
 	private array $npcHologramEids = [];
 
+	/** @var array<int, array{x: float, baseY: float, z: float, lines: list<string>}> */
+	private array $npcHologramState = [];
+
 	private int $nextSyntheticEid = 2000000000;
 	private bool $hiddenTeamSent = false;
 
@@ -413,10 +416,24 @@ final class JavaSession{
 	 */
 	public function setNpcHologramEids(int $parentEid, array $holoEids) : void{
 		if($holoEids === []){
-			unset($this->npcHologramEids[$parentEid]);
+			unset($this->npcHologramEids[$parentEid], $this->npcHologramState[$parentEid]);
 		}else{
 			$this->npcHologramEids[$parentEid] = $holoEids;
 		}
+	}
+
+	/**
+	 * @param array{x: float, baseY: float, z: float, lines: list<string>} $state
+	 */
+	public function setNpcHologramState(int $parentEid, array $state) : void{
+		$this->npcHologramState[$parentEid] = $state;
+	}
+
+	/**
+	 * @return array{x: float, baseY: float, z: float, lines: list<string>}|null
+	 */
+	public function getNpcHologramState(int $parentEid) : ?array{
+		return $this->npcHologramState[$parentEid] ?? null;
 	}
 
 	/**
@@ -431,7 +448,7 @@ final class JavaSession{
 	 */
 	public function popNpcHologramEids(int $parentEid) : array{
 		$eids = $this->npcHologramEids[$parentEid] ?? [];
-		unset($this->npcHologramEids[$parentEid]);
+		unset($this->npcHologramEids[$parentEid], $this->npcHologramState[$parentEid]);
 		return $eids;
 	}
 

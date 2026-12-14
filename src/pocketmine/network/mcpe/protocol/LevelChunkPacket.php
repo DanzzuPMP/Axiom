@@ -136,7 +136,7 @@ class LevelChunkPacket extends DataPacket{
 			return;
 		}
 
-	    if($this->getProtocol() < ProtocolInfo::PROTOCOL_92){
+	    if($this->getProtocol() < ProtocolInfo::PROTOCOL_91){
 	        $this->order = $this->getByte();
 	    }
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_360){
@@ -181,7 +181,7 @@ class LevelChunkPacket extends DataPacket{
 			return;
 		}
 
-	    if($this->getProtocol() < ProtocolInfo::PROTOCOL_92){
+	    if($this->getProtocol() < ProtocolInfo::PROTOCOL_91){
 	        $this->putByte($this->order);
 	    }
 		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_360){

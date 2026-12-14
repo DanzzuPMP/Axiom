@@ -1494,6 +1494,10 @@ abstract class Entity extends Location implements Metadatable, EntityIds, Entity
 
 			$entity->sendLink($entity->getViewers(), $this->getId(), EntityLink::TYPE_REMOVE, $immediate);
 
+			if($this instanceof Player){
+				\Axiom\Security\AntiCheatManager::grantGrace($this, 1.5);
+			}
+
 			$entity->onRiderLeave($this);
 
 			return true;

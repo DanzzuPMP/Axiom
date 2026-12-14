@@ -2,6 +2,29 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.2-2
+
+Cross-edition fixes across MCPE `0.15`/`0.17`, Java `1.21.4`, Bedrock `26.70`, worldgen ore placement, and documentation web cleanup.
+
+### Fixed & Improved
+
+- **MCPE `0.17` (`proto=91`) Terrain & Legacy End Gateway (`Chunk`, `LevelChunkPacket`, `Player`):**
+  - Aligned `getDimensionChunkBounds()` and `networkSerialize()` chunk serialization on `PROTOCOL_91` and removed the extra `LevelChunkPacket` `$order` byte on `< PROTOCOL_91` so `0.17` clients load terrain instead of falling into the void.
+  - Extended legacy `0.14`/`0.15` upward End Gateway beam particles up toward sky height.
+- **Entity Death & Dismount Safety (`Living`, `Player`, `Horse`, `Entity`):**
+  - Added `$this->level` null/closed guards before dropping items, XP, and horse contents during `onDeath()`.
+  - Granted AntiCheat movement grace on `dismountEntity()` to prevent false dismount rubber-banding.
+- **Java `1.21.4` Parity (`Level`, `JavaChunkEncoder`, `OutboundTranslator`, `JavaSession`, `JavaSkinHelper`):**
+  - Excluded the placing Java player from duplicate server `SOUND_PLACE` broadcasts in `Level::useItemOn()`.
+  - Added synthetic `END_PORTAL` (`14`) and `END_GATEWAY` (`22` with `Age`/`ExactTeleport` NBT) block entities to Java chunk snapshots and block updates so End exit portals and gateway beams render properly.
+  - Fixed NPC spawned equipment packets (`set_equipment`), persisted hologram ArmorStand EID state in `JavaSession` to stop nametag flicker, and cached signed Mojang skin hashes for synchronous NPC skin resolution.
+- **Horse & Boat Movement (`ContainerOpenPacket`, `HorseInventory`, `AbstractHorse`, `item/Boat`, `entity/vehicle/Boat`, `Player`):**
+  - Enabled `entityUniqueId` in `ContainerOpenPacket` starting at `PROTOCOL_81` with integer block coordinates in `HorseInventory::onOpen()` so MCPE `0.15` opens horse inventories.
+  - Enabled smooth client-predicted rider movement on tamed+saddled horses (`>= PROTOCOL_649`) and clamped ridden boat Y above water surfaces (`findWaterSurfaceY()`), plus fluid raycast placement in `item\Boat::onClickAir()` so boats can be placed directly on water from Java `1.21.4`.
+- **Worldgen Ores & Docs Web (`Ore`, `docs/app.js`, `docs/index.html`):**
+  - Added `Ore::isSurfaceOrWaterExposed()` to avoid exposed surface/underwater ore blocks.
+  - Rendered bold/inline-code markdown cleanly across changelog and release notes in `docs/app.js` and removed asset download boxes from `#downloads`.
+
 ## AV1.3.2-1
 
 Dedicated Bedrock `26.70` (`proto=2259`) block palette, item palette, data-driven block entries, and voxel shape binary alignment, plus classic MCPE `< 0.16` block-place sound cleanup.

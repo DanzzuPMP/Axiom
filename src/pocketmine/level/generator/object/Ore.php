@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace pocketmine\level\generator\object;
 
 use pocketmine\block\Block;
+use pocketmine\block\BlockIds;
 use pocketmine\level\ChunkManager;
 use pocketmine\math\VectorMath;
 use pocketmine\utils\Random;
@@ -71,7 +72,20 @@ class Ore{
 								$sizeZ *= $sizeZ;
 
 								if(($sizeX + $sizeY + $sizeZ) < 1 and $level->getBlockIdAt($x, $y, $z) === Block::STONE){
-									$level->setBlockIdAt($x, $y, $z, $this->type->material->getId());
+									$matId = $this->type->material->getId();
+									$isMetalOrGemOre = (
+										$matId === BlockIds::COAL_ORE ||
+										$matId === BlockIds::IRON_ORE ||
+										$matId === BlockIds::GOLD_ORE ||
+										$matId === BlockIds::LAPIS_ORE ||
+										$matId === BlockIds::DIAMOND_ORE ||
+										$matId === BlockIds::REDSTONE_ORE ||
+										$matId === BlockIds::EMERALD_ORE
+									);
+									if($isMetalOrGemOre && $this->isSurfaceOrWaterExposed($level, $x, $y, $z)){
+										continue;
+									}
+									$level->setBlockIdAt($x, $y, $z, $matId);
 									if($this->type->material->getDamage() !== 0){
 										$level->setBlockDataAt($x, $y, $z, $this->type->material->getDamage());
 									}
@@ -82,6 +96,34 @@ class Ore{
 				}
 			}
 		}
+	}
+
+	private function isSurfaceOrWaterExposed(ChunkManager $level, int $x, int $y, int $z) : bool{
+		foreach([
+			[$x, $y + 1, $z],
+			[$x, $y - 1, $z],
+			[$x - 1, $y, $z],
+			[$x + 1, $y, $z],
+			[$x, $y, $z - 1],
+			[$x, $y, $z + 1],
+		] as [$nx, $ny, $nz]){
+			if($ny < 0 || $ny >= 256){
+				continue;
+			}
+			$nid = $level->getBlockIdAt($nx, $ny, $nz);
+			if(
+				$nid === BlockIds::AIR ||
+				$nid === BlockIds::WATER ||
+				$nid === BlockIds::STILL_WATER ||
+				$nid === BlockIds::FLOWING_LAVA ||
+				$nid === BlockIds::STILL_LAVA ||
+				$nid === BlockIds::GRASS ||
+				$nid === BlockIds::ICE
+			){
+				return true;
+			}
+		}
+		return false;
 	}
 }
 

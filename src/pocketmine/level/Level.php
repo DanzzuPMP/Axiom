@@ -1770,7 +1770,22 @@ class Level implements ChunkManager, Metadatable{
 		}
 
 		if($playSound){
-			$this->broadcastLevelSoundEvent($hand, LevelSoundEventPacket::SOUND_PLACE, $hand->getId());
+			if($player instanceof Player && $player->isJavaClient()){
+				$pk = new LevelSoundEventPacket();
+				$pk->sound = LevelSoundEventPacket::SOUND_PLACE;
+				$pk->extraData = $hand->getId();
+				$pk->entityType = ":";
+				$pk->isBabyMob = false;
+				$pk->disableRelativeVolume = false;
+				$pk->position = $hand->asVector3();
+				$targets = $this->getChunkPlayers($hand->getFloorX() >> 4, $hand->getFloorZ() >> 4);
+				unset($targets[$player->getLoaderId()]);
+				if(!empty($targets)){
+					$this->server->broadcastPacket($targets, $pk);
+				}
+			}else{
+				$this->broadcastLevelSoundEvent($hand, LevelSoundEventPacket::SOUND_PLACE, $hand->getId());
+			}
 		}
 
 		$item->pop();

@@ -52,7 +52,7 @@ class ContainerOpenPacket extends DataPacket{
 			$this->slots = $this->getProtocol() >= ProtocolInfo::PROTOCOL_90 ? $this->getVarInt() : $this->getShort();
 		}
 		$this->getBlockPosition($this->x, $this->y, $this->z);
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_81){
 	    	$this->entityUniqueId = $this->getEntityUniqueId();
 		}
 	}
@@ -69,7 +69,7 @@ class ContainerOpenPacket extends DataPacket{
 		    }
 		}
 		$this->putBlockPosition($this->x, $this->y, $this->z);
-		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_90){
+		if($this->getProtocol() >= ProtocolInfo::PROTOCOL_81){
 	        $this->putEntityUniqueId($this->entityUniqueId);
 		}
 	}

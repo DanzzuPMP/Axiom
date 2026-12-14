@@ -16,7 +16,9 @@ use Axiom\Security\AntiCheatManager;
 use pocketmine\block\BlockIds;
 use pocketmine\level\format\Chunk;
 use pocketmine\level\Level;
+use pocketmine\nbt\tag\ByteTag;
 use pocketmine\nbt\tag\CompoundTag;
+use pocketmine\nbt\tag\LongTag;
 use pocketmine\network\mcpe\protocol\types\DimensionIds;
 use function ceil;
 use function chr;
@@ -42,6 +44,7 @@ final class JavaChunkEncoder{
 		$sections = [];
 		$needsBorders = false;
 		$sectionHasConnectable = [];
+		$portalBlockEntities = [];
 		for($sy = 0; $sy < self::SECTION_COUNT; $sy++){
 			$sub = $chunk->getSubChunk($sy, false);
 			if($sub->isEmpty(false)){
@@ -70,6 +73,14 @@ final class JavaChunkEncoder{
 					for($x = 0; $x < 16; $x++){
 						$full = $sub->getFullBlock($x, $y, $z);
 						$lid = $full >> 4;
+						if($lid === BlockIds::END_PORTAL || $lid === BlockIds::END_GATEWAY){
+							$portalBlockEntities[] = [
+								"packedXZ" => (($x & 0x0f) << 4) | ($z & 0x0f),
+								"y" => $wy,
+								"type" => $lid === BlockIds::END_PORTAL ? 14 : 22,
+								"gateway" => $lid === BlockIds::END_GATEWAY,
+							];
+						}
 						if($lid === 85 || $lid === 101 || $lid === 102 || $lid === 113 || $lid === 139 || $lid === 160){
 							$hasConn = true;
 						}
@@ -163,7 +174,7 @@ final class JavaChunkEncoder{
 		$biomes = $chunk->getBiomeIdArray();
 		$centerBiome = $biomes !== "" ? ord($biomes[0]) : 1;
 
-		$blockEntities = [];
+		$blockEntities = $portalBlockEntities;
 		foreach($chunk->getTiles() as $tile){
 			$tx = (int) $tile->x;
 			$ty = (int) $tile->y;
@@ -201,10 +212,12 @@ final class JavaChunkEncoder{
 			BlockIds::ENDER_CHEST => 3,
 			BlockIds::SIGN_POST, BlockIds::WALL_SIGN => 7,
 			BlockIds::ENCHANTING_TABLE => 13,
+			BlockIds::END_PORTAL => 14,
 			BlockIds::BEACON => 15,
 			BlockIds::SKULL_BLOCK => 16,
 			BlockIds::HOPPER_BLOCK => 18,
 			BlockIds::STANDING_BANNER, BlockIds::WALL_BANNER => 20,
+			BlockIds::END_GATEWAY => 22,
 			default => null
 		};
 	}
@@ -324,11 +337,15 @@ final class JavaChunkEncoder{
 		$out->writeVarInt(count($blockEntities));
 		if(!empty($blockEntities)){
 			$emptyNbt = new CompoundTag("");
+			$gatewayNbt = new CompoundTag("", [
+				new LongTag("Age", 0),
+				new ByteTag("ExactTeleport", 1),
+			]);
 			foreach($blockEntities as $be){
 				$out->writeByte((int) $be["packedXZ"]);
 				$out->writeShort((int) $be["y"]);
 				$out->writeVarInt((int) $be["type"]);
-				$out->writeAnonymousNbt($emptyNbt);
+				$out->writeAnonymousNbt(!empty($be["gateway"]) ? $gatewayNbt : $emptyNbt);
 			}
 		}
 
