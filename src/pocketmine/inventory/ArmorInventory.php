@@ -19,6 +19,7 @@ use pocketmine\network\mcpe\protocol\InventoryContentPacket;
 use pocketmine\network\mcpe\protocol\InventorySlotPacket;
 use pocketmine\network\mcpe\protocol\MobArmorEquipmentPacket;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
+use pocketmine\network\mcpe\protocol\types\inventory\FullContainerName;
 use pocketmine\Player;
 use function array_merge;
 
@@ -109,6 +110,9 @@ class ArmorInventory extends BaseInventory{
 		    		$pk2 = new InventorySlotPacket();
 			    	$pk2->windowId = $player->getWindowId($this);
 			    	$pk2->inventorySlot = $index;
+					if($player->getProtocol() >= ProtocolInfo::PROTOCOL_729){
+						$pk2->containerName = new FullContainerName($this->getContainerUIId());
+					}
 			    	$pk2->item = $this->getItem($index);
 			    	$player->dataPacket(clone $pk2);
                 }else{
@@ -142,6 +146,9 @@ class ArmorInventory extends BaseInventory{
 			    if($player->getProtocol() >= ProtocolInfo::PROTOCOL_130){
 		    		$pk2 = new InventoryContentPacket();
 			    	$pk2->windowId = $player->getWindowId($this);
+					if($player->getProtocol() >= ProtocolInfo::PROTOCOL_729){
+						$pk2->containerName = new FullContainerName($this->getContainerUIId());
+					}
 			    	$pk2->items = $this->getContents(true);
 			    	$player->dataPacket(clone $pk2);
 			    }else{

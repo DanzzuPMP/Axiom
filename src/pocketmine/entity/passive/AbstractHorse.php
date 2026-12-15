@@ -339,6 +339,7 @@ abstract class AbstractHorse extends Tamable{
 	public function onBehaviorUpdate() : bool{
 		if($this->getRiddenByEntity() !== null){
 			$this->pitch = max(-15.0, min(18.0, $this->pitch));
+			$this->bodyHelper->onUpdate();
 			return false;
 		}
 		$hasUpdate = parent::onBehaviorUpdate();
@@ -662,10 +663,17 @@ abstract class AbstractHorse extends Tamable{
 				$this->jumpPower = 0;
 			}
 
-			$this->stepHeight = 1.0;
-			$this->jumpMovementFactor = $this->getMovementSpeed() * 0.12;
+			$rider = $this->getRiddenByEntity();
+			$baseSpeed = $this->getMovementSpeed();
+			// Server-driven legacy riding amplifies moveFlying by ground friction; scale down to vanilla gallop speed.
+			if($rider instanceof Player && !$rider->isJavaClient() && $rider->getProtocol() < ProtocolInfo::PROTOCOL_649){
+				$baseSpeed *= 0.50;
+			}
 
-			$this->setAIMoveSpeed($this->getMovementSpeed());
+			$this->stepHeight = 1.0;
+			$this->jumpMovementFactor = $baseSpeed * 0.12;
+
+			$this->setAIMoveSpeed($baseSpeed);
 			$prevForward = $this->moveForward;
 			$this->moveForward = $forward;
 

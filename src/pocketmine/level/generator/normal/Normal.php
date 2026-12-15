@@ -353,7 +353,7 @@ class Normal extends Generator{
 		$height = self::clamp($height, 20.0, 115.5);
 
 		// Climate-consistent cohesive balanced biome selection:
-		// Temperate Plains/Forest/Taiga form a wide buffer band between Cold Ice Plains and Arid Desert.
+		// Temperate Plains/Forest/Birch Forest form a wide buffer band between Cold Ice Plains and Arid Desert.
 		if($continent < -0.105){
 			$biomeId = Biome::OCEAN;
 		}elseif($channel > 0.56 and $height < 64.5){
@@ -361,20 +361,20 @@ class Normal extends Generator{
 		}elseif($temp > 0.36 and $rain < -0.10){
 			// Strictly arid hot interior regions become Desert (~8-12% of world instead of dominating land)
 			$biomeId = Biome::DESERT;
-		}elseif($temp < -0.34 and $rain < 0.18){
-			// Frozen arctic regions never border Desert directly thanks to wide temperate zone (-0.34..+0.36)
+		}elseif($temp < -0.38 and $rain < 0.14){
+			// Frozen arctic regions never border Desert directly thanks to wide temperate zone (-0.38..+0.36)
 			$biomeId = Biome::ICE_PLAINS;
-		}elseif($mountainWeight > 0.32){
+		}elseif($mountainWeight > 0.98 and $height > 90.0){
 			$biomeId = Biome::MOUNTAINS;
-		}elseif($hillWeight > 0.48 and $upliftMass > 0.34){
+		}elseif($hillWeight > 0.99 and $upliftMass > 0.94 and $height > 82.0){
 			$biomeId = Biome::SMALL_MOUNTAINS;
-		}elseif($swampWeight > 0.14){
+		}elseif($swampWeight > 0.22){
 			$biomeId = Biome::SWAMP;
-		}elseif($temp < -0.08 and $rain > -0.15){
+		}elseif($temp < -0.16 and $rain > -0.12){
 			$biomeId = Biome::TAIGA;
-		}elseif($rain > 0.12 and $temp <= 0.28){
+		}elseif($rain > 0.14 and $temp <= 0.32){
 			$biomeId = Biome::BIRCH_FOREST;
-		}elseif($rain > -0.02 and $temp <= 0.34){
+		}elseif($rain > -0.04 and $temp <= 0.34){
 			$biomeId = Biome::FOREST;
 		}else{
 			$biomeId = Biome::PLAINS;

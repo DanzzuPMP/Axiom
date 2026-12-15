@@ -2,6 +2,23 @@
 
 All notable releases of Axiom follow the `AV{Major}.{Minor}.{Patch}[-{Revision}]` versioning scheme.
 
+## AV1.3.2-3
+
+Boat buoyancy & `0.15.10` steering, Horse inventory container UI mapping & gallop speed calibration, End Portal cooldown guard, and balanced Overworld biome distribution.
+
+### Fixed & Improved
+
+- **Boat Buoyancy & Legacy Steering (`ActorMetadataList`, `entity/vehicle/Boat`):**
+  - Added `DATA_FALL_DAMAGE_MULTIPLIER` (`111`), `DATA_NAME_RAW_TEXT` (`112`), `DATA_CAN_RIDE_TARGET` (`113`), `DATA_IS_BUOYANT` (`119`), and `DATA_BUOYANCY` (`121`) to `ActorMetadataList::METADATA[PROTOCOL_428]` so modern Bedrock clients (`1.21+` / `26.70`) receive full boat buoyancy metadata instead of sinking.
+  - Expanded `Boat::findWaterSurfaceY()` upward scan (`+16` blocks) so submerged boats always recover to the water surface.
+  - Added `< PROTOCOL_649` (`0.15.10`–`1.20.x`) boat steering via `PlayerInputPacket` inside `Boat::onUpdate()` and enabled `broadcastLink()` for `< PROTOCOL_90` viewers.
+- **Horse Equipment UI & Speed Calibration (`BaseInventory`, `ArmorInventory`, `AbstractHorse`):**
+  - Added `BaseInventory::getContainerUIId()` (`HorseInventory=27`, `ArmorInventory=6`, `OffHand=34`, `PlayerInventory=29`, `Cursor=59`, `ShulkerBox=30`, `Chest/Container=7`, etc.) and populated `FullContainerName` in `InventoryContentPacket` & `InventorySlotPacket` for `PROTOCOL_729+` (`26.70`), fixing horse saddle/armor slot interaction.
+  - Scaled `< PROTOCOL_649` server-driven horse gallop speed in `AbstractHorse::moveWithHeading()` (`0.50x`) to prevent excessive speed on `0.15.10`, and updated `onBehaviorUpdate()` while ridden.
+- **End Portal & Biome Balance (`Player`, `level/generator/normal/Normal`):**
+  - Guarded `Player::isInsideOfEndPortal()` with `portalCooldownTick` (`100`-tick cooldown) to prevent double `ChangeDimensionPacket` transitions across End/Overworld portals.
+  - Tuned `Normal::sampleColumn()` mountain/climate thresholds so `Forest`, `Birch Forest`, and `Plains` appear in natural ratios alongside `Mountains`, `Taiga`, `Ice Plains`, `Desert`, and `Swamp`.
+
 ## AV1.3.2-2
 
 Cross-edition fixes across MCPE `0.15`/`0.17`, Java `1.21.4`, Bedrock `26.70`, worldgen ore placement, and documentation web cleanup.

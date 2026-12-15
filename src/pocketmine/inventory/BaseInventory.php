@@ -22,6 +22,7 @@ use pocketmine\network\mcpe\protocol\InventorySlotPacket;
 use pocketmine\network\mcpe\protocol\PlayerHotbarPacket;
 use pocketmine\network\mcpe\protocol\ProtocolInfo;
 use pocketmine\network\mcpe\protocol\types\ContainerIds;
+use pocketmine\network\mcpe\protocol\types\inventory\FullContainerName;
 use pocketmine\Player;
 use SplFixedArray;
 use function array_slice;
@@ -383,6 +384,27 @@ abstract class BaseInventory implements Inventory{
 		}
 	}
 
+	/**
+	 * Maps each inventory type to Bedrock's ContainerUIIds value for 1.21.30+ / 26.x FullContainerName packets.
+	 */
+	public function getContainerUIId() : int{
+		return match(true){
+			$this instanceof AbstractHorseInventory => 27, // HORSE_EQUIP
+			$this instanceof ArmorInventory => 6,          // ARMOR
+			$this instanceof PlayerOffHandInventory => 34, // OFFHAND
+			$this instanceof PlayerInventory => 29,        // INVENTORY
+			$this instanceof PlayerCursorInventory => 59,  // CURSOR
+			$this instanceof CraftingGrid => 13,           // CRAFTING_INPUT
+			$this instanceof BeaconInventory => 8,         // BEACON_PAYMENT
+			$this instanceof EnchantInventory => 22,       // ENCHANTING_INPUT
+			$this instanceof AnvilInventory => 0,          // ANVIL_INPUT
+			$this instanceof FurnaceInventory => 25,       // FURNACE_INGREDIENT
+			$this instanceof BrewingInventory => 9,        // BREWING_STAND_INPUT
+			$this instanceof ShulkerBoxInventory => 30,    // SHULKER_BOX
+			default => 7,                                  // LEVEL_ENTITY
+		};
+	}
+
 	public function sendContents($target) : void{
 		if($target instanceof Player){
 			$target = [$target];
@@ -399,6 +421,9 @@ abstract class BaseInventory implements Inventory{
 			    $pk = new InventoryContentPacket();
 		    	$pk->items = $items;
 		    	$pk->windowId = $id;
+				if($player->getProtocol() >= ProtocolInfo::PROTOCOL_729){
+					$pk->containerName = new FullContainerName($this->getContainerUIId());
+				}
 		    	$player->dataPacket(clone $pk);
 		    	if($this instanceof PlayerInventory && ($player->getProtocol() === ProtocolInfo::PROTOCOL_201 || $player->getProtocol() < ProtocolInfo::PROTOCOL_200)){
 	               	$pk = new PlayerHotbarPacket();
@@ -439,6 +464,9 @@ abstract class BaseInventory implements Inventory{
 	        	$pk = new InventorySlotPacket();
 	        	$pk->inventorySlot = $index;
 		    	$pk->windowId = $id;
+				if($player->getProtocol() >= ProtocolInfo::PROTOCOL_729){
+					$pk->containerName = new FullContainerName($this->getContainerUIId());
+				}
 		    	$pk->item = $this->getItem($index);
 		    	$player->dataPacket(clone $pk);
 			}else{

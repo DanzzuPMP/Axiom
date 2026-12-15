@@ -41,7 +41,7 @@ function _0x1dfdd8(_0x2c490c){
   const _0x254e5f=document.getElementById("rel-title");
   const _0x4c6494=document.getElementById("rel-date");
   const _0xnotes=document.getElementById("rel-notes");
-  const _0x35e118=_0x2c490c.tag_name||"AV1.3.2-2";
+  const _0x35e118=_0x2c490c.tag_name||"AV1.3.2-3";
   if(_0x1bbc1c)_0x1bbc1c.textContent=_0x35e118;
   if(_0x31424c)_0x31424c.textContent=_0x35e118;
   if(_0x254e5f)_0x254e5f.textContent=_0x35e118;

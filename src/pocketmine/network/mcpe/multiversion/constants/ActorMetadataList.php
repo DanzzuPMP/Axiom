@@ -426,7 +426,12 @@ abstract class ActorMetadataList{
 	        "DATA_COMMAND_BLOCK_EXECUTE_ON_FIRST_TICK" => 107,
 	        "DATA_AMBIENT_SOUND_INTERVAL_MIN" => 108,
 	        "DATA_AMBIENT_SOUND_INTERVAL_RANGE" => 109,
-	        "DATA_AMBIENT_SOUND_EVENT" => 110
+	        "DATA_AMBIENT_SOUND_EVENT" => 110,
+	        "DATA_FALL_DAMAGE_MULTIPLIER" => 111,
+	        "DATA_NAME_RAW_TEXT" => 112,
+	        "DATA_CAN_RIDE_TARGET" => 113,
+	        "DATA_IS_BUOYANT" => 119,
+	        "DATA_BUOYANCY" => 121
 		]
 	];
 

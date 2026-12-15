@@ -121,7 +121,9 @@ class Boat extends Vehicle{
 		$bx = (int) floor($x);
 		$bz = (int) floor($z);
 		$baseY = (int) floor($y);
-		for($cy = $baseY + 1; $cy >= max(0, $baseY - 1); --$cy){
+		$topY = min(255, $baseY + 16);
+		$minY = max(0, $baseY - 1);
+		for($cy = $topY; $cy >= $minY; --$cy){
 			if($this->level->getBlockAt($bx, $cy, $bz) instanceof Water){
 				if(!($this->level->getBlockAt($bx, $cy + 1, $bz) instanceof Water)){
 					return $cy + 0.85;
@@ -254,6 +256,30 @@ class Boat extends Vehicle{
 					$this->broadcastLink($this->getRiddenByEntity());
 				}
 			}else{
+				$rider = $this->getRiddenByEntity();
+				if($rider instanceof Player && !$rider->isJavaClient() && $rider->getProtocol() < ProtocolInfo::PROTOCOL_649){
+					// Legacy clients (<1.20.60, incl. 0.15.10) steer boats via PlayerInputPacket.
+					$strafe = (float) $rider->getMoveStrafing();
+					$forward = (float) $rider->getMoveForward();
+					if(abs($strafe) > 0.05){
+						$this->yaw = fmod($this->yaw - $strafe * 4.2 + 360.0, 360.0);
+					}
+					if(abs($forward) > 0.05){
+						$rad = deg2rad($this->yaw);
+						$dirX = -sin($rad);
+						$dirZ = cos($rad);
+						$accel = ($waterCount > 0 ? 0.055 : 0.015) * ($forward > 0 ? $forward : $forward * 0.65);
+						$this->motion->x += $dirX * $accel;
+						$this->motion->z += $dirZ * $accel;
+					}
+					$maxHoriz = $waterCount > 0 ? 0.42 : 0.16;
+					$horizSq = $this->motion->x * $this->motion->x + $this->motion->z * $this->motion->z;
+					if($horizSq > $maxHoriz * $maxHoriz){
+						$scale = $maxHoriz / sqrt($horizSq);
+						$this->motion->x *= $scale;
+						$this->motion->z *= $scale;
+					}
+				}
 				if($this->onGround){
 					$this->motion = $this->motion->multiply(0.5);
 				}
@@ -345,9 +371,7 @@ class Boat extends Vehicle{
 			}
 			$pk = new SetActorLinkPacket();
 			$pk->link = new EntityLink($this->getId(), $player->getId(), $type, false, true);
-			if($player->getProtocol() >= ProtocolInfo::PROTOCOL_90){ 
-		    	$viewer->sendDataPacket($pk);
-			}
+			$viewer->sendDataPacket($pk);
 		}
 	}
 }

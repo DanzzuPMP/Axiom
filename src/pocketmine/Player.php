@@ -2148,7 +2148,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 					}
 				}
 			}
-			if($this->server->enderEnabled && $this->isInsideOfEndPortal()){
+			if($this->server->enderEnabled && $this->isInsideOfEndPortal() && $this->server->getTick() >= $this->portalCooldownTick){
 				$enderLevel = null;
 				if($this->server->isLevelLoaded($this->server->enderName) or $this->server->loadLevel($this->server->enderName)){
 					$enderLevel = $this->server->getLevelByName($this->server->enderName);
@@ -2160,6 +2160,7 @@ class Player extends Human implements CommandSender, ChunkLoader, IPlayer{
 						$this->teleport($this->shouldResPos = \Axiom\World\PortalLinker::resolveEndDestination($this->server->getDefaultLevel(), false));
 					}
 					$this->portalTime = 0;
+					$this->portalCooldownTick = $this->server->getTick() + 100;
 				}
 			}
 			if($this->server->enderEnabled && $this->isInsideOfEndGateway() && $this->server->getTick() >= $this->endGatewayCooldownTick){
